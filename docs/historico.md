@@ -1,0 +1,177 @@
+# Histórico do projeto
+
+Como a instalação chegou ao que está neste repositório, o que foi tentado e o que deu errado. Serve para quem
+for mexer no projeto entender o porquê de cada escolha. O passo a passo para instalar está nos outros guias.
+
+## Aparelho e restrições
+
+- BTV9/B9: Amlogic S905X (placa p212), GPU Mali-450 (driver `lima`, só **OpenGL ES 2.0 / OpenGL 2.1**),
+  1 GB de RAM (~790 MB utilizáveis), eMMC de 16 GB, sem Bluetooth funcionando.
+- Armbian do ophub, Debian 13 (trixie) ARM64, Mesa 25, SDL2 2.32, saída por DRM/KMS (sem X11 nem Wayland).
+- Regras seguidas do começo ao fim:
+  - não modificar Device Tree, u-boot nem GPIO;
+  - só pacotes compatíveis com o Debian 13;
+  - priorizar desempenho e pouca memória.
+
+## 2026-11-07 — Sistema base
+
+- **Interface**: o ES-DE provavelmente exige GLES 3 (não confirmado); a Mali-450 só tem GLES 2. Por isso foi
+  escolhido o **EmulationStation do RetroPie**, compilado com `-DUSE_MESA_GLES=On` (renderizador GLES 2.0).
+  Roda direto em KMS (`SDL_VIDEODRIVER=kmsdrm`) com ~100 MB de RAM.
+- **Imagem fantasma**: com o ES aberto, a tela mostrava a imagem de baixo misturada. A causa é que o ES
+  escrevia alfa < 255 no framebuffer ARGB (`AR24`), e o OSD do Amlogic usa esse alfa para misturar camadas.
+  A correção foi `glBlendFuncSeparate(..., GL_ZERO, GL_ONE)` no `Renderer_GLES20.cpp`, que mantém o alfa da
+  tela. A mesma causa apareceu depois nos jogos nativos (ver 2026-11-09).
+- **Serviço** `emulationstation.service`: substitui o login no tty1 (`Conflicts=getty@tty1`). O
+  `es-stoppost.sh` só devolve o login se o ES saiu pelo menu, não num `restart`/`reboot`.
+- **RetroArch 1.20** do Debian em KMS/GL, com os núcleos do apt: Nestopia, Snes9x, Genesis Plus GX, Gambatte
+  e mGBA.
+- **Atalhos**: tentar usar o botão Compartilhar como tecla de atalho ficou confuso. A solução final:
+  - o botão **Xbox sozinho** abre o menu do RetroArch, sem tecla modificadora;
+  - **segurar o Xbox 5 s** fecha qualquer jogo. Quem faz isso é o `xbox-hold-exit.py`, que lê `BTN_MODE`
+    direto do evdev e só usa a biblioteca padrão do Python.
+- **Português**: o ES ganhou um dicionário (`PtBr.h`) aplicado só na hora de desenhar o texto. Os valores
+  internos e as configurações continuam em inglês, então nada quebra. No RetroArch: `user_language = "7"`.
+- **Kernel**: foi atualizado de 6.12.103 para 6.12.116, porque o 6.12.103 às vezes travava ao reiniciar.
+  - O `armbian-update` testa a rede por `http://github.com`; a porta 80 dava timeout, e foi preciso usar
+    https.
+  - Depois disso os pacotes `*-ophub` ficam em `hold`, e o `armbian-update` não é mais usado, para não
+    mexer no Device Tree.
+- **eMMC**: antes, a memória inteira foi copiada para o PC (o comando está em docs/01). Depois veio o
+  `armbian-install -m no -a no`, modelo 109, ext4.
+  - O bootloader de fábrica ficou idêntico (conferido byte a byte).
+  - A ordem de boot continua SD → USB → eMMC, então um cartão de recuperação sempre funciona.
+  - O boot pela eMMC leva ~25 s.
+- **Cartão de jogos**: o SD de 64 GB foi formatado em exFAT com o rótulo `JOGOS` e montado em
+  `/media/JOGOS`.
+  - Na `/etc/fstab` ele tem `nofail`; o serviço do ES espera o cartão montar, mas sobe mesmo sem ele.
+  - Saves e estados salvos ficam na eMMC.
+  - O exFAT não tem links simbólicos: os arquivos são copiados de verdade.
+- **Limpeza de serviços**: Bluetooth (o chip BCM43362 não responde: timeout -110), rpcbind, NFS e vnstat
+  foram desligados.
+- **Controle**: o Xbox Series por USB às vezes desconectava (*disconnect* no `dmesg`). Isso aponta para o
+  cabo ou a energia da porta USB; um hub com fonte resolve.
+
+## 2026-11-08 — Fork do EmulationStation e acabamento
+
+- **Compilar no PC**: compilar no aparelho era lento e enchia a eMMC de pacotes `-dev`. Tudo passou para um
+  contêiner Docker Debian 13 ARM64 no PC (são os scripts de `build/`). No aparelho ficaram só as
+  bibliotecas de execução.
+- **Fork** [victorgmbraga/EmulationStation](https://github.com/victorgmbraga/EmulationStation), branch
+  `btv9`, com estas mudanças:
+  - correção do alfa e tradução para o português;
+  - remoção do que pesa ou não é usado: scraper, vídeo/VLC, protetores de tela além de escurecer/apagar,
+    temas que não sejam o minui e visões de lista que não sejam a básica;
+  - **modo pixel**: tudo é desenhado em 640x360 e ampliado 2x (sem suavização) para 1280x720;
+  - fonte Press Start 2P (tamanhos múltiplos de 8);
+  - ícones, molduras e interruptores em pixel art, gerados pelos scripts de `tools/`;
+  - menus enxutos: as opções sem sentido nesta caixa ficaram fixas em `Settings::applyFixed()`;
+  - menu **WI-FI** (lista redes, teclado na tela, esquece redes), que chama o `wifi.sh` via sudo; a senha
+    passa pela entrada padrão, nunca pela linha de comando;
+  - menu **PROCURAR ATUALIZAÇÕES**: o GitHub Actions do fork compila cada tag `btv9-*` e publica o release.
+    No aparelho, o `es-update.sh`:
+    - baixa e confere o release pelo timer diário ou pelo menu;
+    - instala no próximo início do ES;
+    - volta sozinho para a versão anterior se a nova cair 2 vezes no primeiro minuto (isso foi testado);
+    - também atualiza os pacotes do Debian, num serviço separado, para que o apt termine mesmo se o ES
+      reiniciar.
+- **Tema minui**: reescrito para o formato do ES do RetroPie, a partir do design do MinUI e do tema
+  minui-menu-es-de. Ficou só com retângulos de cor sólida e a fonte livre.
+- **Abertura e 720p**:
+  - Imagem de abertura pelo Plymouth (tema `btv`). Sem `plymouth.ignore-serial-consoles`, o Plymouth cai em
+    modo texto, porque existe `console=ttyAML0`.
+  - O ES assume a tela com `plymouth quit --retain-splash`, sem piscar o console.
+  - `video=HDMI-A-1:1280x720@60e` na linha do kernel deixa o console, o ES e o RetroArch todos em 720p.
+- **Segurança**:
+  - ES e RetroArch rodam como uma conta comum, não como root;
+  - o sudo libera só comandos específicos (desligar, Wi-Fi, atualização);
+  - o SSH do root só aceita chave;
+  - o LLMNR foi desligado;
+  - a conta saiu dos grupos `disk`, `docker` e `dialout`.
+- **Volume**: a saída HDMI não tem controle de volume em hardware. O `/etc/asound.conf` cria um volume por
+  software ("Master"), usado pelo ES e pelo RetroArch.
+- **Menos escrita na eMMC**:
+  - o log fica só na RAM (journald `volatile`, 16 MB, rsyslog desligado);
+  - as tarefas diárias do apt e do man-db rodam 40 min depois de ligar, com prioridade mínima.
+  - O efeito colateral: o log de um travamento se perde ao reiniciar.
+- **RetroArch**:
+  - menu RGUI com as cores do tema e a mesma fonte;
+  - Menu Rápido só com o essencial;
+  - o analógico esquerdo funciona como direcional quando o núcleo não usa analógico;
+  - PlayStation com remap posicional e analógico forçado como direcional.
+- **Pasta de núcleos**: a `libretro_directory` é `~/.config/retroarch/cores`, com links para os núcleos.
+  O RetroArch só associa o `.info` de um núcleo que está nessa pasta; sem isso, ele escondia "Arquivos de
+  salvamento" nos núcleos compilados.
+- **Controles**: o adaptador 8BitDo (modo XInput) entrega os botões por posição, como num controle Xbox.
+  O RetroArch usa layout posicional nos dois controles.
+- **Mais sistemas**: Sega CD, PC Engine/CD, Atari 2600 e MAME 2003. Detalhes:
+  - o `ra.sh` troca para o MAME 2003-Plus os romsets listados em `mame2003plus.txt`;
+  - o Genesis Plus GX compilado (o do Debian não lê CHD) vale também para Mega Drive e Master System.
+- **Desempenho medido** (RetroArch `--max-frames`):
+  - quase tudo a 60 fps;
+  - alguns jogos de fliperama da Midway a 53–56 fps;
+  - Tekken 3 a ~30 fps; Tekken 1 e 2 travam no núcleo.
+
+## 2026-11-08/09 — Jogos nativos
+
+- **ScummVM** (pacotes do Debian): Beneath a Steel Sky, Flight of the Amazon Queen, Drascula e Lure of the
+  Temptress, abertos direto, sem a tela de jogos do ScummVM.
+- **Quake**:
+  - O QuakeSpasm (OpenGL) dava 8 fps em 720p e 20 fps em 360p. Foi trocado pelo núcleo **TyrQuake**
+    (software, 320x200, ~54 fps).
+  - O `colormap.lmp` do LibreQuake tem 16384 bytes e o TyrQuake exige 16385. O `quake-colormap.py` cria um
+    `pak2.pak` corrigido.
+- **Wolfenstein 3D**:
+  - núcleo ECWolf **fixo no commit `cdba5cd`**: o código de ago/2026 quebra os menus;
+  - precisa do `ecwolf.pk3` (um zip de `wadsrc/static`);
+  - o remap troca A/B para atirar e usar.
+- **OpenTTD**: renderização por software, em pt-BR. Enquanto o jogo está aberto, o `padmouse.py` (uinput)
+  transforma o controle em mouse.
+- **SuperTux**: cai no renderizador SDL, sem GL, e fica a 60 fps.
+- **SuperTuxKart**: com a configuração padrão, faltava memória. Ficou jogável com os gráficos no mínimo
+  (texturas de 128 px, sem luz dinâmica); usa ~360 MB.
+- **Fantasma nos jogos nativos**: RetroArch, SuperTux e OpenTTD não tinham o problema (o RetroArch usa
+  `XR24`, sem alfa). Para SuperTuxKart, ScummVM e Banjo-Kazooie foi criado o `btv9-opaque.so`:
+  - ele é carregado com `LD_PRELOAD`, intercepta `SDL_GL_SwapWindow` e limpa só o alfa antes de cada
+    quadro;
+  - o ScummVM precisa de `--gfx-mode=opengl`, senão usa o SDL_Renderer e o gancho não pega.
+- **Super Mario 64** (sm64ex `d7ca2c0`, alvo GLES2):
+  - compilado a partir do dump do cartucho do dono;
+  - roda a 30 fps estáveis, com ~31% de CPU e 88 MB de RAM;
+  - para o fantasma, foi usado `glColorMask` sem alfa depois do `glClear`.
+- **Banjo-Kazooie** (Lighthouse `9ad3b27`):
+  - os shaders foram adaptados para GLSL 1.20 (OpenGL 2.1);
+  - é obrigatório compilar com `-mcpu=cortex-a53`: o padrão `-mcpu=native` gera instruções que o S905X não
+    tem (SIGILL);
+  - o `bk.o2r` precisa ser gerado pelo próprio jogo no aparelho; o gerado no PC travava ao carregar as
+    texturas da interface;
+  - um tar feito no macOS levou arquivos `._*`, que quebram o extrator (use `COPYFILE_DISABLE=1`);
+  - em resolução interna 0,5 (640x360) faz ~38 fps; em 1,0 faz 12 fps, limitado pela GPU.
+
+## 2026-11-09/11 — Repositório público
+
+- Os scripts foram reescritos sem nenhum dado do aparelho (o endereço vem de `BTV9_HOST`).
+- Do tema saíram a fonte comercial e o som do tema de referência; ficou só o que é próprio ou tem licença
+  livre.
+- Configurações copiadas do aparelho para `files/`:
+  - a conta do usuário virou marcador (`@USER@`, `@HOME@`);
+  - senha, rede Wi-Fi, chaves e IPs ficaram de fora.
+- `install.sh`: tudo isso numa instalação repetível. Os núcleos que o Debian não tem vêm do buildbot do
+  libretro, para não redistribuir binários.
+- Testes do instalador:
+  - os arquivos gerados conferem com o aparelho em uso;
+  - a lista de pacotes e a primeira instalação do ES foram testadas num contêiner Debian 13 ARM64;
+  - **ainda falta testar num BTV9 de fábrica**.
+- Antes de publicar: o histórico foi refeito num commit novo, com e-mail noreply, e o
+  `tools/check-publico.sh` passou a procurar segredos e ROMs no histórico.
+
+## Lições
+
+- Qualquer imagem fantasma ou "tela lavada" neste aparelho é alfa < 255 no framebuffer: confira primeiro o
+  alfa (captura com `ffmpeg -f kmsgrab`, formato `bgra`).
+- Mali-450: OpenGL 2.1/GLES 2 apenas. Renderização por software costuma ganhar de GL em jogos 3D antigos
+  (Quake).
+- Não compile no aparelho: a memória acaba e a eMMC enche. Use um contêiner ARM64 com o mesmo Debian.
+- Fixe os commits de projetos que mudam rápido (ECWolf, sm64ex, Lighthouse): o mais novo nem sempre funciona.
+- O log na RAM economiza a eMMC, mas some ao reiniciar: para investigar um travamento, ative
+  temporariamente `Storage=persistent`.

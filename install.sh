@@ -122,6 +122,8 @@ copiar_arvore() {
 
 etapa "Copiando scripts e configurações do sistema"
 copiar_arvore "$FILES/rootfs" / root
+# scripts executáveis mesmo se o repositório veio sem o bit de execução (ex.: baixado como zip)
+chmod 755 /opt/btv9/*.sh /opt/btv9/*.py /opt/btv9/nativos/*.sh
 chmod 0440 /etc/sudoers.d/btv9-*
 visudo -cq || falha "sudoers inválido (veja /etc/sudoers.d/btv9-*)"
 

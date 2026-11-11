@@ -1,0 +1,30 @@
+# fontes e resultados da compilação
+work/
+# lixo do macOS
+.DS_Store
+._*
+# nunca publicar: ROMs, BIOS, dados de jogos e chaves
+*.z64
+*.n64
+*.v64
+*.o2r
+*.iso
+*.chd
+*.cue
+*.bin
+*.zip
+*.7z
+*.pk3
+*.wad
+*.WL1
+*.WL6
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+.env
+# arquivos pessoais e anotações locais (nunca publicar)
+local/
+# ferramentas locais (worktrees e config do Claude Code) e cache do Python
+.claude/
+__pycache__/

@@ -1,0 +1,8 @@
+[Unit]
+Description=BTV9: procura atualização do EmulationStation (45 min após ligar e depois 1x por dia)
+[Timer]
+OnBootSec=45min
+OnUnitActiveSec=1d
+RandomizedDelaySec=10min
+[Install]
+WantedBy=timers.target

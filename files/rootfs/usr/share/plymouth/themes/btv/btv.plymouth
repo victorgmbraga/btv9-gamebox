@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=BTV Game Box
+Description=Logo BTV Game Box em tela cheia
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/btv
+ScriptFile=/usr/share/plymouth/themes/btv/btv.script

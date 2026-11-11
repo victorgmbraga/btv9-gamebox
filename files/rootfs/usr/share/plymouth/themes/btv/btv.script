@@ -1,0 +1,8 @@
+# BTV9: imagem fixa em tela cheia, sem animação nem mensagens
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+logo = Image("btv.png").Scale(Window.GetWidth(), Window.GetHeight());
+sprite = Sprite(logo);
+sprite.SetX(Window.GetX());
+sprite.SetY(Window.GetY());
+sprite.SetZ(0);

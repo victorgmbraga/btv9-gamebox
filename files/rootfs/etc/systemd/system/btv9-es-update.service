@@ -1,0 +1,10 @@
+[Unit]
+Description=BTV9: baixa atualização do EmulationStation (GitHub)
+Wants=network-online.target
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/opt/btv9/es-update.sh download
+Nice=19
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle

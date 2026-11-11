@@ -1,0 +1,66 @@
+<!--
+  MinUI Menu (adaptação para o EmulationStation do RetroPie)
+  Design original: Shaun Inman - MinUI (https://github.com/shauninman/MinUI)
+  Tema ES-DE de referência: Anthony Caccese (https://github.com/anthonycaccese/minui-menu-es-de)
+  Licença: CC BY-NC-SA 4.0 - uso pessoal, não comercial; adaptações sob a mesma licença.
+  Layout: variante 16:9, esquema de cores dark-bold.
+  BTV9: fonte Press Start 2P (SIL OFL 1.1, _inc/PressStart2P-OFL.txt) e barras de seleção retas.
+-->
+<theme>
+  <formatVersion>6</formatVersion>
+  <variables>
+    <minuiFont>./_inc/PressStart2P-Regular.ttf</minuiFont>
+    <minuiText>f7fbf7</minuiText>
+    <minuiIcon>a1a2a1</minuiIcon>
+    <minuiDim>7c7e7c</minuiDim>
+  </variables>
+
+  <view name="system">
+    <image name="minui_bg" extra="true">
+      <pos>0 0</pos><size>1 1</size><path>./_inc/bg.svg</path><zIndex>0</zIndex>
+    </image>
+    <image name="minui_selector" extra="true">
+      <origin>0 0.5</origin><pos>0.0375 0.4417</pos><size>0.925 0.095</size>
+      <path>./_inc/rect-dark.svg</path><zIndex>5</zIndex>
+    </image>
+    <carousel name="systemcarousel">
+      <type>vertical</type>
+      <pos>0.0539 0.2042</pos><size>0.8921 0.475</size>
+      <color>00000000</color>
+      <logoScale>1</logoScale><logoSize>0.86 0.095</logoSize>
+      <logoAlignment>left</logoAlignment><maxLogoCount>5</maxLogoCount>
+      <zIndex>40</zIndex>
+    </carousel>
+    <text name="logoText">
+      <fontPath>${minuiFont}</fontPath><fontSize>0.0445</fontSize>
+      <color>${minuiText}</color><alignment>left</alignment>
+    </text>
+    <text name="systemInfo">
+      <color>00000000</color><backgroundColor>00000000</backgroundColor>
+    </text>
+    <helpsystem name="help">
+      <pos>0.049 0.93</pos><textColor>${minuiText}</textColor><iconColor>${minuiIcon}</iconColor>
+      <fontPath>${minuiFont}</fontPath><fontSize>0.0223</fontSize>
+    </helpsystem>
+  </view>
+
+  <view name="basic">
+    <image name="background"><pos>0 0</pos><size>1 1</size><path>./_inc/bg.svg</path></image>
+    <image name="logo"><visible>false</visible></image>
+    <text name="logoText"><visible>false</visible></text>
+    <textlist name="gamelist">
+      <pos>0.0375 0.075</pos><size>0.925 0.76</size>
+      <selectorImagePath>./_inc/rect-dark.svg</selectorImagePath>
+      <selectorHeight>0.095</selectorHeight><selectorOffsetY>-0.01389</selectorOffsetY>
+      <selectorColor>FFFFFF</selectorColor><selectorColorEnd>FFFFFF</selectorColorEnd>
+      <selectedColor>${minuiText}</selectedColor>
+      <primaryColor>${minuiDim}</primaryColor><secondaryColor>${minuiDim}</secondaryColor>
+      <fontPath>${minuiFont}</fontPath><fontSize>0.0445</fontSize><lineSpacing>2.125</lineSpacing>
+      <alignment>left</alignment><horizontalMargin>0.1031</horizontalMargin>
+    </textlist>
+    <helpsystem name="help">
+      <pos>0.049 0.93</pos><textColor>${minuiText}</textColor><iconColor>${minuiIcon}</iconColor>
+      <fontPath>${minuiFont}</fontPath><fontSize>0.0223</fontSize>
+    </helpsystem>
+  </view>
+</theme>

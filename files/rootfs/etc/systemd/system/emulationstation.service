@@ -1,0 +1,26 @@
+[Unit]
+Description=EmulationStation (BTV9, KMS)
+After=systemd-user-sessions.service sound.target systemd-udev-settle.service
+Conflicts=getty@tty1.service
+
+[Service]
+Type=simple
+User=@USER@
+Group=@USER@
+WorkingDirectory=@HOME@
+Environment=HOME=@HOME@
+Environment=SDL_VIDEODRIVER=kmsdrm
+TTYPath=/dev/tty1
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+ExecStartPre=-+/bin/chvt 1
+ExecStart=/opt/emulationstation/emulationstation --resolution 1280 720
+# BTV9: roda como user; os comandos com + rodam como root
+# ao sair pelo menu (Quit), devolve o console de login no tty1
+ExecStopPost=-+/opt/btv9/es-stoppost.sh
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

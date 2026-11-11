@@ -1,0 +1,2 @@
+# BTV9: o EmulationStation (usuario user) desliga e reinicia sem senha
+@USER@ ALL=(root) NOPASSWD: /usr/sbin/shutdown

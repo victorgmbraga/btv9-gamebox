@@ -1,0 +1,301 @@
+#!/bin/bash
+# BTV9 Game Box: instala o EmulationStation + RetroArch (e os ajustes do sistema) numa TV box BTV9/B9
+# que já está rodando o Armbian (Debian 13) — ver docs/01-armbian.md.
+#
+# Rode NO APARELHO, como root, dentro da pasta do repositório:
+#   sudo ./install.sh                  instala tudo
+#   sudo ./install.sh --usuario joao   usa outra conta (padrão: a conta criada no 1º boot, UID 1000)
+#   sudo ./install.sh --minimo         sem os jogos livres (ScummVM, OpenTTD, SuperTux, Doom...)
+#   sudo ./install.sh --sem-boot       não mexe no /boot (splash e 720p)
+#   sudo ./install.sh --sem-baixar     não baixa dados de jogos livres da internet (Quake, Wolf3D, Cave Story)
+#   sudo ./install.sh --reconfigurar   volta as configurações do usuário (ES, RetroArch, jogos) ao padrão
+# Pode rodar de novo quantas vezes quiser (ex.: depois de instalar o Super Mario 64 ou de trocar o cartão).
+#
+# O que NÃO é feito: Device Tree, u-boot e GPIO ficam como estão; os pacotes do kernel ficam em hold.
+set -euo pipefail
+
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+FILES="$REPO_DIR/files"
+CORES_URL=https://buildbot.libretro.com/nightly/linux/aarch64/latest
+CARD=/media/JOGOS
+
+USUARIO="" MINIMO=0 BOOT=1 BAIXAR=1 RECONF=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --reconfigurar) RECONF=1; shift;;
+    --usuario) USUARIO="$2"; shift 2;;
+    --minimo) MINIMO=1; shift;;
+    --sem-boot) BOOT=0; shift;;
+    --sem-baixar) BAIXAR=0; shift;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0;;
+    *) echo "opção desconhecida: $1" >&2; exit 2;;
+  esac
+done
+
+etapa() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
+aviso() { printf '\033[33mAVISO:\033[0m %s\n' "$*" >&2; }
+falha() { printf '\033[31mERRO:\033[0m %s\n' "$*" >&2; exit 1; }
+
+# ---------------------------------------------------------------- verificações
+etapa "Verificando o aparelho"
+[ "$(id -u)" = 0 ] || falha "rode como root: sudo ./install.sh"
+[ "$(uname -m)" = aarch64 ] || falha "este instalador é para ARM64 (aarch64); este sistema é $(uname -m)"
+. /etc/os-release
+[ "${VERSION_CODENAME:-}" = trixie ] || falha "precisa do Debian 13 (trixie); este é ${PRETTY_NAME:-desconhecido}"
+if ! tr -d '\0' < /proc/device-tree/compatible 2>/dev/null | grep -q 'amlogic,s905x'; then
+  aviso "não parece um S905X (BTV9/B9). Continuando mesmo assim em 10 s (Ctrl+C cancela)."; sleep 10
+fi
+if [ -z "$USUARIO" ]; then
+  USUARIO=$(getent passwd 1000 | cut -d: -f1 || true)
+  [ -n "$USUARIO" ] || falha "nenhuma conta comum (UID 1000). Crie uma (adduser NOME) ou use --usuario NOME"
+fi
+getent passwd "$USUARIO" >/dev/null || falha "a conta '$USUARIO' não existe"
+CASA=$(getent passwd "$USUARIO" | cut -d: -f6)
+UID_U=$(id -u "$USUARIO"); GID_U=$(id -g "$USUARIO")
+echo "Conta que vai rodar o EmulationStation: $USUARIO ($CASA)"
+echo "Memória: $(awk '/MemTotal/{printf "%d MB", $2/1024}' /proc/meminfo); livre em /: $(df -h / | awk 'NR==2{print $4}')"
+
+# ---------------------------------------------------------------- pacotes
+etapa "Instalando pacotes do Debian"
+PACOTES=(
+  # base do EmulationStation (o binário vem do GitHub; estas são as bibliotecas dele)
+  libsdl2-2.0-0 libfreeimage3 libfreetype6 libcurl4t64 curl ca-certificates python3 unzip sudo
+  alsa-utils network-manager plymouth plymouth-themes locales
+  # RetroArch e os núcleos que o Debian já tem
+  retroarch retroarch-assets libretro-core-info
+  libretro-nestopia libretro-snes9x libretro-gambatte libretro-mgba libretro-genesisplusgx
+  # bibliotecas do Lighthouse (Banjo-Kazooie), se você compilar ele
+  libtinyxml2-11 libspdlog1.15 libfmt10 libsdl2-net-2.0-0 libzip5 libopengl0
+  # para compilar o btv9-opaque.so (1 arquivo C, alguns segundos)
+  gcc libc6-dev
+)
+[ $MINIMO = 1 ] || PACOTES+=(
+  dsda-doom freedoom
+  scummvm beneath-a-steel-sky flight-of-the-amazon-queen drascula lure-of-the-temptress
+  openttd openttd-opengfx openttd-openmsx openttd-opensfx
+  supertux supertuxkart
+)
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -q
+# Snes9x e Genesis Plus GX estão em non-free no Debian (o Armbian já vem com contrib e non-free ligados)
+apt-cache show libretro-snes9x >/dev/null 2>&1 || \
+  falha "o apt não acha libretro-snes9x: ative 'contrib non-free' em /etc/apt/sources.list.d/debian.sources (Components:) e rode de novo"
+apt-get install -y -q --no-install-recommends "${PACOTES[@]}"
+
+# kernel, device tree e u-boot do ophub não mudam com o apt (não modificar Device Tree)
+for p in $(dpkg-query -W -f='${Package}\n' '*-ophub' 2>/dev/null); do apt-mark hold "$p" >/dev/null; done
+echo "pacotes do kernel em hold: $(apt-mark showhold | tr '\n' ' ')"
+
+# pt_BR para os jogos que leem o idioma do sistema (SuperTux, SuperTuxKart)
+if ! locale -a 2>/dev/null | grep -qi '^pt_BR.utf8$'; then
+  sed -i 's/^# *pt_BR.UTF-8 UTF-8/pt_BR.UTF-8 UTF-8/' /etc/locale.gen && locale-gen >/dev/null
+fi
+
+# ---------------------------------------------------------------- conta do usuário
+etapa "Ajustando a conta $USUARIO"
+for g in audio video input render tty games plugdev netdev; do
+  getent group "$g" >/dev/null && usermod -aG "$g" "$USUARIO"
+done
+# não precisa (e é mais seguro sem): disco cru, docker, porta serial
+for g in disk docker dialout; do id -nG "$USUARIO" | grep -qw "$g" && gpasswd -d "$USUARIO" "$g" >/dev/null || true; done
+
+# ---------------------------------------------------------------- arquivos
+# copia uma árvore trocando @USER@/@HOME@; guarda o original como .antes-btv9 (só na primeira vez)
+#   copiar_arvore ORIGEM DESTINO DONO [manter]   — com "manter", arquivos que já existem ficam como estão
+copiar_arvore() {
+  local src="$1" dst="$2" dono="$3" manter="${4:-}"
+  ( cd "$src" && find . -type f ) | while IFS= read -r rel; do
+    local s="$src/${rel#./}" d="$dst/${rel#./}"
+    if [ "$manter" = manter ] && [ -e "$d" ]; then continue; fi
+    mkdir -p "$(dirname "$d")"
+    local tmp; tmp=$(mktemp)
+    if grep -Iq . "$s" 2>/dev/null; then
+      sed -e "s#@HOME@#$CASA#g" -e "s#@USER@#$USUARIO#g" "$s" > "$tmp"
+    else
+      cp "$s" "$tmp"
+    fi
+    if [ -f "$d" ] && ! cmp -s "$tmp" "$d" && [ ! -e "$d.antes-btv9" ]; then cp -a "$d" "$d.antes-btv9"; fi
+    install -m "$(stat -c %a "$s")" -o "$dono" -g "$dono" "$tmp" "$d"
+    rm -f "$tmp"
+  done
+}
+
+etapa "Copiando scripts e configurações do sistema"
+copiar_arvore "$FILES/rootfs" / root
+chmod 0440 /etc/sudoers.d/btv9-*
+visudo -cq || falha "sudoers inválido (veja /etc/sudoers.d/btv9-*)"
+
+etapa "Copiando as configurações do EmulationStation e do RetroArch"
+# na pasta do usuário só cria o que falta (controles configurados e opções dos jogos ficam);
+# --reconfigurar troca tudo pelo padrão do repositório (o anterior fica como .antes-btv9)
+if [ $RECONF = 1 ]; then copiar_arvore "$FILES/home" "$CASA" "$USUARIO"
+else copiar_arvore "$FILES/home" "$CASA" "$USUARIO" manter; fi
+mkdir -p "$CASA/roms/saves" "$CASA/roms/states" "$CASA/.emulationstation/themes"
+rm -rf "$CASA/.emulationstation/themes/minui"
+cp -r "$REPO_DIR/theme/minui" "$CASA/.emulationstation/themes/minui"
+chown -R "$USUARIO:$USUARIO" "$CASA/roms" "$CASA/.emulationstation" "$CASA/.config" "$CASA/.local"
+
+# ---------------------------------------------------------------- btv9-opaque.so
+etapa "Compilando btv9-opaque.so (corrige a imagem fantasma nos jogos nativos)"
+gcc -O2 -shared -fPIC -o /opt/btv9/btv9-opaque.so "$REPO_DIR/build/opaque/btv9-opaque.c" -ldl
+chmod 644 /opt/btv9/btv9-opaque.so
+
+# ---------------------------------------------------------------- núcleos libretro
+etapa "Baixando núcleos do RetroArch que o Debian não tem (buildbot do libretro)"
+LR=/usr/local/lib/libretro; mkdir -p "$LR"
+for c in pcsx_rearmed fbneo mame2003 mame2003_plus stella mednafen_pce_fast genesis_plus_gx nxengine tyrquake ecwolf; do
+  if [ -f "$LR/${c}_libretro.so" ]; then echo "$c: já instalado ($(cat "$LR/$c.commit" 2>/dev/null || echo ?))"; continue; fi
+  tmp=$(mktemp -d)
+  if curl -fsSL --retry 2 --max-time 300 -o "$tmp/c.zip" "$CORES_URL/${c}_libretro.so.zip" && unzip -q "$tmp/c.zip" -d "$tmp"; then
+    install -m 644 "$tmp/${c}_libretro.so" "$LR/${c}_libretro.so"
+    echo "buildbot-$(date +%F)" > "$LR/$c.commit"; echo "$c: ok"
+  else
+    aviso "$c: não foi possível baixar (o sistema dele fica sem funcionar até instalar o núcleo)"
+  fi
+  rm -rf "$tmp"
+done
+# o RetroArch só associa as informações do núcleo (ex.: salvamento) se ele estiver na pasta de núcleos dele
+CORES="$CASA/.config/retroarch/cores"; mkdir -p "$CORES"
+for d in /usr/lib/aarch64-linux-gnu/libretro "$LR"; do   # os de /usr/local vêm por último e ganham
+  for so in "$d"/*_libretro.so; do [ -e "$so" ] && ln -sfn "$so" "$CORES/$(basename "$so")"; done
+done
+chown -hR "$USUARIO:$USUARIO" "$CORES"
+
+# ---------------------------------------------------------------- EmulationStation
+etapa "Instalando o EmulationStation (release mais recente do GitHub)"
+if [ -x /opt/emulationstation/emulationstation ]; then
+  echo "já instalado: $(head -1 /opt/emulationstation/VERSION 2>/dev/null || echo local) — atualizações chegam pelo menu do ES"
+else
+  /opt/btv9/es-update.sh download
+  /opt/btv9/es-update.sh apply
+  [ -x /opt/emulationstation/emulationstation ] || falha "não foi possível instalar o EmulationStation"
+  echo "instalado: $(head -1 /opt/emulationstation/VERSION)"
+fi
+
+# ---------------------------------------------------------------- cartão de jogos
+etapa "Cartão de jogos (rótulo JOGOS, exFAT)"
+mkdir -p "$CARD"
+if ! grep -q "[[:space:]]$CARD[[:space:]]" /etc/fstab; then
+  cp -a /etc/fstab /etc/fstab.antes-btv9
+  echo "LABEL=JOGOS  $CARD  exfat  defaults,noatime,nofail,x-systemd.device-timeout=10s,uid=$UID_U,gid=$GID_U,fmask=0022,dmask=0022  0  0" >> /etc/fstab
+  systemctl daemon-reload
+fi
+mount "$CARD" 2>/dev/null || true
+if mountpoint -q "$CARD"; then
+  echo "cartão montado: $(df -h "$CARD" | awk 'NR==2{print $2" total, "$4" livres"}')"
+  for s in nes snes gb gbc gba mastersystem megadrive segacd pcengine pcenginecd psx atari2600 arcade mame doom bios nativos; do
+    mkdir -p "$CARD/$s"
+  done
+  [ -f "$CARD/LEIA-ME.txt" ] || cp "$FILES/cartao/LEIA-ME.txt" "$CARD/LEIA-ME.txt"
+  # Freedoom (pacote do Debian, licença BSD)
+  for w in /usr/share/games/doom/freedoom1.wad /usr/share/games/doom/freedoom2.wad; do
+    [ -f "$w" ] && [ ! -f "$CARD/doom/$(basename "$w")" ] && cp "$w" "$CARD/doom/"
+  done
+else
+  aviso "nenhum cartão com o rótulo JOGOS. Formate um cartão em exFAT com esse nome (docs/03-cartao-de-jogos.md) e rode o instalador de novo."
+fi
+
+# ---------------------------------------------------------------- jogos livres com dados baixados
+baixar() { curl -fsSL --retry 2 --max-time 600 -o "$2" "$1"; }
+if [ $BAIXAR = 1 ] && [ $MINIMO = 0 ] && mountpoint -q "$CARD"; then
+  etapa "Dados de jogos livres (no cartão, pasta nativos/)"
+  tmp=$(mktemp -d)
+  if [ ! -f "$CARD/nativos/quake/id1/pak0.pak" ]; then
+    echo "LibreQuake 0.09 (BSD)..."
+    if baixar https://github.com/lavenderdotpet/LibreQuake/releases/download/v0.09-beta/full.zip "$tmp/lq.zip"; then
+      unzip -q "$tmp/lq.zip" 'full/id1/*' -d "$tmp" && rm -rf "$tmp/full/id1/docs/branding"
+      mkdir -p "$CARD/nativos/quake" && cp -r "$tmp/full/id1" "$CARD/nativos/quake/"
+      python3 -I "$FILES/scripts/quake-colormap.py" "$CARD/nativos/quake/id1"
+    else aviso "LibreQuake: download falhou"; fi
+  fi
+  if [ ! -f "$CARD/nativos/wolf3d/VSWAP.WL1" ]; then
+    echo "Wolfenstein 3D shareware (episódio 1)..."
+    if baixar https://maniacsvault.net/ecwolf/files/shareware/wolf3d14.zip "$tmp/w.zip"; then
+      unzip -qo "$tmp/w.zip" 'wolf3d14/*.WL1' 'wolf3d14/VENDOR.DOC' -d "$tmp/w"
+      mkdir -p "$CARD/nativos/wolf3d" && cp "$tmp/w/wolf3d14/"* "$CARD/nativos/wolf3d/"
+    else aviso "Wolfenstein 3D: download falhou"; fi
+  fi
+  if [ ! -f "$CARD/nativos/wolf3d/ecwolf.pk3" ] && [ -f "$CARD/nativos/wolf3d/VSWAP.WL1" ]; then
+    # o ECWolf precisa do ecwolf.pk3 (zip da pasta wadsrc/static do código dele)
+    if baixar https://github.com/libretro/ecwolf/archive/refs/heads/master.tar.gz "$tmp/ecw.tgz"; then
+      mkdir -p "$tmp/ecw" && tar xzf "$tmp/ecw.tgz" -C "$tmp/ecw" --strip-components=1
+      ( cd "$tmp/ecw/wadsrc/static" && python3 -I -c 'import os,sys,zipfile
+z=zipfile.ZipFile(sys.argv[1],"w",zipfile.ZIP_DEFLATED)
+for r,_,fs in os.walk("."):
+    for f in fs: z.write(os.path.join(r,f), os.path.relpath(os.path.join(r,f),"."))' "$CARD/nativos/wolf3d/ecwolf.pk3" )
+    else aviso "ecwolf.pk3: download falhou"; fi
+  fi
+  if [ ! -f "$CARD/nativos/cavestory/Doukutsu.exe" ]; then
+    echo "Cave Story (freeware)..."
+    if baixar https://github.com/libretro/nxengine-libretro/archive/refs/heads/master.tar.gz "$tmp/nx.tgz"; then
+      mkdir -p "$tmp/nx" && tar xzf "$tmp/nx.tgz" -C "$tmp/nx" --strip-components=1
+      mkdir -p "$CARD/nativos/cavestory" && cp -r "$tmp/nx/datafiles/." "$CARD/nativos/cavestory/"
+    else aviso "Cave Story: download falhou"; fi
+  fi
+  rm -rf "$tmp"
+fi
+
+# ---------------------------------------------------------------- jogos nativos: só aparecem se estiverem instalados
+etapa "Jogos nativos disponíveis"
+nativo_ok() {
+  case "$1" in
+    "Banjo-Kazooie.sh") [ -x /opt/btv9/lighthouse/Lighthouse ];;
+    "Super Mario 64.sh") [ -x /opt/btv9/sm64/sm64 ];;
+    "Beneath a Steel Sky.sh") [ -d /usr/share/scummvm/beneath-a-steel-sky ];;
+    "Flight of the Amazon Queen.sh") [ -d /usr/share/scummvm/flight-of-the-amazon-queen ];;
+    "Drascula.sh") [ -d /usr/share/scummvm/drascula ];;
+    "Lure of the Temptress.sh") [ -d /usr/share/scummvm/lure-of-the-temptress ];;
+    "OpenTTD.sh") [ -x /usr/games/openttd ];;
+    "SuperTux.sh") [ -x /usr/games/supertux2 ];;
+    "SuperTuxKart.sh") [ -x /usr/games/supertuxkart ];;
+    "Cave Story.sh") [ -f "$CARD/nativos/cavestory/Doukutsu.exe" ];;
+    "Quake (LibreQuake).sh") [ -f "$CARD/nativos/quake/id1/pak0.pak" ];;
+    "Wolfenstein 3D.sh") [ -f "$CARD/nativos/wolf3d/VSWAP.WL1" ];;
+    *) true;;
+  esac
+}
+for f in "$FILES/rootfs/opt/btv9/nativos/"*.sh; do
+  n=$(basename "$f")
+  if nativo_ok "$n"; then echo "  sim  ${n%.sh}"; else rm -f "/opt/btv9/nativos/$n"; echo "  não  ${n%.sh}"; fi
+done
+echo "(Super Mario 64 e Banjo-Kazooie precisam do SEU cartucho: docs/05-jogos-nativos.md)"
+
+# ---------------------------------------------------------------- serviços
+etapa "Serviços"
+systemctl daemon-reload
+udevadm control --reload-rules && udevadm trigger --subsystem-match=misc --sysname-match=uinput || true
+systemctl restart systemd-journald systemd-resolved 2>/dev/null || true
+# o que não é usado nesta caixa (o Bluetooth da placa não funciona)
+for s in bluetooth.service rpcbind.service rpcbind.socket; do systemctl mask --now "$s" >/dev/null 2>&1 || true; done
+for s in nfs-blkmap.service vnstat.service rsyslog.service; do systemctl disable --now "$s" >/dev/null 2>&1 || true; done
+systemctl enable emulationstation.service btv9-hold-exit.service btv9-es-update.timer
+systemctl restart btv9-hold-exit.service
+
+# ---------------------------------------------------------------- boot: splash e 720p
+if [ $BOOT = 1 ]; then
+  etapa "Boot: imagem de abertura e saída fixa em 1280x720"
+  if [ -f /boot/uEnv.txt ]; then
+    B=/root/btv9-backup-boot; mkdir -p "$B"
+    [ -f "$B/uEnv.txt" ] || cp -a /boot/uEnv.txt "$B/uEnv.txt"
+    [ -f "$B/uInitrd" ] || cp -a /boot/uInitrd "$B/uInitrd" 2>/dev/null || true
+    # só a linha de comando do kernel (APPEND); o arquivo do Device Tree (FDT) não é tocado
+    sed -i -E '/^APPEND=/{
+      s/ video=HDMI-A-1:[^ ]*//; s/ plymouth\.enable=0//
+      s/ (quiet|splash|plymouth\.ignore-serial-consoles|loglevel=[0-9]|vt\.global_cursor_default=0|logo\.nologo)//g
+      s/$/ video=HDMI-A-1:1280x720@60e quiet splash plymouth.ignore-serial-consoles loglevel=3 vt.global_cursor_default=0 logo.nologo/
+    }' /boot/uEnv.txt
+    grep '^APPEND=' /boot/uEnv.txt | grep -o 'video=[^ ]*'
+    plymouth-set-default-theme btv
+    update-initramfs -u >/dev/null
+    echo "backup do boot anterior em $B"
+  else
+    aviso "/boot/uEnv.txt não encontrado: splash e 720p não configurados (o resto funciona)"
+  fi
+fi
+
+etapa "Pronto"
+cat <<EOF
+Reinicie o aparelho:   sudo reboot
+Ele liga direto no EmulationStation. Coloque os jogos no cartão JOGOS (veja LEIA-ME.txt nele).
+Controle: botão Xbox abre o menu do RetroArch; segurar 5 s fecha o jogo.
+EOF

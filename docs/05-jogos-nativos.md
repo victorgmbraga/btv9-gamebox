@@ -1,0 +1,67 @@
+# 5. Jogos nativos
+
+O sistema **Jogos nativos** lista os lançadores de `/opt/btv9/nativos`. O instalador só deixa os que estão
+instalados; depois de instalar algo novo, rode `sudo ./install.sh` outra vez.
+
+| Jogo | Programa | Dados | Desempenho no BTV9 |
+|---|---|---|---|
+| Doom / Doom II | dsda-doom (software 640x400) | Freedoom (Debian, BSD) em `doom/` | 60 fps |
+| Quake | núcleo TyrQuake (software 320x200) | LibreQuake 0.09 (BSD), baixado | ~54 fps |
+| Wolfenstein 3D | núcleo ECWolf | shareware episódio 1, baixado | 60 fps |
+| Cave Story | núcleo NXEngine | freeware (Pixel), baixado | 60 fps |
+| Beneath a Steel Sky, Flight of the Amazon Queen, Drascula, Lure of the Temptress | ScummVM | pacotes do Debian (gratuitos) | ok |
+| OpenTTD | OpenTTD (SDL software, 1280x720) | OpenGFX/OpenSFX/OpenMSX (Debian) | ok; controle vira mouse |
+| SuperTux | SuperTux | Debian | 60 fps |
+| SuperTuxKart | SuperTuxKart (gráficos no mínimo) | Debian | jogável; ~360 MB de RAM |
+| **Super Mario 64** | sm64ex (GLES2) | **seu cartucho** | 30 fps |
+| **Banjo-Kazooie** | Lighthouse (renderizador adaptado para OpenGL 2.1) | **seu cartucho** | ~38 fps em 640x360 |
+
+Quake no QuakeSpasm (OpenGL) dava 8–20 fps na Mali-450; por isso o TyrQuake em software.
+
+## Super Mario 64 e Banjo-Kazooie (a partir do seu cartucho)
+
+Os dois são ports feitos por engenharia reversa: o código é livre, mas **os dados do jogo saem do ROM**,
+que você precisa extrair do **seu** cartucho (por exemplo, com um leitor de cartuchos de N64). Nada disso
+vem neste repositório, e o binário gerado do Super Mario 64 leva os dados dentro: é só para uso próprio, não
+distribua.
+
+A compilação é feita num PC/Mac com Docker (o BTV9 tem pouca memória para isso). Prepare o ambiente como
+em [docs/06-compilar.md](06-compilar.md) e defina o endereço do aparelho:
+
+```bash
+export BTV9_HOST=root@IP-DO-APARELHO
+```
+
+### Super Mario 64
+
+Precisa do ROM **americano** (SHA-1 `9bef1128717f958171a4afac3ed78ee2bb4e86ce`):
+
+```bash
+build/build-sm64.sh ~/caminho/sm64-us.z64 --deploy     # compila (~10 min) e instala em /opt/btv9/sm64
+```
+
+Saves e opções ficam em `~/.local/share/sm64ex`. O patch `build/patches/sm64ex-btv9.patch` tira a imagem
+fantasma (alfa na tela) e acrescenta `BTV9_FPS=1` (mostra o FPS no log).
+
+### Banjo-Kazooie
+
+```bash
+build/build-lighthouse.sh --deploy                     # compila (~30 min) e instala em /opt/btv9/lighthouse
+```
+
+Os dados (`bk.o2r`) são gerados **no aparelho**, pelo próprio jogo, a partir do ROM. Copie o ROM e rode uma
+vez como o usuário dos jogos (com o ES parado):
+
+```bash
+scp "Banjo-Kazooie (USA) (Rev 1).z64" usuario@IP:~/.local/share/lighthouse/baserom.z64
+# no aparelho:
+sudo systemctl stop emulationstation
+cd /opt/btv9/lighthouse && SHIP_HOME=~/.local/share/lighthouse SDL_VIDEODRIVER=kmsdrm ./Lighthouse ~/.local/share/lighthouse/baserom.z64
+# espere aparecer ~/.local/share/lighthouse/bk.o2r (alguns minutos), feche com Ctrl+C
+rm ~/.local/share/lighthouse/baserom.z64
+sudo systemctl start emulationstation
+```
+
+A resolução interna fica em 0,5 (640x360) em `lighthouse.cfg.json`; em 1,0 cai para ~12 fps.
+
+Depois de instalar qualquer um dos dois: `sudo ./install.sh` para o lançador aparecer.

@@ -1,0 +1,10 @@
+[Unit]
+Description=BTV9: atualiza os pacotes do sistema (pedido pelo menu do EmulationStation)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/btv9/es-update.sh apt-upgrade
+TimeoutStartSec=1h
+Nice=5

@@ -1,0 +1,51 @@
+diff --git a/src/fast/backends/gfx_opengl.cpp b/src/fast/backends/gfx_opengl.cpp
+index a7df767..d7179ef 100644
+--- a/src/fast/backends/gfx_opengl.cpp
++++ b/src/fast/backends/gfx_opengl.cpp
+@@ -307,7 +307,8 @@ std::string GfxRenderingAPIOGL::BuildFsShader(const CCFeatures& cc_features) {
+         { "texture", "texture" },
+         { "vOutColor", "vOutColor" },
+ #else
+-        { "GLSL_VERSION", "#version 130" },
++        // BTV9: GLSL 1.20 (Mesa lima / Mali-450 só tem OpenGL 2.1)
++        { "GLSL_VERSION", "#version 120" },
+         { "attr", "varying" },
+         { "opengles", false },
+         { "core_opengl", false },
+diff --git a/src/fast/shaders/opengl/default.shader.glsl b/src/fast/shaders/opengl/default.shader.glsl
+index ee707e1..bce69d4 100644
+--- a/src/fast/shaders/opengl/default.shader.glsl
++++ b/src/fast/shaders/opengl/default.shader.glsl
+@@ -134,6 +134,11 @@
+     uniform int texture_height[2];
+     uniform int texture_filtering[2];
+ 
++    @if(!core_opengl && !opengles)
++    // BTV9: GLSL 1.20 não tem textureLod no fragment shader; usa a amostragem normal
++    #define textureLod(t, c, l) texture2D(t, c)
++    @end
++
+     #define TEX_OFFSET(off) @{texture}(tex, texCoord - off / texSize)
+     #define WRAP(x, low, high) mod((x)-(low), (high)-(low)) + (low)
+ 
+@@ -146,7 +151,7 @@
+         bvec3 cutoff = lessThan(linearRGB.rgb, vec3(0.0031308));
+         vec3 higher = vec3(1.055)*pow(linearRGB.rgb, vec3(1.0/2.4)) - vec3(0.055);
+         vec3 lower = linearRGB.rgb * vec3(12.92);
+-        return vec4(mix(higher, lower, cutoff), linearRGB.a);
++        return vec4(mix(higher, lower, vec3(cutoff)), linearRGB.a); // BTV9: mix com bvec3 exige GLSL 1.30
+     }
+ 
+     vec4 filter3point(in sampler2D tex, in vec2 texCoord, in vec2 texSize) {
+@@ -247,8 +252,10 @@
+                 @if(o_masks[i])
+                     @if(opengles) 
+                         vec2 maskSize@{i} = vec2(textureSize(uTexMask@{i}, 0));
+-                    @else 
++                    @elseif(core_opengl)
+                         vec2 maskSize@{i} = textureSize(uTexMask@{i}, 0);
++                    @else
++                        vec2 maskSize@{i} = texSize@{i}; // BTV9: GLSL 1.20 não tem textureSize
+                     @end
+ 
+                     vec4 maskVal@{i} = hookTexture2D(@{i}, uTexMask@{i}, vTexCoordAdj@{i}, maskSize@{i});

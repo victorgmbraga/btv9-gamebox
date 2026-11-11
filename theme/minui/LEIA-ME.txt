@@ -1,0 +1,14 @@
+MinUI Menu - adaptação para o EmulationStation (RetroPie) no BTV9.
+
+Design original: Shaun Inman, MinUI (https://github.com/shauninman/MinUI).
+Tema ES-DE de referência: Anthony Caccese (https://github.com/anthonycaccese/minui-menu-es-de),
+declarado como Creative Commons CC BY-NC-SA.
+
+Este tema foi reescrito para o formato do EmulationStation do RetroPie e é distribuído sob a mesma
+licença: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/deed.pt_BR).
+Uso não comercial; adaptações devem manter os créditos e a mesma licença.
+
+Nenhum arquivo do tema de referência é incluído (fontes, imagens e sons dele ficaram de fora).
+As imagens em _inc/*.svg são retângulos de cor sólida feitos para o BTV9.
+
+Fonte: Press Start 2P (CodeMan38), SIL Open Font License 1.1 - ver _inc/PressStart2P-OFL.txt.

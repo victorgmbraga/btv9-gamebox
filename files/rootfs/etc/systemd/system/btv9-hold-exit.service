@@ -1,0 +1,13 @@
+[Unit]
+Description=BTV9: segurar botao Xbox 5s fecha o jogo
+After=systemd-udev-settle.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/btv9/xbox-hold-exit.py
+Restart=always
+RestartSec=3
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

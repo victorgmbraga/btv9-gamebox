@@ -1,0 +1,49 @@
+diff --git a/src/pc/gfx/gfx_opengl.c b/src/pc/gfx/gfx_opengl.c
+index f332946..ca8e34f 100644
+--- a/src/pc/gfx/gfx_opengl.c
++++ b/src/pc/gfx/gfx_opengl.c
+@@ -649,8 +649,12 @@ static void gfx_opengl_start_frame(void) {
+ 
+     glDisable(GL_SCISSOR_TEST);
+     glDepthMask(GL_TRUE); // Must be set to clear Z-buffer
++    // BTV9: o framebuffer do kmsdrm é ARGB e o OSD do Amlogic mistura alfa < 255 com a camada de
++    // baixo (imagem fantasma). Limpa com alfa 1 e não deixa o desenho alterar o alfa.
++    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
++    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+     glEnable(GL_SCISSOR_TEST);
+ }
+ 
+diff --git a/src/pc/pc_main.c b/src/pc/pc_main.c
+index 923e7ea..c5fe6e9 100644
+--- a/src/pc/pc_main.c
++++ b/src/pc/pc_main.c
+@@ -25,6 +25,7 @@
+ #include "audio/audio_null.h"
+ 
+ #include "pc_main.h"
++#include <SDL2/SDL.h> // BTV9: contador de FPS
+ #include "cliopts.h"
+ #include "configfile.h"
+ #include "controller/controller_api.h"
+@@ -110,6 +111,19 @@ void produce_one_frame(void) {
+     audio_api->play((u8 *)audio_buffer, 2 * num_audio_samples * 4);
+ 
+     gfx_end_frame();
++
++    // BTV9: com BTV9_FPS=1 no ambiente, imprime os quadros por segundo a cada 5 s
++    static int fps_on = -1, fps_frames = 0;
++    static Uint32 fps_t0 = 0;
++    if (fps_on < 0) { fps_on = getenv("BTV9_FPS") != NULL; fps_t0 = SDL_GetTicks(); }
++    if (fps_on) {
++        fps_frames++;
++        Uint32 now = SDL_GetTicks();
++        if (now - fps_t0 >= 5000) {
++            fprintf(stderr, "BTV9_FPS %.1f\n", fps_frames * 1000.0 / (now - fps_t0));
++            fps_frames = 0; fps_t0 = now;
++        }
++    }
+ }
+ 
+ void audio_shutdown(void) {

@@ -1,0 +1,52 @@
+Cartao de jogos do BTV9 (EmulationStation)
+
+Coloque cada jogo na pasta do sistema correspondente:
+
+  nes/           Nintendo (NES)          .nes .zip
+  snes/          Super Nintendo          .sfc .smc .zip
+  gb/            Game Boy                .gb .zip
+  gbc/           Game Boy Color          .gbc .zip
+  gba/           Game Boy Advance        .gba .zip
+  mastersystem/  Master System           .sms .zip
+  megadrive/     Mega Drive              .bin .md .gen .smd .zip
+  psx/           PlayStation             .cue (+ .bin) .chd .pbp .m3u
+  arcade/        Arcade (FBNeo)          .zip .7z (romsets do FBNeo)
+  mame/          Arcade (MAME 2003)      .zip (romsets do MAME 0.78)
+  atari2600/     Atari 2600              .a26 .bin .zip
+  pcengine/      PC Engine / TurboGrafx  .pce .zip
+  pcenginecd/    PC Engine CD            .chd .cue
+  segacd/        Sega CD / Mega CD       .chd .cue
+  doom/          Doom (arquivos WAD)     .wad
+  bios/          BIOS (nao aparece no menu; veja abaixo)
+
+Sistemas sem nenhum jogo nao aparecem no menu.
+
+PlayStation:
+  - Jogos em .bin/.cue: coloque os dois arquivos na pasta (o menu mostra o .cue).
+  - .chd ocupa menos espaco e e o formato recomendado.
+  - Jogos de varios discos: crie um arquivo .m3u listando os discos.
+  - A BIOS PSXONPSP660.bin fica em bios/ (melhora a compatibilidade).
+
+Arcade:
+  - arcade/: romsets compativeis com o FBNeo (versao atual), inclusive Neo Geo.
+  - mame/: romsets do MAME 2003 (0.78). Alguns usam o MAME 2003-Plus
+    automaticamente (lista no aparelho).
+  - O neogeo.zip fica em bios/fbneo/.
+  - O arquivo gamelist.xml de cada pasta guarda os nomes completos dos jogos.
+
+BIOS (pasta bios/):
+  - PSXONPSP660.bin (PlayStation), bios_CD_U/E/J.bin (Sega CD),
+    syscard3.pce (PC Engine CD), fbneo/neogeo.zip (Neo Geo).
+  - Jogos de Famicom Disk System precisam de disksys.rom (nao incluida).
+
+PlayStation, jogos de varios discos:
+  - Os discos ficam na pasta oculta psx/.multidisco e o menu mostra o .m3u.
+
+Depois de adicionar jogos, reinicie o EmulationStation
+(Start > Sair > Reiniciar o EmulationStation) para a lista atualizar.
+
+Os saves e estados salvos ficam na memoria interna do aparelho,
+entao nao se perdem se o cartao for trocado.
+
+Dica: se copiar do Mac, rode "dot_clean /Volumes/JOGOS" antes de ejetar
+para remover os arquivos ocultos "._" que o macOS cria.

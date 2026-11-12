@@ -57,6 +57,12 @@ imita o N64) faz contas com as coordenadas de textura no shader, e em superfíci
 a textura treme, forma blocos e escorrega com a câmera. Use o filtro linear (`gSettings.TextureFilter = 1` no
 `lighthouse.cfg.json`, com o jogo fechado), que já vem na configuração do instalador. Também fica mais rápido.
 
+## Super Mario 64 lento em algumas áreas, com o som picotando
+
+O filtro de textura "three-point" (`texture_filtering 2` em `~/.local/share/sm64ex/sm64config.txt`) pesa demais
+na GPU a 1280x720: o quadro passa de 33 ms e, com a sincronia vertical, cai direto para 20 fps; o som é gerado no
+mesmo ritmo e picota. Use `texture_filtering 1` (linear), com o jogo fechado.
+
 ## Bluetooth
 
 O chip BCM43362 da placa não responde (timeout -110 no `dmesg`). O instalador bloqueia os módulos; use

@@ -165,7 +165,7 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - Antes de publicar: o histórico foi refeito num commit novo, com e-mail noreply, e o
   `tools/check-publico.sh` passou a procurar segredos e ROMs no histórico.
 
-## 2026-11-12 — Preto acinzentado, som e gráficos do Banjo-Kazooie
+## 2026-11-12 — Preto acinzentado, som e desempenho do Banjo-Kazooie e do Super Mario 64
 
 - **Preto acinzentado** numa TV OLED:
   - a captura do framebuffer tinha preto puro e alfa 255, então não era o problema do alfa;
@@ -189,6 +189,12 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
     e MSAA 4x: 72% de um núcleo, 71 °C e CPU sem limite; a GPU segue no máximo (744 MHz);
   - o driver (Mesa 25, OpenGL 2.1) tem `EXT_framebuffer_multisample` e `EXT_framebuffer_blit`, então o MSAA do
     jogo funciona.
+- **Super Mario 64**: em algumas áreas caía para ~20 fps com o som picotando. A CPU sobrava (27% de um núcleo)
+  e a GPU estava no máximo; o filtro "three-point" (`texture_filtering 2`) lê 3 vezes cada textura a 1280x720.
+  Com o linear, o contador do Mesa (`GALLIUM_HUD` gravando em arquivo, `GALLIUM_HUD_VISIBLE=false`) mostrou
+  30 fps estáveis (mediana 30,0; 5% pior 29,9). Desenhar a 640x360 com `fullscreen false` não serve: o SDL
+  (kmsdrm) troca o modo da TV para 640x480 a 67 Hz, a imagem estica e a faixa de cor sai errada. 640x360 e MSAA
+  ficam para um patch que desenhe numa imagem fora da tela, como o Lighthouse faz.
 - Depois dessas mudanças, um `systemctl reboot` não voltou e foi preciso tirar da tomada (ver docs/07, "Reinício
   trava às vezes").
 
@@ -207,3 +213,5 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - O HDMI do S905X aceita qualquer taxa de áudio no ALSA mas falha abaixo de 32 kHz: mantenha uma taxa fixa no `plug`.
 - Mali-450: evite contas com coordenadas de textura no fragment shader (precisão de 16 bits); prefira a amostragem
   direta da GPU.
+- Para medir fps de verdade num jogo OpenGL: `GALLIUM_HUD=fps,frametime GALLIUM_HUD_VISIBLE=false
+  GALLIUM_HUD_DUMP_DIR=/tmp/hud` no lançador; nada aparece na tela e os valores ficam em arquivo.

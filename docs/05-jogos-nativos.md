@@ -43,6 +43,12 @@ build/build-sm64.sh ~/caminho/sm64-us.z64 --deploy     # compila (~10 min) e ins
 Saves e opções ficam em `~/.local/share/sm64ex`. O patch `build/patches/sm64ex-btv9.patch` tira a imagem
 fantasma (alfa na tela) e acrescenta `BTV9_FPS=1` (mostra o FPS no log).
 
+Em `~/.local/share/sm64ex/sm64config.txt`, com o jogo fechado (ele grava o arquivo ao sair), use
+`texture_filtering 1` (linear). O valor 2 ("three-point") lê cada textura 3 vezes por pixel e, a 1280x720, deixa
+a GPU no limite: em algumas áreas o jogo cai para ~20 fps e o som picota. Com o linear fica em 30 fps. Não use
+`fullscreen false` para desenhar em resolução menor: o SDL troca o modo da TV (ex.: 640x480 a 67 Hz), a imagem
+fica esticada e a faixa de cor sai errada.
+
 ### Banjo-Kazooie
 
 ```bash

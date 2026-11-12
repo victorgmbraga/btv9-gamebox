@@ -289,7 +289,10 @@
                 }
             },
             "DialogLanguage": 1582200838,
-            "InternalResolution": 0.5
+            "InternalResolution": 0.5,
+            "TextureFilter": 1,
+            "InterpolationFPS": 30,
+            "MSAAValue": 4
         }
     },
     "Window": {

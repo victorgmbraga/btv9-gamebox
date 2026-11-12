@@ -165,7 +165,7 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - Antes de publicar: o histórico foi refeito num commit novo, com e-mail noreply, e o
   `tools/check-publico.sh` passou a procurar segredos e ROMs no histórico.
 
-## 2026-11-12 — Preto acinzentado e som do Banjo-Kazooie
+## 2026-11-12 — Preto acinzentado, som e gráficos do Banjo-Kazooie
 
 - **Preto acinzentado** numa TV OLED:
   - a captura do framebuffer tinha preto puro e alfa 255, então não era o problema do alfa;
@@ -180,6 +180,15 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - **Som do Banjo-Kazooie**: o HDMI recusa taxas abaixo de 32 kHz (`IEC958 ... -22`), e o driver não passa essa
   restrição ao ALSA, nem com a EDID certa. O `asound.conf` agora converte tudo para 48 kHz (o RetroArch já usava
   48 kHz, então ele não ganha conversão).
+- **Banjo-Kazooie**:
+  - texturas tremendo e em blocos: o filtro "three-point" do Lighthouse faz contas de coordenada no shader, que
+    na Mali-450 são de 16 bits (`fract(texCoord*texSize)` com valores na casa das centenas só tem precisão de
+    0,25). Com o filtro linear a GPU amostra direto da coordenada; resolveu e ficou bem mais rápido;
+  - com sincronia vertical, o Lighthouse interpola para 60 fps por padrão. A linha principal usava 85% de um
+    núcleo, a caixa chegava a 80 °C e o kernel limitava a CPU a 1,0–1,2 GHz. Com `InterpolationFPS = 30`
+    e MSAA 4x: 72% de um núcleo, 71 °C e CPU sem limite; a GPU segue no máximo (744 MHz);
+  - o driver (Mesa 25, OpenGL 2.1) tem `EXT_framebuffer_multisample` e `EXT_framebuffer_blit`, então o MSAA do
+    jogo funciona.
 - Depois dessas mudanças, um `systemctl reboot` não voltou e foi preciso tirar da tomada (ver docs/07, "Reinício
   trava às vezes").
 
@@ -196,3 +205,5 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - "Tela lavada" com alfa 255 no framebuffer: confira a EDID (`/sys/class/drm/card0-HDMI-A-1/edid` com 0 bytes = TV
   tratada como monitor DVI, sem aviso de faixa de cor).
 - O HDMI do S905X aceita qualquer taxa de áudio no ALSA mas falha abaixo de 32 kHz: mantenha uma taxa fixa no `plug`.
+- Mali-450: evite contas com coordenadas de textura no fragment shader (precisão de 16 bits); prefira a amostragem
+  direta da GPU.

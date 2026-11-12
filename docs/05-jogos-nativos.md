@@ -14,7 +14,7 @@ instalados; depois de instalar algo novo, rode `sudo ./install.sh` outra vez.
 | SuperTux | SuperTux | Debian | 60 fps |
 | SuperTuxKart | SuperTuxKart (gráficos no mínimo) | Debian | jogável; ~360 MB de RAM |
 | **Super Mario 64** | sm64ex (GLES2) | **seu cartucho** | 30 fps |
-| **Banjo-Kazooie** | Lighthouse (renderizador adaptado para OpenGL 2.1) | **seu cartucho** | ~38 fps em 640x360 |
+| **Banjo-Kazooie** | Lighthouse (renderizador adaptado para OpenGL 2.1) | **seu cartucho** | 30 fps em 640x360 |
 
 Quake no QuakeSpasm (OpenGL) dava 8–20 fps na Mali-450; por isso o TyrQuake em software.
 
@@ -62,6 +62,16 @@ rm ~/.local/share/lighthouse/baserom.z64
 sudo systemctl start emulationstation
 ```
 
-A resolução interna fica em 0,5 (640x360) em `lighthouse.cfg.json`; em 1,0 cai para ~12 fps.
+Opções gráficas no `lighthouse.cfg.json` instalado (`CVars.gSettings`), escolhidas para a Mali-450:
+
+| Opção | Valor | Por quê |
+|---|---|---|
+| `InternalResolution` | `0.5` (640x360) | em 1,0 cai para ~12 fps |
+| `TextureFilter` | `1` (linear) | o filtro padrão "three-point" faz as texturas tremerem e formarem blocos (ver docs/07) |
+| `InterpolationFPS` | `30` | a velocidade original; 60 dobra o trabalho da CPU e da GPU sem chegar a 60 |
+| `MSAAValue` | `4` | antisserrilhado 4x, o modo que a Mali-450 tem; com 30 fps cabe com folga |
+
+O jogo grava esse arquivo ao sair: edite só com ele fechado. O instalador não substitui o arquivo de quem já
+tem o jogo configurado; para pegar estes valores, mude as opções no menu do jogo ou no arquivo.
 
 Depois de instalar qualquer um dos dois: `sudo ./install.sh` para o lançador aparecer.

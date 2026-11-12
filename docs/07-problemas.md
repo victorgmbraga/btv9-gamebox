@@ -50,6 +50,13 @@ driver não avisa isso ao ALSA, então o programa que pede uma taxa baixa (ex.: 
 `/etc/asound.conf` do instalador converte tudo para 48 kHz no dispositivo padrão; um programa que abra `hw:0,0`
 direto continua com o problema.
 
+## Texturas tremendo ou em blocos no Banjo-Kazooie
+
+A GPU calcula os pixels com números de 16 bits. O filtro de textura padrão do Lighthouse ("three-point", que
+imita o N64) faz contas com as coordenadas de textura no shader, e em superfícies grandes elas perdem precisão:
+a textura treme, forma blocos e escorrega com a câmera. Use o filtro linear (`gSettings.TextureFilter = 1` no
+`lighthouse.cfg.json`, com o jogo fechado), que já vem na configuração do instalador. Também fica mais rápido.
+
 ## Bluetooth
 
 O chip BCM43362 da placa não responde (timeout -110 no `dmesg`). O instalador bloqueia os módulos; use

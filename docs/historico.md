@@ -165,6 +165,24 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - Antes de publicar: o histórico foi refeito num commit novo, com e-mail noreply, e o
   `tools/check-publico.sh` passou a procurar segredos e ROMs no histórico.
 
+## 2026-11-12 — Preto acinzentado e som do Banjo-Kazooie
+
+- **Preto acinzentado** numa TV OLED:
+  - a captura do framebuffer tinha preto puro e alfa 255, então não era o problema do alfa;
+  - a EDID da TV tem 4 blocos (HF-EEODB). O bloco 2 chegava corrompido pelo DDC do HDMI e o kernel 6.12 descartava
+    a EDID inteira. Sem EDID: modo DVI, 1280x720 CVT (74,44 MHz) em vez do CEA (74,25 MHz) e sem AVI InfoFrame;
+  - correção: EDID da TV em arquivo, só os blocos 0 e 1 sem o HF-EEODB (`files/scripts/edid-tv.py`), com
+    `drm.edid_firmware=` no `APPEND`. Device Tree e u-boot continuam sem mudança;
+  - a substituição pelo debugfs (`edid_override`) só vale depois de uma releitura do conector. O `modetest` não
+    provoca releitura enquanto o ES é o dono da tela; escrever `detect` e depois `on` em
+    `/sys/class/drm/card0-HDMI-A-1/status` provoca;
+  - ler a EDID com `i2ctransfer` em blocos de 128 bytes dava dados embaralhados; byte a byte com `i2cget` funciona.
+- **Som do Banjo-Kazooie**: o HDMI recusa taxas abaixo de 32 kHz (`IEC958 ... -22`), e o driver não passa essa
+  restrição ao ALSA, nem com a EDID certa. O `asound.conf` agora converte tudo para 48 kHz (o RetroArch já usava
+  48 kHz, então ele não ganha conversão).
+- Depois dessas mudanças, um `systemctl reboot` não voltou e foi preciso tirar da tomada (ver docs/07, "Reinício
+  trava às vezes").
+
 ## Lições
 
 - Qualquer imagem fantasma ou "tela lavada" neste aparelho é alfa < 255 no framebuffer: confira primeiro o
@@ -175,3 +193,6 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - Fixe os commits de projetos que mudam rápido (ECWolf, sm64ex, Lighthouse): o mais novo nem sempre funciona.
 - O log na RAM economiza a eMMC, mas some ao reiniciar: para investigar um travamento, ative
   temporariamente `Storage=persistent`.
+- "Tela lavada" com alfa 255 no framebuffer: confira a EDID (`/sys/class/drm/card0-HDMI-A-1/edid` com 0 bytes = TV
+  tratada como monitor DVI, sem aviso de faixa de cor).
+- O HDMI do S905X aceita qualquer taxa de áudio no ALSA mas falha abaixo de 32 kHz: mantenha uma taxa fixa no `plug`.

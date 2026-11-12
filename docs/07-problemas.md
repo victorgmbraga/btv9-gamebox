@@ -14,6 +14,42 @@ camada de baixo. Programas OpenGL que deixam alfa < 255 na tela mostram uma imag
 
 Para um programa novo com o problema: `LD_PRELOAD=/opt/btv9/btv9-opaque.so programa`.
 
+## Preto acinzentado (o fundo preto do menu aparece cinza-escuro)
+
+Se a captura da tela mostra preto de verdade (`ffmpeg -f kmsgrab`, formato `bgra`) mas a TV mostra cinza, o problema está
+no HDMI: o kernel não reconheceu a TV, trata a saída como DVI (monitor de computador), usa um 1280x720 que não é o
+padrão de TV e não envia o aviso de faixa de cor (AVI InfoFrame). A TV então interpreta o preto como cinza-escuro.
+
+Para conferir:
+
+```bash
+wc -c < /sys/class/drm/card0-HDMI-A-1/edid   # 0 = a EDID da TV foi descartada
+dmesg | grep -i edid                          # ex.: "EDID block 2 ... checksum is invalid"
+```
+
+Acontece com TVs recentes que têm EDID de 4 blocos (campo HF-EEODB): o HDMI do S905X lê os blocos 2 e 3
+corrompidos e o kernel descarta tudo. A correção é gravar a EDID da TV num arquivo e mandar o kernel usá-lo:
+
+```bash
+apt install -y i2c-tools
+python3 -I files/scripts/edid-tv.py          # lê os blocos 0 e 1 e grava /usr/lib/firmware/edid/btv9-tv.bin
+cp -a /boot/uEnv.txt /boot/uEnv.txt.antes-edid.bak
+sed -i -E '/^APPEND=/s#$# drm.edid_firmware=HDMI-A-1:edid/btv9-tv.bin#' /boot/uEnv.txt
+update-initramfs -u                          # o arquivo precisa estar no initramfs (o vídeo sobe antes do disco)
+```
+
+Depois de reiniciar, `/sys/class/drm/card0-HDMI-A-1/edid` deve ter 256 bytes. O arquivo vale só para aquela TV:
+ao trocar de TV, rode o script de novo (ou tire o `drm.edid_firmware=` do `uEnv.txt`). Para desfazer:
+`cp /boot/uEnv.txt.antes-edid.bak /boot/uEnv.txt && update-initramfs -u`. Se a TV não tiver HF-EEODB e a EDID
+continuar vazia, a causa é outra; a opção "Nível de preto HDMI" = Baixo na TV contorna o sintoma.
+
+## Som falha num jogo e funciona no resto
+
+O HDMI recusa taxas de áudio abaixo de 32 kHz (no `dmesg`: `Creating IEC958 channel status failed -22`), mas o
+driver não avisa isso ao ALSA, então o programa que pede uma taxa baixa (ex.: Banjo-Kazooie) fica sem som. O
+`/etc/asound.conf` do instalador converte tudo para 48 kHz no dispositivo padrão; um programa que abra `hw:0,0`
+direto continua com o problema.
+
 ## Bluetooth
 
 O chip BCM43362 da placa não responde (timeout -110 no `dmesg`). O instalador bloqueia os módulos; use

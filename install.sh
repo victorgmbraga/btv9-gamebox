@@ -66,6 +66,8 @@ PACOTES=(
   libretro-nestopia libretro-snes9x libretro-gambatte libretro-mgba libretro-genesisplusgx
   # bibliotecas do Lighthouse (Banjo-Kazooie), se você compilar ele
   libtinyxml2-11 libspdlog1.15 libfmt10 libsdl2-net-2.0-0 libzip5 libopengl0
+  # TV e mídia: Kodi direto na tela (YouTube, Netflix, Prime pelos complementos — docs/08-kodi.md)
+  kodi kodi-inputstream-adaptive kodi-peripheral-joystick
   # para compilar o btv9-opaque.so (1 arquivo C, alguns segundos)
   gcc libc6-dev
 )
@@ -123,7 +125,7 @@ copiar_arvore() {
 etapa "Copiando scripts e configurações do sistema"
 copiar_arvore "$FILES/rootfs" / root
 # scripts executáveis mesmo se o repositório veio sem o bit de execução (ex.: baixado como zip)
-chmod 755 /opt/btv9/*.sh /opt/btv9/*.py /opt/btv9/nativos/*.sh
+chmod 755 /opt/btv9/*.sh /opt/btv9/*.py /opt/btv9/nativos/*.sh /opt/btv9/midia/*.sh
 chmod 0440 /etc/sudoers.d/btv9-*
 visudo -cq || falha "sudoers inválido (veja /etc/sudoers.d/btv9-*)"
 
@@ -135,7 +137,7 @@ else copiar_arvore "$FILES/home" "$CASA" "$USUARIO" manter; fi
 mkdir -p "$CASA/roms/saves" "$CASA/roms/states" "$CASA/.emulationstation/themes"
 rm -rf "$CASA/.emulationstation/themes/minui"
 cp -r "$REPO_DIR/theme/minui" "$CASA/.emulationstation/themes/minui"
-chown -R "$USUARIO:$USUARIO" "$CASA/roms" "$CASA/.emulationstation" "$CASA/.config" "$CASA/.local"
+chown -R "$USUARIO:$USUARIO" "$CASA/roms" "$CASA/.emulationstation" "$CASA/.config" "$CASA/.local" "$CASA/.kodi"
 
 # ---------------------------------------------------------------- btv9-opaque.so
 etapa "Compilando btv9-opaque.so (corrige a imagem fantasma nos jogos nativos)"
@@ -174,12 +176,35 @@ else
   echo "instalado: $(head -1 /opt/emulationstation/VERSION)"
 fi
 
+# ---------------------------------------------------------------- Kodi
+etapa "Kodi: idioma português do Brasil"
+# o Debian só traz o inglês; o pacote de idioma vem do repositório oficial do Kodi (versão Omega = Kodi 21)
+LANG_PT="$CASA/.kodi/addons/resource.language.pt_br"
+if [ -f "$LANG_PT/addon.xml" ]; then echo "já instalado"
+elif [ $BAIXAR = 1 ]; then
+  tmp=$(mktemp -d); url=https://mirrors.kodi.tv/addons/omega/resource.language.pt_br
+  zip=$(curl -fsSL --max-time 60 "$url/" | grep -oE 'resource\.language\.pt_br-[0-9.]+\.zip' | sort -uV | tail -1 || true)
+  if [ -n "$zip" ] && curl -fsSL --max-time 120 -o "$tmp/l.zip" "$url/$zip" && unzip -q "$tmp/l.zip" -d "$tmp"; then
+    mkdir -p "$CASA/.kodi/addons" && rm -rf "$LANG_PT" && mv "$tmp/resource.language.pt_br" "$LANG_PT"
+    chown -R "$USUARIO:$USUARIO" "$CASA/.kodi"; echo "instalado: $zip"
+  else
+    aviso "não foi possível baixar o idioma do Kodi (ele abre em inglês; escolha o idioma no menu dele)"
+  fi
+  rm -rf "$tmp"
+fi
+
 # ---------------------------------------------------------------- cartão de jogos
 etapa "Cartão de jogos (rótulo JOGOS, exFAT)"
 mkdir -p "$CARD"
 if ! grep -q "[[:space:]]$CARD[[:space:]]" /etc/fstab; then
   cp -a /etc/fstab /etc/fstab.antes-btv9
-  echo "LABEL=JOGOS  $CARD  exfat  defaults,noatime,nofail,x-systemd.device-timeout=10s,uid=$UID_U,gid=$GID_U,fmask=0022,dmask=0022  0  0" >> /etc/fstab
+  echo "LABEL=JOGOS  $CARD  exfat  defaults,noatime,nofail,x-systemd.device-timeout=10s,uid=$UID_U,gid=$GID_U,fmask=0022,dmask=0022,X-fstrim.notrim  0  0" >> /etc/fstab
+  systemctl daemon-reload
+fi
+# o fstrim semanal estoura o tempo no cartão (erase error -110 no S905X): só a eMMC é limpa
+if grep -q "[[:space:]]$CARD[[:space:]]" /etc/fstab && ! grep "[[:space:]]$CARD[[:space:]]" /etc/fstab | grep -q X-fstrim.notrim; then
+  cp -a /etc/fstab /etc/fstab.antes-notrim
+  sed -i "\#[[:space:]]$CARD[[:space:]]#s#\(exfat[[:space:]]\+\)\([^[:space:]]\+\)#\1\2,X-fstrim.notrim#" /etc/fstab
   systemctl daemon-reload
 fi
 mount "$CARD" 2>/dev/null || true

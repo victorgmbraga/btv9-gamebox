@@ -91,3 +91,9 @@ gráficos no mínimo.
 
 O menu WI-FI do EmulationStation usa o NetworkManager. Redes configuradas antes pelo netplan do Armbian
 (`/etc/netplan/*.yaml`) não aparecem como "salvas" no menu; conecte de novo pelo menu e apague a do netplan.
+
+## "mmc_erase: erase error -110" / "I/O error ... (DISCARD)" no cartão
+
+Vem do `fstrim` semanal: o cartão não termina o apagamento de blocos livres no tempo que o kernel espera. Não
+afeta os dados (uma leitura completa com `unzip -t` nas ROMs não achou erro). O instalador põe
+`X-fstrim.notrim` na linha do cartão no `/etc/fstab`, para o `fstrim` limpar só a eMMC.

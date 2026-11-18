@@ -1,0 +1,7 @@
+<theme>
+  <formatVersion>6</formatVersion>
+  <include>../minui.xml</include>
+  <view name="system">
+    <text name="logoText"><text>TV e mídia</text></text>
+  </view>
+</theme>

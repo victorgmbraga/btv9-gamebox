@@ -10,6 +10,8 @@ numa interface de jogos, controlada só pelo controle:
 - **jogos nativos**: Doom (Freedoom), Quake (LibreQuake), Wolfenstein 3D, Cave Story, OpenTTD, SuperTux,
   SuperTuxKart e aventuras do ScummVM — todos livres ou gratuitos — e, a partir do **seu** cartucho,
   Super Mario 64 e Banjo-Kazooie;
+- **TV e mídia**: Kodi em português direto na tela, com YouTube, Netflix e Prime Video pelos complementos
+  (ver [docs/08-kodi.md](docs/08-kodi.md));
 - imagem de abertura no boot, saída fixa em 1280x720, sem interface gráfica pesada (direto em KMS),
   log só na RAM e serviços desnecessários desligados: ~100 MB de RAM com o menu aberto.
 

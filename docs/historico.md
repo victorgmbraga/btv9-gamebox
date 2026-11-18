@@ -198,6 +198,18 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - Depois dessas mudanças, um `systemctl reboot` não voltou e foi preciso tirar da tomada (ver docs/07, "Reinício
   trava às vezes").
 
+## 2026-11-17 — TV e mídia (Kodi)
+
+- Interfaces oficiais de TV (apps da Netflix e do Prime para TVs, YouTube no Cobalt) só existem para aparelhos
+  licenciados ou exigiriam compilar e adaptar muito; o Android (Waydroid) não cabe em 788 MB nem na Mali-450.
+  Navegador desenha na CPU e não usa o decodificador de vídeo. Escolhido o **Kodi** do Debian.
+- Kodi 21 do Debian já vem com GBM e GLES: abre direto na tela, 720p60, sem imagem fantasma (não precisa do
+  `btv9-opaque.so`), áudio pelo `asound.conf`, CEC reconhecido (`/dev/cec0`).
+- Decodificação só por software (`ff-h264`, `ff-vp9`, `ff-hevc`), mas 1080p30 roda em tempo real. Testando o
+  `meson_vdec` com o FFmpeg (`*_v4l2m2m`): VP9 ok, H.264 e HEVC travam o processo (só sai com `kill -9`).
+- O CEC do Kodi, por padrão, desliga a TV ao sair; como sair do Kodi é voltar aos jogos, isso foi desligado.
+  Com o CEC ligado, o Kodi também copia o idioma do menu da TV (que estava em pt-PT): desligado.
+
 ## Lições
 
 - Qualquer imagem fantasma ou "tela lavada" neste aparelho é alfa < 255 no framebuffer: confira primeiro o
@@ -215,3 +227,6 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   direta da GPU.
 - Para medir fps de verdade num jogo OpenGL: `GALLIUM_HUD=fps,frametime GALLIUM_HUD_VISIBLE=false
   GALLIUM_HUD_DUMP_DIR=/tmp/hud` no lançador; nada aparece na tela e os valores ficam em arquivo.
+- Kodi: arquivos de configuração parciais (`guisettings.xml`, `peripheral_data/*.xml`) bastam; ele completa o
+  resto. Edite com o Kodi fechado (ele grava tudo ao sair) e feche-o pelo JSON-RPC (`Application.Quit`), não com
+  `kill`, para ele salvar as configurações.

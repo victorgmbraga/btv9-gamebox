@@ -1,0 +1,12 @@
+<settings version="2">
+    <!-- BTV9: tela inicial enxuta, como numa TV box: Add-ons (os "apps"), Vídeos e Favoritos -->
+    <setting id="HomeMenuNoMusicButton" type="bool">true</setting>
+    <setting id="HomeMenuNoMovieButton" type="bool">true</setting>
+    <setting id="HomeMenuNoTVShowButton" type="bool">true</setting>
+    <setting id="HomeMenuNoMusicVideoButton" type="bool">true</setting>
+    <setting id="HomeMenuNoTVButton" type="bool">true</setting>
+    <setting id="HomeMenuNoRadioButton" type="bool">true</setting>
+    <setting id="HomeMenuNoPicturesButton" type="bool">true</setting>
+    <setting id="HomeMenuNoGamesButton" type="bool">true</setting>
+    <setting id="HomeMenuNoWeatherButton" type="bool">true</setting>
+</settings>

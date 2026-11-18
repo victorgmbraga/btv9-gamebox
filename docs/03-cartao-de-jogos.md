@@ -55,3 +55,10 @@ Use as do **seu** console. Nomes esperados em `bios/`:
 - Romsets de fliperama precisam bater com a versão do núcleo. `tools/check-romsets.py` e
   `tools/check-fbneo.py` conferem seus `.zip` contra os DATs (ver docs/06).
 - Copiando do macOS: `dot_clean -m /Volumes/JOGOS` antes de ejetar (remove os arquivos `._*`).
+
+## Copiando pelo Mac
+
+O macOS cria, ao copiar para exFAT, um arquivo `._NOME` (4 KB, só metadados) ao lado de cada arquivo, além das
+pastas `.Spotlight-V100`, `.Trashes` e `.fseventsd`. O EmulationStation não mostra arquivos que começam com
+ponto, mas eles ocupam espaço e confundem verificações. Para limpar, no Mac: `dot_clean -m /Volumes/JOGOS`;
+no aparelho: `find /media/JOGOS -name '._*' -type f -delete`.

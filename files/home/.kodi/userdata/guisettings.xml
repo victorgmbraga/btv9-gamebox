@@ -1,0 +1,7 @@
+<settings version="2">
+    <!-- BTV9: português do Brasil, região Brasil (relógio 24 h) -->
+    <setting id="locale.language">resource.language.pt_br</setting>
+    <setting id="locale.country">Brazil</setting>
+    <setting id="locale.timezonecountry">Brazil</setting>
+    <setting id="locale.timezone">America/Sao_Paulo</setting>
+</settings>

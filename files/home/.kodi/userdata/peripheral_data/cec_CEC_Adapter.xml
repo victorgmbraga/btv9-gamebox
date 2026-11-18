@@ -1,0 +1,6 @@
+<settings>
+    <!-- BTV9: ao sair do Kodi (volta aos jogos) NÃO desligar a TV; 231 = nenhum aparelho -->
+    <setting id="standby_devices" value="231" />
+    <!-- e não usar o idioma do menu da TV (ela pode estar em pt-PT) -->
+    <setting id="use_tv_menu_language" value="0" />
+</settings>

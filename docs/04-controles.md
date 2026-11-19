@@ -5,6 +5,9 @@ O BTV9 não tem Bluetooth funcionando: use controle **USB**. Testados:
 - Xbox Series S|X (cabo USB);
 - qualquer controle num adaptador **8BitDo USB** em modo XInput (aparece como "Xbox 360 pad").
 
+O **controle remoto original** (2.4 GHz) também funciona, como teclado: ver
+[docs/09-controle-remoto.md](09-controle-remoto.md).
+
 Os dois já vêm configurados (EmulationStation e RetroArch). Outro controle: na primeira vez o
 EmulationStation pede para configurar os botões; no RetroArch, use o menu **Controles**.
 

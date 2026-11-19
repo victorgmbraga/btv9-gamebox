@@ -1,0 +1,35 @@
+# Controle 2.4 GHz do BTV9 (módulo Beken BK2451 → IR NEC na linha do meson-ir) — ver docs/09-controle-remoto.md
+# formato: <comando NEC em hex> <KEY_* do linux/input-event-codes.h>; depois de editar: systemctl restart nec-remote
+address 0x4040
+# Power: o toque curto é ignorado e segurar 5 s desliga (/etc/systemd/logind.conf.d/50-power-longpress.conf).
+# NÃO mapeie outra tecla como KEY_POWER.
+0x4d KEY_POWER
+0x1a KEY_HOMEPAGE
+0x42 KEY_BACK
+0x45 KEY_MENU
+0x0b KEY_UP
+0x0e KEY_DOWN
+0x10 KEY_LEFT
+0x11 KEY_RIGHT
+# OK: KEY_ENTER em vez de KEY_OK, por compatibilidade
+0x0d KEY_ENTER
+0x18 KEY_VOLUMEUP
+0x17 KEY_VOLUMEDOWN
+0x43 KEY_MUTE
+0x0c KEY_BACKSPACE
+0x00 KEY_0
+0x01 KEY_1
+0x02 KEY_2
+0x03 KEY_3
+0x04 KEY_4
+0x05 KEY_5
+0x06 KEY_6
+0x07 KEY_7
+0x08 KEY_8
+0x09 KEY_9
+0x15 KEY_TV
+0x16 KEY_VIDEO
+0x54 KEY_SETUP
+# Mouse e "E": sem função padrão, livres para mapear
+0x47 KEY_PROG2
+0x19 KEY_PROG3

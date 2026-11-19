@@ -1,0 +1,15 @@
+[Unit]
+Description=Controle 2.4 GHz (NEC via meson-ir) -> teclado virtual
+After=systemd-udev-settle.service
+# BTV9: só em aparelhos com o receptor IR do SoC (meson-ir)
+ConditionPathExists=/dev/lirc0
+
+[Service]
+# desliga os decodificadores do kernel (só geravam scancodes falsos com o ruído)
+ExecStartPre=/bin/sh -c 'for r in /sys/class/rc/rc*; do grep -q meson-ir $r/uevent && echo none > $r/protocols; done; true'
+ExecStart=/usr/local/sbin/nec-remote
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

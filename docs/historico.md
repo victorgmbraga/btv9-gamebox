@@ -210,6 +210,18 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - O CEC do Kodi, por padrão, desliga a TV ao sair; como sair do Kodi é voltar aos jogos, isso foi desligado.
   Com o CEC ligado, o Kodi também copia o idioma do menu da TV (que estava em pt-PT): desligado.
 
+## 2026-11-12/18 — Controle remoto original
+
+- O controle 2.4 GHz não é USB nem Bluetooth: um módulo Beken BK2451 na placa injeta IR NEC (endereço
+  `0x4040`) na linha do receptor `meson-ir`. A linha tem pulsos espúrios de 60–300 µs; os decodificadores do
+  kernel perdiam ~2/3 dos apertos e geravam códigos `imon` falsos.
+- Solução: `nec-remote` (Python + `python3-evdev`) lê o lirc bruto, filtra pulsos < 200 µs, decodifica NEC e
+  cria o teclado virtual `nec-2g4-remote`. 28 teclas mapeadas e testadas com `evtest` em 2026-11-18.
+- Power: `HandlePowerKey=ignore` e `HandlePowerKeyLongPress=poweroff` no logind, para um toque acidental não
+  desligar o aparelho.
+- Até 2026-11-19 a única cópia estava no aparelho; foi para o repositório (o mapa de 28 teclas foi refeito a
+  partir da tabela testada, e a unidade ganhou `ConditionPathExists=/dev/lirc0`).
+
 ## Lições
 
 - Qualquer imagem fantasma ou "tela lavada" neste aparelho é alfa < 255 no framebuffer: confira primeiro o

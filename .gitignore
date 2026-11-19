@@ -24,7 +24,7 @@ id_rsa*
 id_ed25519*
 .env
 # arquivos pessoais e anotações locais (nunca publicar)
-local/
+/local/
 # ferramentas locais (worktrees e config do Claude Code) e cache do Python
 .claude/
 __pycache__/

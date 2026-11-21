@@ -316,8 +316,9 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - `kernel-update.sh` instala o kernel do ophub ao lado do atual e muda só `LINUX`/`INITRD` no `uEnv.txt`; a volta é
   restaurar esse arquivo. Fora do `dpkg` e sem o `armbian-update`, que apaga o kernel anterior.
 - O initramfs sai do `mkinitramfs` direto: o `update-initramfs` chama o hook `99-uboot`, que sobrescreve `/boot/uInitrd`.
-- Testado com o 6.12.118 numa pasta de boot falsa (preparar, instalar, recusas, voltar, limpar). O boot real por esse
-  caminho ainda não foi feito.
+- Testado com o 6.12.118 numa pasta de boot falsa (preparar, instalar, recusas, voltar, limpar) e depois no aparelho,
+  onde ficou em uso. Iniciou e passou no `verify`, mas um dos reboots não voltou e foi preciso religar na tomada. O log
+  dessa sessão se perdeu (fica na RAM), então a causa não foi confirmada. A volta ao 6.12.116 continua disponível.
 
 ## Lições
 

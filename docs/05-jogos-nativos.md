@@ -51,6 +51,8 @@ Saves e opções ficam em `~/.local/share/sm64ex`. O patch `build/patches/sm64ex
   as telas de escolha de arquivo e de estrela continuam na resolução interna;
 - com o MSAA, as texturas recortadas (grades, folhagem) usam alpha-to-coverage em vez do corte seco;
 - gera mipmaps das texturas repetidas, como chão e grades (menos moiré de longe); `BTV9_MIPMAP=0` desliga;
+- troca o ruído do efeito de desaparecer (teletransporte) por dither ordenado: o original estoura a precisão da
+  Mali-450 e o Mario sumia de uma vez;
 - `BTV9_FPS=1` mostra o FPS no log.
 
 Em `~/.local/share/sm64ex/sm64config.txt`, com o jogo fechado (ele grava o arquivo ao sair), use

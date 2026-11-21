@@ -12,7 +12,7 @@ index ba7768a..9b18948 100644
          gSPViewport(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(&D_8032CF00));
  
 diff --git a/src/pc/gfx/gfx_opengl.c b/src/pc/gfx/gfx_opengl.c
-index f332946..3c3b62e 100644
+index f332946..d49474b 100644
 --- a/src/pc/gfx/gfx_opengl.c
 +++ b/src/pc/gfx/gfx_opengl.c
 @@ -2,6 +2,9 @@
@@ -75,7 +75,29 @@ index f332946..3c3b62e 100644
      gfx_opengl_vertex_array_set_attribs(new_prg);
      gfx_opengl_set_shader_uniforms(new_prg);
      gfx_opengl_set_texture_uniforms(new_prg, 0);
-@@ -366,6 +391,20 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(uint32_t shad
+@@ -338,10 +363,21 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(uint32_t shad
+     if (opt_alpha && opt_noise) {
+         append_line(fs_buf, &fs_len, "uniform float frame_count;");
+ 
++#ifndef USE_GLES
++        // BTV9: o ruído original (sin * 143758) estoura a precisão de 16 bits da Mali-450 e dá sempre 0: o Mario
++        // sumia de uma vez ao se teletransportar. Dither ordenado (Bayer 4x4) só com números pequenos.
++        append_line(fs_buf, &fs_len, "float btv9_bayer() {");
++        append_line(fs_buf, &fs_len, "    vec2 p = mod(floor(gl_FragCoord.xy), 4.0);");
++        append_line(fs_buf, &fs_len, "    vec2 q = mod(p, 2.0);");
++        append_line(fs_buf, &fs_len, "    vec2 r = floor(p * 0.5);");
++        append_line(fs_buf, &fs_len, "    return fract(q.x * 0.5 + q.y * 0.75) + fract(r.x * 0.5 + r.y * 0.75) * 0.25 + 0.03125;");
++        append_line(fs_buf, &fs_len, "}");
++#else
+         append_line(fs_buf, &fs_len, "float random(in vec3 value) {");
+         append_line(fs_buf, &fs_len, "    float random = dot(sin(value), vec3(12.9898, 78.233, 37.719));");
+         append_line(fs_buf, &fs_len, "    return fract(sin(random) * 143758.5453);");
+         append_line(fs_buf, &fs_len, "}");
++#endif
+     }
+ 
+     append_line(fs_buf, &fs_len, "void main() {");
+@@ -366,6 +402,20 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(uint32_t shad
      append_line(fs_buf, &fs_len, ";");
  
      if (opt_texture_edge && opt_alpha) {
@@ -96,7 +118,22 @@ index f332946..3c3b62e 100644
          append_line(fs_buf, &fs_len, "if (texel.a > 0.3) texel.a = 1.0; else discard;");
      }
      // TODO discard if alpha is 0?
-@@ -461,6 +500,9 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(uint32_t shad
+@@ -377,8 +427,13 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(uint32_t shad
+         }
+     }
+ 
+-    if (opt_alpha && opt_noise) 
++    if (opt_alpha && opt_noise)
++#ifndef USE_GLES
++        // cada pixel aparece inteiro ou não aparece, na proporção do alfa (como o dither do N64)
++        append_line(fs_buf, &fs_len, "if (texel.a <= btv9_bayer()) discard; texel.a = 1.0;");
++#else
+         append_line(fs_buf, &fs_len, "texel.a *= floor(random(floor(vec3(gl_FragCoord.xy, frame_count))) + 0.5);");
++#endif
+ 
+     if (opt_alpha) {
+         append_line(fs_buf, &fs_len, "gl_FragColor = texel;");
+@@ -461,6 +516,9 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(uint32_t shad
      }
  
      prg->shader_id = shader_id;
@@ -106,7 +143,7 @@ index f332946..3c3b62e 100644
      prg->opengl_program_id = shader_program;
      prg->num_inputs = num_inputs;
      prg->used_textures[0] = used_textures[0];
-@@ -531,6 +573,9 @@ static void gfx_opengl_select_texture(int tile, GLuint texture_id) {
+@@ -531,6 +589,9 @@ static void gfx_opengl_select_texture(int tile, GLuint texture_id) {
  
  static void gfx_opengl_upload_texture(const uint8_t *rgba32_buf, int width, int height) {
      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba32_buf);
@@ -116,7 +153,7 @@ index f332946..3c3b62e 100644
      opengl_tex[opengl_curtex]->size[0] = width;
      opengl_tex[opengl_curtex]->size[1] = height;
  }
-@@ -545,6 +590,14 @@ static uint32_t gfx_cm_to_opengl(uint32_t val) {
+@@ -545,6 +606,14 @@ static uint32_t gfx_cm_to_opengl(uint32_t val) {
  static void gfx_opengl_set_sampler_parameters(int tile, bool linear_filter, uint32_t cms, uint32_t cmt) {
      const GLenum filter = linear_filter ? GL_LINEAR : GL_NEAREST;
      glActiveTexture(GL_TEXTURE0 + tile);
@@ -131,7 +168,7 @@ index f332946..3c3b62e 100644
      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, gfx_cm_to_opengl(cms));
-@@ -639,22 +692,206 @@ static void gfx_opengl_init(void) {
+@@ -639,22 +708,206 @@ static void gfx_opengl_init(void) {
      
      glDepthFunc(GL_LEQUAL);
      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

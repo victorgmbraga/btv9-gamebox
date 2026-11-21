@@ -241,6 +241,9 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - Goombas com uma faixa clara no corpo: o corpo usa a textura do rosto em modo "clamp" (estica a borda marrom), e
   nos mipmaps menores a borda se mistura com o branco dos olhos. Mipmaps agora só nas texturas repetidas (chão,
   grades); as "clamp" (rostos, decalques) ficam sem, como no jogo original.
+- Mario sumia de uma vez no teletransporte (antigo, não veio do MSAA): o efeito usa o "alpha dither" do N64, que o
+  sm64ex imita com `fract(sin(x) * 143758.5453)`; na precisão de 16 bits da Mali-450 isso estoura e dá sempre 0.
+  Trocado por dither ordenado (Bayer 4x4) só com números pequenos: cada pixel aparece ou não conforme o alfa.
 
 ## Lições
 
@@ -256,7 +259,8 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   tratada como monitor DVI, sem aviso de faixa de cor).
 - O HDMI do S905X aceita qualquer taxa de áudio no ALSA mas falha abaixo de 32 kHz: mantenha uma taxa fixa no `plug`.
 - Mali-450: evite contas com coordenadas de textura no fragment shader (precisão de 16 bits); prefira a amostragem
-  direta da GPU.
+  direta da GPU. Vale para qualquer número grande no fragment shader (máx. 65504): ruído com `sin() * 43758`
+  e afins dá lixo.
 - Para medir fps de verdade num jogo OpenGL: `GALLIUM_HUD=fps,frametime GALLIUM_HUD_VISIBLE=false
   GALLIUM_HUD_DUMP_DIR=/tmp/hud` no lançador; nada aparece na tela e os valores ficam em arquivo.
 - Mudança no renderizador: confirme pelo log que o código novo roda (uma linha na 1ª vez) antes de julgar pela

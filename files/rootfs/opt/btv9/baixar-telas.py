@@ -15,6 +15,7 @@ REPOS = {
     "gb": ["Nintendo_-_Game_Boy"],
     "gbc": ["Nintendo_-_Game_Boy_Color"],
     "gba": ["Nintendo_-_Game_Boy_Advance"],
+    "n64": ["Nintendo_-_Nintendo_64"],
     "mastersystem": ["Sega_-_Master_System_-_Mark_III"],
     "gamegear": ["Sega_-_Game_Gear"],
     "megadrive": ["Sega_-_Mega_Drive_-_Genesis"],

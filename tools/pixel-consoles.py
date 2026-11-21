@@ -87,6 +87,25 @@ def snes(a):
     a.r(52, 70, 2, 2, (220, 40, 40))
 
 
+def n64(a):
+    corpo, claro, escuro = (64, 64, 72), (92, 92, 102), (36, 36, 42)
+    a.sombra(6, 116, 84)
+    a.rr(6, 40, 116, 44, corpo, K, 10)            # corpo
+    a.rr(10, 42, 108, 6, claro, None, 4)
+    a.rr(34, 24, 60, 34, corpo, K, 6)             # elevação central
+    a.r(38, 26, 52, 4, claro)
+    a.r(44, 30, 40, 10, escuro, K)                # entrada do cartucho
+    a.r(48, 33, 32, 3, (20, 20, 24))
+    a.r(40, 46, 10, 6, (150, 150, 160), K)        # chaves
+    a.r(78, 46, 10, 6, (150, 150, 160), K)
+    a.r(42, 47, 4, 4, (210, 40, 40))
+    for i in range(4):                            # 4 portas de controle
+        a.r(28 + 20 * i, 68, 12, 10, escuro, (110, 110, 120))
+        a.r(31 + 20 * i, 71, 6, 2, (20, 20, 24))
+    a.r(10, 62, 108, 1, escuro)
+    a.r(60, 62, 8, 3, (230, 40, 40))              # luz
+
+
 def mastersystem(a):
     preto, cinza, vermelho = (36, 36, 40), (70, 70, 76), (210, 30, 40)
     a.sombra(6, 116, 80)
@@ -356,7 +375,7 @@ def custom_collections(a):
 
 
 ARTES = {
-    "nes": nes, "snes": snes, "gb": gb, "gbc": gbc, "gba": gba, "gamegear": gamegear,
+    "nes": nes, "snes": snes, "n64": n64, "gb": gb, "gbc": gbc, "gba": gba, "gamegear": gamegear,
     "mastersystem": mastersystem, "megadrive": megadrive, "segacd": segacd,
     "pcengine": pcengine, "pcenginecd": pcenginecd, "psx": psx, "atari2600": atari2600,
     "arcade": arcade, "mame": mame, "ports": ports, "doom": doom, "nativos": nativos, "midia": midia,

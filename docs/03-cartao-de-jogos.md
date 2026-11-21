@@ -21,6 +21,7 @@ Freedoom e os jogos livres.
 | `snes/` | Super Nintendo | `.sfc .smc .zip` | Snes9x |
 | `gb/`, `gbc/` | Game Boy / Color | `.gb .gbc .zip` | Gambatte |
 | `gba/` | Game Boy Advance | `.gba .zip` | mGBA |
+| `n64/` | Nintendo 64 | `.z64 .n64 .v64 .zip` | mupen64plus (standalone, vídeo Rice) |
 | `mastersystem/` | Master System | `.sms .zip` | Genesis Plus GX |
 | `megadrive/` | Mega Drive | `.bin .md .gen .smd .zip` | Genesis Plus GX |
 | `segacd/` | Sega CD | `.chd .cue .iso` | Genesis Plus GX |

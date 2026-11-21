@@ -7,6 +7,7 @@ Coloque cada jogo na pasta do sistema correspondente:
   gb/            Game Boy                .gb .zip
   gbc/           Game Boy Color          .gbc .zip
   gba/           Game Boy Advance        .gba .zip
+  n64/           Nintendo 64             .z64 .n64 .v64 .zip
   mastersystem/  Master System           .sms .zip
   megadrive/     Mega Drive              .bin .md .gen .smd .zip
   psx/           PlayStation             .cue (+ .bin) .chd .pbp .m3u

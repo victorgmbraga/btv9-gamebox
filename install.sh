@@ -66,6 +66,8 @@ PACOTES=(
   libretro-nestopia libretro-snes9x libretro-gambatte libretro-mgba libretro-genesisplusgx
   # bibliotecas do Lighthouse (Banjo-Kazooie), se você compilar ele
   libtinyxml2-11 libspdlog1.15 libfmt10 libsdl2-net-2.0-0 libzip5 libopengl0
+  # bibliotecas do mupen64plus (Nintendo 64), se você compilar ele
+  libminizip1t64 libspeexdsp1 libpng16-16t64 libgles2
   # TV e mídia: Kodi direto na tela (YouTube, Netflix, Prime pelos complementos — docs/08-kodi.md)
   kodi kodi-inputstream-adaptive kodi-peripheral-joystick
   # controle 2.4 GHz original da caixa (nec-remote lê /dev/lirc0 e cria um teclado virtual)
@@ -212,7 +214,7 @@ fi
 mount "$CARD" 2>/dev/null || true
 if mountpoint -q "$CARD"; then
   echo "cartão montado: $(df -h "$CARD" | awk 'NR==2{print $2" total, "$4" livres"}')"
-  for s in nes snes gb gbc gba mastersystem megadrive segacd pcengine pcenginecd psx atari2600 arcade mame doom bios nativos; do
+  for s in nes snes gb gbc gba n64 mastersystem megadrive segacd pcengine pcenginecd psx atari2600 arcade mame doom bios nativos; do
     mkdir -p "$CARD/$s"
   done
   [ -f "$CARD/LEIA-ME.txt" ] || cp "$FILES/cartao/LEIA-ME.txt" "$CARD/LEIA-ME.txt"

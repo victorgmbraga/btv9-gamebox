@@ -268,6 +268,24 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   exato (320x20 e 280x20, `tools/pixel-selecao.py`): um SVG arredondado sairia suavizado. Lista de sistemas
   com 9 itens; linhas de 20 px (`lineSpacing` 2,5 e barra 5 px acima, `selectorOffsetY` -0,013889).
 
+## 2026-11-20 — Nintendo 64 (mupen64plus)
+
+- Pedido: o emulador de N64 mais leve, mesmo pouco preciso. A Mali-450 só tem GLES 2.0 / GL 2.1: fora o
+  GLideN64 e o Mupen64Plus-Next (GLES 3), o ParaLLEl (Vulkan) e o Angrylion (software, lento na A53).
+  Escolhido o mupen64plus 2.6.0 standalone com recompilador dinâmico ARM64, vídeo Rice em GLES2 e RSP em HLE
+  (a receita do RetroPie no Raspberry Pi 3). O Debian 13 não tem pacotes: `build/build-mupen64plus.sh`.
+- O core 2.6.0 exige Vulkan por padrão: `VULKAN=0`. Bibliotecas de execução: `libminizip1t64` e
+  `libspeexdsp1` (no instalador).
+- O ui-console não abre `.zip`: o `n64.sh` extrai a ROM para `/tmp` e apaga ao sair (sem `exec`, para o
+  `trap` rodar mesmo quando o botão Xbox fecha o jogo).
+- O Rice esticava o 4:3 na TV 16:9 e não tem opção de proporção; pedir 960x720 faria o SDL trocar o modo da
+  TV. Patch (`patches/mupen64plus-video-rice-btv9.patch`): a tela vira 960x720 para o Rice, `glViewport`,
+  `glScissor` e `glReadPixels` somam 160 px e as faixas são limpas de preto antes de cada troca de quadro.
+- Super Mario 64 (zip do usuário): abre pelo ES, controle Xbox reconhecido sozinho (com vibração), cerca de
+  77% de um núcleo na tela de título.
+- Ao testar pelo controle remoto simulado: com a proteção de tela ("escurecer") ativa, o primeiro aperto só
+  acorda a tela.
+
 ## Lições
 
 - Qualquer imagem fantasma ou "tela lavada" neste aparelho é alfa < 255 no framebuffer: confira primeiro o

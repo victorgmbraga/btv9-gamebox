@@ -2,6 +2,6 @@
   <formatVersion>6</formatVersion>
   <include>../minui.xml</include>
   <view name="system">
-    <text name="logoText"><text>Jogados recentemente</text></text>
+    <text name="logoText"><text>Jogos recentes</text></text>
   </view>
 </theme>

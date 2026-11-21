@@ -249,6 +249,21 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   sm64ex imita com `fract(sin(x) * 143758.5453)`; na precisão de 16 bits da Mali-450 isso estoura e dá sempre 0.
   Trocado por dither ordenado (Bayer 4x4) só com números pequenos: cada pixel aparece ou não conforme o alfa.
 
+## 2026-11-20 — Telas dos jogos e arte dos consoles no EmulationStation
+
+- Pedido: arte à direita da lista. Escolhas: captura da jogabilidade (pixel art nativa, combina com o modo
+  pixel), arte dos consoles em pixel art própria, imagens no cartão.
+- Fork do ES: a lista básica ganhou uma imagem `md_image` (o fork tinha tirado imagens, vídeos e as visões
+  detalhada/grade). Caminho por convenção, `<pasta da ROM>/media/<nome>.png`: sem scraper nem metadados, vale
+  também nas coleções. Escala inteira (ou 1/n) e posição em pixel inteiro; carregamento síncrono para saber o
+  tamanho na hora (as telas têm poucos KB).
+- `thumbnails.libretro.com` estava vazio (404); os repositórios `libretro-thumbnails` do GitHub funcionam.
+  `/opt/btv9/baixar-telas.py` lista `Named_Snaps` pela API de árvores do Git (2 chamadas por sistema; o limite
+  sem login é 60/h) e baixa pelo `raw.githubusercontent.com`. Resultado: 1.943 de 1.996 jogos com tela
+  (arcade, MAME e PlayStation 100%).
+- Arte dos sistemas: `tools/pixel-consoles.py` desenha 22 artes 128x96 com formas planas (sem logotipos);
+  o tema as mostra em 2x à direita, por `${system.theme}`.
+
 ## Lições
 
 - Qualquer imagem fantasma ou "tela lavada" neste aparelho é alfa < 255 no framebuffer: confira primeiro o

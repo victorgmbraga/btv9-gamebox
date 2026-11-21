@@ -10,5 +10,7 @@ Uso não comercial; adaptações devem manter os créditos e a mesma licença.
 
 Nenhum arquivo do tema de referência é incluído (fontes, imagens e sons dele ficaram de fora).
 As imagens em _inc/*.svg são retângulos de cor sólida feitos para o BTV9.
+As artes dos sistemas (<sistema>/console.png) são pixel art própria do BTV9, geradas por
+tools/pixel-consoles.py (formas planas, sem logotipos).
 
 Fonte: Press Start 2P (CodeMan38), SIL Open Font License 1.1 - ver _inc/PressStart2P-OFL.txt.

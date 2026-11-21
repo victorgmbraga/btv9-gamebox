@@ -36,6 +36,28 @@ Freedoom e os jogos livres.
 Sistemas sem jogos não aparecem no menu. Depois de copiar jogos: **Start → Sair → Reiniciar o
 EmulationStation**.
 
+## Telas dos jogos
+
+A lista de jogos mostra à direita uma captura de cada jogo, em `<pasta do sistema>/media/<nome da ROM>.png`.
+Para baixar as que faltam (precisa de internet; só baixa o que ainda não existe):
+
+```bash
+sudo -u user /opt/btv9/baixar-telas.py            # todos os sistemas em /media/JOGOS
+sudo -u user /opt/btv9/baixar-telas.py /media/JOGOS snes gba   # só alguns
+```
+
+- Fonte: acervo [libretro-thumbnails](https://github.com/libretro-thumbnails) no GitHub ("Named_Snaps").
+  O nome da ROM é procurado do jeito exato, depois pelo título sem região/versão (preferindo a mesma região).
+- Arcade e MAME: o nome curto do `.zip` vira título pelo DAT do FBNeo (baixado uma vez para
+  `/media/JOGOS/.btv9-cache`).
+- Os jogos sem tela ficam em `media/sem-tela.txt`; uma imagem própria com o mesmo nome também serve (PNG).
+- O ES desenha a tela em escala inteira (1x, 2x ou 1/2, 1/3...), centralizada em 320x288 da grade de
+  640x360: os pixels saem todos do mesmo tamanho.
+- No cartão exFAT cada arquivo ocupa pelo menos um bloco (128 KB): ~2.000 telas usam ~250 MB.
+
+A arte dos consoles, na lista de sistemas, vem do tema (`theme/minui/<sistema>/console.png`, gerada por
+`tools/pixel-consoles.py`).
+
 ## BIOS
 
 Use as do **seu** console. Nomes esperados em `bios/`:

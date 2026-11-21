@@ -222,6 +222,23 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - Até 2026-11-19 a única cópia estava no aparelho; foi para o repositório (o mapa de 28 teclas foi refeito a
   partir da tabela testada, e a unidade ganhou `ConditionPathExists=/dev/lirc0`).
 
+## 2026-11-19/20 — Super Mario 64 em 640x360 com MSAA e interface nítida
+
+- Sem perder os 30 fps, o patch passou a desenhar o 3D numa imagem fora da tela de 640x360 com MSAA 4x e ampliar
+  2x para a TV, como no Lighthouse. Alvo trocado de GLES2 (`TARGET_RPI`) para OpenGL 2.1 de desktop: no GLES2 do
+  lima o `GL_EXT_multisampled_render_to_texture` aceita 4 amostras mas não resolve. Junto: alpha-to-coverage nas
+  texturas recortadas e mipmaps.
+- Em 640x360 o placar e a fonte (320x240 no N64, filtro "point") ficavam com 1,5 pixel por pixel original:
+  pixels de tamanhos desiguais e letras com traços quebrados. Correção: um marcador (`gDPNoOpTag`) em
+  `render_game()` logo depois da cena 3D; ao encontrá-lo, o renderizador resolve o MSAA, amplia a cena para a
+  tela e desenha o resto em 1280x720. Cada pixel do N64 vira 3x3. Medido: 29,8–30,1 fps.
+- Tentado e descartado: ampliar as texturas da interface com Scale2x e filtro linear. Fica suave demais e
+  destoa do jogo; o desejado são pixels nítidos e uniformes. (No caminho: a fonte do placar e a dos diálogos já
+  entram no cache de texturas na tela de escolha de arquivo.)
+- O primeiro marcador ficou dentro de `#ifdef TARGET_PC`, que não existe no sm64ex: o compilador o descartou e
+  duas rodadas de teste foram em vão. Uma linha no log mostrou o problema.
+- O `sm64config.txt` do aparelho está com `texture_filtering 0` (pixels nítidos também no 3D).
+
 ## Lições
 
 - Qualquer imagem fantasma ou "tela lavada" neste aparelho é alfa < 255 no framebuffer: confira primeiro o
@@ -239,6 +256,8 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   direta da GPU.
 - Para medir fps de verdade num jogo OpenGL: `GALLIUM_HUD=fps,frametime GALLIUM_HUD_VISIBLE=false
   GALLIUM_HUD_DUMP_DIR=/tmp/hud` no lançador; nada aparece na tela e os valores ficam em arquivo.
+- Mudança no renderizador: confirme pelo log que o código novo roda (uma linha na 1ª vez) antes de julgar pela
+  tela. Comparar capturas pixel a pixel (`kmsgrab` + diferença) também evita conclusões erradas a olho.
 - Kodi: arquivos de configuração parciais (`guisettings.xml`, `peripheral_data/*.xml`) bastam; ele completa o
   resto. Edite com o Kodi fechado (ele grava tudo ao sair) e feche-o pelo JSON-RPC (`Application.Quit`), não com
   `kill`, para ele salvar as configurações.

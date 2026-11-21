@@ -1,8 +1,322 @@
+diff --git a/src/game/area.c b/src/game/area.c
+index ba7768a..9b18948 100644
+--- a/src/game/area.c
++++ b/src/game/area.c
+@@ -371,6 +371,8 @@ void play_transition_after_delay(s16 transType, s16 time, u8 red, u8 green, u8 b
+ void render_game(void) {
+     if (gCurrentArea != NULL && !gWarpTransition.pauseRendering) {
+         geo_process_root(gCurrentArea->unk04, D_8032CE74, D_8032CE78, gFBSetColor);
++        // BTV9: fim da cena 3D; o renderizador desenha o resto (placar, textos, menus) na resolução da tela
++        gDPNoOpTag(gDisplayListHead++, 0x42545639); // "BTV9"
+ 
+         gSPViewport(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(&D_8032CF00));
+ 
 diff --git a/src/pc/gfx/gfx_opengl.c b/src/pc/gfx/gfx_opengl.c
-index f332946..ca8e34f 100644
+index f332946..4d36617 100644
 --- a/src/pc/gfx/gfx_opengl.c
 +++ b/src/pc/gfx/gfx_opengl.c
-@@ -649,8 +649,12 @@ static void gfx_opengl_start_frame(void) {
+@@ -2,6 +2,9 @@
+ 
+ #include <stdint.h>
+ #include <stdbool.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
+ 
+ #ifndef _LANGUAGE_C
+ # define _LANGUAGE_C
+@@ -53,6 +56,7 @@ struct ShaderProgram {
+     uint8_t attrib_sizes[7];
+     uint8_t num_attribs;
+     bool used_noise;
++    bool btv9_edge;   // BTV9: textura recortada desenhada com alpha-to-coverage
+ };
+ 
+ struct GLTexture {
+@@ -75,6 +79,15 @@ static int opengl_curtex = 0;
+ 
+ static uint32_t frame_count;
+ 
++#ifndef USE_GLES
++// BTV9: alpha-to-coverage nas texturas recortadas (CVG_X_ALPHA): 0 = desligado, 1 = alfa direto,
++// 2 = alfa afinado com fwidth() (borda de 1 pixel). Definido em btv9_setup(), antes do 1º shader.
++static int btv9_a2c = 0;
++static void btv9_init_a2c(void);
++// BTV9: mipmaps (BTV9_MIPMAP, padrão 1): sem eles, texturas vistas de longe (cercas, grades) fazem moiré
++static void (*btv9_gen_mipmap)(GLenum) = NULL;
++#endif
++
+ static bool gfx_opengl_z_is_from_0_to_1(void) {
+     return false;
+ }
+@@ -103,6 +116,12 @@ static inline void gfx_opengl_set_texture_uniforms(struct ShaderProgram *prg, co
+ }
+ 
+ static void gfx_opengl_unload_shader(struct ShaderProgram *old_prg) {
++#ifndef USE_GLES
++    if (old_prg != NULL && old_prg->btv9_edge) {
++        glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
++        glDisable(GL_SAMPLE_ALPHA_TO_ONE);
++    }
++#endif
+     if (old_prg != NULL) {
+         for (int i = 0; i < old_prg->num_attribs; i++)
+             glDisableVertexAttribArray(old_prg->attrib_locations[i]);
+@@ -116,6 +135,12 @@ static void gfx_opengl_unload_shader(struct ShaderProgram *old_prg) {
+ static void gfx_opengl_load_shader(struct ShaderProgram *new_prg) {
+     opengl_prg = new_prg;
+     glUseProgram(new_prg->opengl_program_id);
++#ifndef USE_GLES
++    if (new_prg->btv9_edge) {
++        glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
++        glEnable(GL_SAMPLE_ALPHA_TO_ONE);   // o sm64ex força o blend nessas texturas: alfa vira cobertura, não transparência
++    }
++#endif
+     gfx_opengl_vertex_array_set_attribs(new_prg);
+     gfx_opengl_set_shader_uniforms(new_prg);
+     gfx_opengl_set_texture_uniforms(new_prg, 0);
+@@ -366,6 +391,20 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(uint32_t shad
+     append_line(fs_buf, &fs_len, ";");
+ 
+     if (opt_texture_edge && opt_alpha) {
++#ifndef USE_GLES
++        if (btv9_a2c == 2 && used_textures[0]) {
++            // ampliada: corte em 0.3 com 1 pixel de transição; reduzida (mipmap): o alfa médio já é a fração
++            // coberta. Entre os dois, mistura pelo número de texels por pixel. O MSAA transforma em cobertura.
++            append_line(fs_buf, &fs_len, "vec2 btv9_d = fwidth(vTexCoord * uTex0Size);");
++            append_line(fs_buf, &fs_len, "float btv9_t = clamp(max(btv9_d.x, btv9_d.y) * 2.0 - 1.0, 0.0, 1.0);");
++            append_line(fs_buf, &fs_len, "float btv9_s = clamp((texel.a - 0.3) / max(fwidth(texel.a), 0.0001) + 0.5, 0.0, 1.0);");
++            append_line(fs_buf, &fs_len, "texel.a = mix(btv9_s, texel.a, btv9_t); if (texel.a <= 0.0) discard;");
++        } else if (btv9_a2c == 2)
++            append_line(fs_buf, &fs_len, "texel.a = clamp((texel.a - 0.3) / max(fwidth(texel.a), 0.0001) + 0.5, 0.0, 1.0); if (texel.a <= 0.0) discard;");
++        else if (btv9_a2c == 1)
++            append_line(fs_buf, &fs_len, "if (texel.a < 0.05) discard;");
++        else
++#endif
+         append_line(fs_buf, &fs_len, "if (texel.a > 0.3) texel.a = 1.0; else discard;");
+     }
+     // TODO discard if alpha is 0?
+@@ -461,6 +500,9 @@ static struct ShaderProgram *gfx_opengl_create_and_load_new_shader(uint32_t shad
+     }
+ 
+     prg->shader_id = shader_id;
++#ifndef USE_GLES
++    prg->btv9_edge = opt_texture_edge && opt_alpha && btv9_a2c > 0;
++#endif
+     prg->opengl_program_id = shader_program;
+     prg->num_inputs = num_inputs;
+     prg->used_textures[0] = used_textures[0];
+@@ -531,6 +573,9 @@ static void gfx_opengl_select_texture(int tile, GLuint texture_id) {
+ 
+ static void gfx_opengl_upload_texture(const uint8_t *rgba32_buf, int width, int height) {
+     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba32_buf);
++#ifndef USE_GLES
++    if (btv9_gen_mipmap) btv9_gen_mipmap(GL_TEXTURE_2D);
++#endif
+     opengl_tex[opengl_curtex]->size[0] = width;
+     opengl_tex[opengl_curtex]->size[1] = height;
+ }
+@@ -545,6 +590,12 @@ static uint32_t gfx_cm_to_opengl(uint32_t val) {
+ static void gfx_opengl_set_sampler_parameters(int tile, bool linear_filter, uint32_t cms, uint32_t cmt) {
+     const GLenum filter = linear_filter ? GL_LINEAR : GL_NEAREST;
+     glActiveTexture(GL_TEXTURE0 + tile);
++#ifndef USE_GLES
++    // BTV9: com mipmaps, um nível só (o mais barato na Mali-450)
++    if (btv9_gen_mipmap)
++        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, linear_filter ? GL_LINEAR_MIPMAP_NEAREST : GL_NEAREST_MIPMAP_NEAREST);
++    else
++#endif
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, gfx_cm_to_opengl(cms));
+@@ -639,22 +690,206 @@ static void gfx_opengl_init(void) {
+     
+     glDepthFunc(GL_LEQUAL);
+     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
++#ifndef USE_GLES
++    btv9_init_a2c();
++    {
++        const char *env = getenv("BTV9_MIPMAP");
++        const char *ext = (const char *)glGetString(GL_EXTENSIONS);
++        if ((!env || atoi(env) != 0) && ext && strstr(ext, "GL_EXT_framebuffer_object"))
++            btv9_gen_mipmap = (void (*)(GLenum))SDL_GL_GetProcAddress("glGenerateMipmapEXT");
++        fprintf(stderr, "BTV9: mipmaps %s\n", btv9_gen_mipmap ? "ligados" : "desligados");
++    }
++#endif
+ }
+ 
+ static void gfx_opengl_on_resize(void) {
+ }
+ 
++#ifndef USE_GLES
++// BTV9: resolução interna + MSAA (OpenGL 2.1 de desktop, como o Lighthouse). O jogo desenha num framebuffer
++// menor (BTV9_ALTURA, padrão 360 linhas) com renderbuffers MSAA (BTV9_MSAA, padrão 4); no fim do quadro um
++// blit resolve as amostras e outro amplia (sem suavização) para a janela. A janela continua no modo da TV
++// (mudar o tamanho da janela faz o SDL/kmsdrm trocar o modo da TV). No GLES2 da Mali-450 (lima) o
++// GL_EXT_multisampled_render_to_texture aceita 4 amostras mas não resolve: por isso o desktop GL.
++typedef void (*btv9_gen_t)(GLsizei, GLuint *);
++typedef void (*btv9_bind_t)(GLenum, GLuint);
++typedef void (*btv9_rbstore_ms_t)(GLenum, GLsizei, GLenum, GLsizei, GLsizei);
++typedef void (*btv9_fbrb_t)(GLenum, GLenum, GLenum, GLuint);
++typedef GLenum (*btv9_status_t)(GLenum);
++typedef void (*btv9_blit_t)(GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum);
++#define BTV9_FRAMEBUFFER 0x8D40
++#define BTV9_RENDERBUFFER 0x8D41
++#define BTV9_READ_FRAMEBUFFER 0x8CA8
++#define BTV9_DRAW_FRAMEBUFFER 0x8CA9
++#define BTV9_COLOR_ATTACHMENT0 0x8CE0
++#define BTV9_DEPTH_ATTACHMENT 0x8D00
++#define BTV9_FRAMEBUFFER_COMPLETE 0x8CD5
++static btv9_bind_t btv9_bind_fb;
++static btv9_blit_t btv9_blit;
++static int btv9_state = 0;            // 0 = ainda não configurado, 1 = ligado, -1 = desligado
++static bool btv9_on_screen = false;   // neste quadro a cena já foi para a tela (o resto é 2D em resolução cheia)
++static uint32_t btv9_win_w, btv9_win_h, btv9_w, btv9_h;
++static GLuint btv9_fbo_ms, btv9_fbo_res;
++
++static bool btv9_setup(void) {
++    const char *env = getenv("BTV9_ALTURA");
++    int alt = env ? atoi(env) : 360;
++    if (alt <= 0 || (uint32_t)alt >= btv9_win_h) return false;
++    env = getenv("BTV9_MSAA");
++    int samples = env ? atoi(env) : 4;
++    if (samples < 2) samples = 0;
++    btv9_h = alt;
++    btv9_w = (btv9_win_w * btv9_h + btv9_win_h / 2) / btv9_win_h;
++
++    btv9_gen_t gen_fb = (btv9_gen_t)SDL_GL_GetProcAddress("glGenFramebuffersEXT");
++    btv9_gen_t gen_rb = (btv9_gen_t)SDL_GL_GetProcAddress("glGenRenderbuffersEXT");
++    btv9_bind_t bind_rb = (btv9_bind_t)SDL_GL_GetProcAddress("glBindRenderbufferEXT");
++    btv9_rbstore_ms_t rbstore_ms = (btv9_rbstore_ms_t)SDL_GL_GetProcAddress("glRenderbufferStorageMultisampleEXT");
++    btv9_fbrb_t fbrb = (btv9_fbrb_t)SDL_GL_GetProcAddress("glFramebufferRenderbufferEXT");
++    btv9_status_t status = (btv9_status_t)SDL_GL_GetProcAddress("glCheckFramebufferStatusEXT");
++    btv9_bind_fb = (btv9_bind_t)SDL_GL_GetProcAddress("glBindFramebufferEXT");
++    btv9_blit = (btv9_blit_t)SDL_GL_GetProcAddress("glBlitFramebufferEXT");
++    const char *ext = (const char *)glGetString(GL_EXTENSIONS);
++    if (!ext || !strstr(ext, "GL_EXT_framebuffer_blit") || !strstr(ext, "GL_EXT_framebuffer_multisample") ||
++        !gen_fb || !gen_rb || !bind_rb || !rbstore_ms || !fbrb || !status || !btv9_bind_fb || !btv9_blit) {
++        fprintf(stderr, "BTV9: resolução interna desligada (faltam EXT_framebuffer_blit/multisample)\n");
++        return false;
++    }
++
++    GLuint rb[3];
++    gen_rb(3, rb);
++    bind_rb(BTV9_RENDERBUFFER, rb[0]);
++    rbstore_ms(BTV9_RENDERBUFFER, samples, GL_RGBA8, btv9_w, btv9_h);
++    bind_rb(BTV9_RENDERBUFFER, rb[1]);
++    rbstore_ms(BTV9_RENDERBUFFER, samples, GL_DEPTH_COMPONENT24, btv9_w, btv9_h);
++    bind_rb(BTV9_RENDERBUFFER, rb[2]);
++    rbstore_ms(BTV9_RENDERBUFFER, 0, GL_RGBA8, btv9_w, btv9_h);
++    bind_rb(BTV9_RENDERBUFFER, 0);
++
++    GLuint fb[2];
++    gen_fb(2, fb);
++    btv9_fbo_ms = fb[0];
++    btv9_fbo_res = fb[1];
++    btv9_bind_fb(BTV9_FRAMEBUFFER, btv9_fbo_res);
++    fbrb(BTV9_FRAMEBUFFER, BTV9_COLOR_ATTACHMENT0, BTV9_RENDERBUFFER, rb[2]);
++    GLenum st_res = status(BTV9_FRAMEBUFFER);
++    btv9_bind_fb(BTV9_FRAMEBUFFER, btv9_fbo_ms);
++    fbrb(BTV9_FRAMEBUFFER, BTV9_COLOR_ATTACHMENT0, BTV9_RENDERBUFFER, rb[0]);
++    fbrb(BTV9_FRAMEBUFFER, BTV9_DEPTH_ATTACHMENT, BTV9_RENDERBUFFER, rb[1]);
++    GLenum st_ms = status(BTV9_FRAMEBUFFER);
++    GLint real_samples = -1;
++    glGetIntegerv(GL_SAMPLES, &real_samples);
++    btv9_bind_fb(BTV9_FRAMEBUFFER, 0);
++
++    if (st_ms != BTV9_FRAMEBUFFER_COMPLETE || st_res != BTV9_FRAMEBUFFER_COMPLETE) {
++        fprintf(stderr, "BTV9: resolução interna desligada (framebuffer 0x%x/0x%x)\n", st_ms, st_res);
++        return false;
++    }
++    fprintf(stderr, "BTV9: desenhando em %ux%u, MSAA %d amostras (GL_SAMPLES %d), ampliado para %ux%u, "
++            "alpha-to-coverage %s\n", btv9_w, btv9_h, samples, real_samples, btv9_win_w, btv9_win_h,
++            btv9_a2c == 2 ? "com fwidth" : btv9_a2c == 1 ? "alfa direto" : "desligado");
++    return true;
++}
++
++// decide o alpha-to-coverage no init: o sm64ex pré-compila os shaders antes do 1º quadro
++static void btv9_init_a2c(void) {
++    const char *env = getenv("BTV9_ALTURA");
++    if (env && atoi(env) <= 0) return;                  // sem framebuffer próprio, sem MSAA
++    env = getenv("BTV9_MSAA");
++    if ((env ? atoi(env) : 4) < 2) return;
++    const char *ext = (const char *)glGetString(GL_EXTENSIONS);
++    if (!ext || !strstr(ext, "GL_ARB_multisample") || !strstr(ext, "GL_EXT_framebuffer_multisample")) return;
++    // o lima pode não ter derivadas no fragment shader: testa antes de usar fwidth()
++    const char *src = "#version 120\nvoid main() { float a = gl_FragCoord.x; gl_FragColor = vec4(fwidth(a)); }\n";
++    GLuint fs = glCreateShader(GL_FRAGMENT_SHADER);
++    glShaderSource(fs, 1, &src, NULL);
++    glCompileShader(fs);
++    GLint ok = 0;
++    glGetShaderiv(fs, GL_COMPILE_STATUS, &ok);
++    glDeleteShader(fs);
++    btv9_a2c = ok ? 2 : 1;
++}
++
++// chamado por gfx_pc.c a cada quadro com o tamanho da janela; devolve o tamanho de desenho
++void btv9_internal_size(uint32_t *width, uint32_t *height) {
++    if (btv9_state == 0) {
++        btv9_win_w = *width;
++        btv9_win_h = *height;
++        btv9_state = btv9_setup() ? 1 : -1;
++    }
++    if (btv9_state == 1) {
++        if (*width != btv9_win_w || *height != btv9_win_h) {   // a janela não muda em kmsdrm; por via das dúvidas
++            btv9_state = -1;
++            btv9_bind_fb(BTV9_FRAMEBUFFER, 0);
++            return;
++        }
++        *width = btv9_w;
++        *height = btv9_h;
++    }
++}
++
++static void btv9_present(void) {
++    if (btv9_on_screen) return;
++    // o blit respeita o scissor; o gfx_pc.c guarda o scissor e a máscara de cor em cache
++    GLboolean scis = glIsEnabled(GL_SCISSOR_TEST);
++    GLboolean cm[4];
++    glGetBooleanv(GL_COLOR_WRITEMASK, cm);
++    glDisable(GL_SCISSOR_TEST);
++    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
++    btv9_bind_fb(BTV9_READ_FRAMEBUFFER, btv9_fbo_ms);   // resolve as amostras
++    btv9_bind_fb(BTV9_DRAW_FRAMEBUFFER, btv9_fbo_res);
++    btv9_blit(0, 0, btv9_w, btv9_h, 0, 0, btv9_w, btv9_h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
++    btv9_bind_fb(BTV9_READ_FRAMEBUFFER, btv9_fbo_res);  // amplia para a tela (o alfa já é 1: imagem fantasma)
++    btv9_bind_fb(BTV9_DRAW_FRAMEBUFFER, 0);
++    btv9_blit(0, 0, btv9_w, btv9_h, 0, 0, btv9_win_w, btv9_win_h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
++    btv9_bind_fb(BTV9_FRAMEBUFFER, 0);
++    glColorMask(cm[0], cm[1], cm[2], cm[3]);
++    if (scis) glEnable(GL_SCISSOR_TEST);
++}
++
++// chamado por gfx_pc.c no marcador do fim da cena 3D: resolve e amplia a cena para a tela e segue desenhando
++// nela em resolução cheia (os sprites do placar e o texto em 640x360 ficavam com pixels desiguais)
++bool btv9_native_2d(uint32_t *width, uint32_t *height) {
++    if (btv9_state != 1 || btv9_on_screen) return false;
++    btv9_present();
++    btv9_on_screen = true;
++    // a profundidade da tela não foi usada pela cena: limpa para o que vier depois
++    GLboolean scis = glIsEnabled(GL_SCISSOR_TEST);
++    GLboolean dm;
++    glGetBooleanv(GL_DEPTH_WRITEMASK, &dm);
++    glDisable(GL_SCISSOR_TEST);
++    glDepthMask(GL_TRUE);
++    glClear(GL_DEPTH_BUFFER_BIT);
++    glDepthMask(dm);
++    if (scis) glEnable(GL_SCISSOR_TEST);
++    *width = btv9_win_w;
++    *height = btv9_win_h;
++    return true;
++}
++#endif // !USE_GLES
++
+ static void gfx_opengl_start_frame(void) {
+     frame_count++;
++#ifndef USE_GLES
++    btv9_on_screen = false;
++    if (btv9_state == 1) btv9_bind_fb(BTV9_FRAMEBUFFER, btv9_fbo_ms);
++#endif
  
      glDisable(GL_SCISSOR_TEST);
      glDepthMask(GL_TRUE); // Must be set to clear Z-buffer
@@ -15,6 +329,67 @@ index f332946..ca8e34f 100644
      glEnable(GL_SCISSOR_TEST);
  }
  
+ static void gfx_opengl_end_frame(void) {
++#ifndef USE_GLES
++    if (btv9_state == 1) btv9_present();
++#endif
+ }
+ 
+ static void gfx_opengl_finish_render(void) {
+diff --git a/src/pc/gfx/gfx_pc.c b/src/pc/gfx/gfx_pc.c
+index 5b30dd5..fd3539b 100644
+--- a/src/pc/gfx/gfx_pc.c
++++ b/src/pc/gfx/gfx_pc.c
+@@ -166,6 +166,10 @@ static struct RenderingState {
+ } rendering_state;
+ 
+ struct GfxDimensions gfx_current_dimensions;
++#if defined(RAPI_GL) && !defined(USE_GLES)
++void btv9_internal_size(uint32_t *width, uint32_t *height); // gfx_opengl.c
++bool btv9_native_2d(uint32_t *width, uint32_t *height);     // gfx_opengl.c
++#endif
+ 
+ static bool dropped_frame;
+ 
+@@ -1509,6 +1513,27 @@ static void gfx_run_dl(Gfx* cmd) {
+         uint32_t opcode = cmd->words.w0 >> 24;
+         
+         switch (opcode) {
++#if defined(RAPI_GL) && !defined(USE_GLES) && defined(F3DEX_GBI_2)
++            case G_NOOP:
++                // BTV9: marcador do area.c; a cena 3D vai para a tela e o 2D é desenhado em resolução cheia
++                if (cmd->words.w1 == 0x42545639) {
++                    gfx_flush();
++                    uint32_t old_w = gfx_current_dimensions.width, old_h = gfx_current_dimensions.height;
++                    if (btv9_native_2d(&gfx_current_dimensions.width, &gfx_current_dimensions.height)) {
++                        float fx = (float)gfx_current_dimensions.width / old_w;
++                        float fy = (float)gfx_current_dimensions.height / old_h;
++                        rdp.viewport.x *= fx; rdp.viewport.width *= fx;
++                        rdp.viewport.y *= fy; rdp.viewport.height *= fy;
++                        rdp.scissor.x *= fx; rdp.scissor.width *= fx;
++                        rdp.scissor.y *= fy; rdp.scissor.height *= fy;
++                        // força o glViewport/glScissor no próximo desenho
++                        memset(&rendering_state.viewport, 0, sizeof(rendering_state.viewport));
++                        memset(&rendering_state.scissor, 0, sizeof(rendering_state.scissor));
++                        rdp.viewport_or_scissor_changed = true;
++                    }
++                }
++                break;
++#endif
+             // RSP commands:
+             case G_MTX:
+ #ifdef F3DEX_GBI_2
+@@ -1773,6 +1798,10 @@ struct GfxRenderingAPI *gfx_get_current_rendering_api(void) {
+ void gfx_start_frame(void) {
+     gfx_wapi->handle_events();
+     gfx_wapi->get_dimensions(&gfx_current_dimensions.width, &gfx_current_dimensions.height);
++#if defined(RAPI_GL) && !defined(USE_GLES)
++    // BTV9: o jogo desenha em resolução interna menor (gfx_opengl.c amplia no fim do quadro)
++    btv9_internal_size(&gfx_current_dimensions.width, &gfx_current_dimensions.height);
++#endif
+     if (gfx_current_dimensions.height == 0) {
+         // Avoid division by zero
+         gfx_current_dimensions.height = 1;
 diff --git a/src/pc/pc_main.c b/src/pc/pc_main.c
 index 923e7ea..c5fe6e9 100644
 --- a/src/pc/pc_main.c

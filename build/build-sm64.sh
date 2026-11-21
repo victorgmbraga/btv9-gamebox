@@ -4,8 +4,10 @@
 #   ./build-sm64.sh caminho/do/rom.z64 --deploy   compila e instala em /opt/btv9/sm64/sm64
 # O ROM tem de ser o americano (US), SHA-1 9bef1128717f958171a4afac3ed78ee2bb4e86ce.
 # O binário leva os dados do jogo dentro: é só para uso próprio, não distribua.
-# GLES2 (TARGET_RPI) para a Mali-450; patches/sm64ex-btv9.patch tira o alfa da tela (imagem fantasma)
-# e acrescenta BTV9_FPS=1 (mostra o FPS no log).
+# OpenGL 2.1 de desktop (não GLES2: no lima o MSAA do GLES2 não resolve as amostras). patches/sm64ex-btv9.patch
+# tira o alfa da tela (imagem fantasma), desenha em 640x360 com MSAA 4x ampliado para a tela (BTV9_ALTURA e
+# BTV9_MSAA mudam isso; 0 desliga), com alpha-to-coverage nas texturas recortadas e mipmaps (BTV9_MIPMAP=0
+# desliga); placar, textos e menus da fase saem em resolução cheia; BTV9_FPS=1 mostra o FPS no log.
 . "$(dirname "$0")/common.sh"
 ROM="${1:-}"; [ -f "$ROM" ] || { echo "Uso: $0 rom-us.z64 [--deploy]"; exit 1; }
 SHA=$(shasum -a 1 "$ROM" | cut -d' ' -f1)
@@ -20,10 +22,10 @@ cp "$ROM" "$SRC/baserom.us.z64"
 need_docker
 run_build btv9-build bash -c '
   cd /work/src/sm64ex
-  make VERSION=us TARGET_RPI=1 BETTERCAMERA=1 TEXTURE_FIX=1 EXTERNAL_DATA=0 \
+  make VERSION=us BETTERCAMERA=1 TEXTURE_FIX=1 EXTERNAL_DATA=0 \
        OPT_FLAGS="-march=armv8-a+crc -mtune=cortex-a53 -O2" -j"$(nproc)"
 '
-BIN="$SRC/build/us_pc/sm64.us.f3dex2e.arm"
+BIN="$SRC/build/us_pc/sm64.us.f3dex2e"
 echo "OK: $BIN"
 
 if [ "${2:-}" = "--deploy" ]; then

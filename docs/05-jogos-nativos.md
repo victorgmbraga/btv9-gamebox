@@ -13,7 +13,7 @@ instalados; depois de instalar algo novo, rode `sudo ./install.sh` outra vez.
 | OpenTTD | OpenTTD (SDL software, 1280x720) | OpenGFX/OpenSFX/OpenMSX (Debian) | ok; controle vira mouse |
 | SuperTux | SuperTux | Debian | 60 fps |
 | SuperTuxKart | SuperTuxKart (gráficos no mínimo) | Debian | jogável; ~360 MB de RAM |
-| **Super Mario 64** | sm64ex (GLES2) | **seu cartucho** | 30 fps |
+| **Super Mario 64** | sm64ex (OpenGL 2.1) | **seu cartucho** | 30 fps |
 | **Banjo-Kazooie** | Lighthouse (renderizador adaptado para OpenGL 2.1) | **seu cartucho** | 30 fps em 640x360 |
 
 Quake no QuakeSpasm (OpenGL) dava 8–20 fps na Mali-450; por isso o TyrQuake em software.
@@ -40,14 +40,24 @@ Precisa do ROM **americano** (SHA-1 `9bef1128717f958171a4afac3ed78ee2bb4e86ce`):
 build/build-sm64.sh ~/caminho/sm64-us.z64 --deploy     # compila (~10 min) e instala em /opt/btv9/sm64
 ```
 
-Saves e opções ficam em `~/.local/share/sm64ex`. O patch `build/patches/sm64ex-btv9.patch` tira a imagem
-fantasma (alfa na tela) e acrescenta `BTV9_FPS=1` (mostra o FPS no log).
+Saves e opções ficam em `~/.local/share/sm64ex`. O patch `build/patches/sm64ex-btv9.patch`:
+
+- tira a imagem fantasma (alfa na tela);
+- desenha numa imagem fora da tela de 640x360 com MSAA 4x e amplia para o modo da TV (como o Lighthouse).
+  `BTV9_ALTURA=<linhas>` e `BTV9_MSAA=<amostras>` no lançador mudam isso; `BTV9_ALTURA=0` volta a desenhar
+  direto na tela. Usa OpenGL 2.1 de desktop: no GLES2 do lima o MSAA não resolve as amostras;
+- placar, textos, diálogos, menu de pausa e transições da fase são desenhados depois, direto na tela em 1280x720:
+  cada pixel do N64 vira um quadrado de 3x3, nítido e uniforme (em 640x360 seriam 1,5 pixel e sairiam desiguais);
+  as telas de escolha de arquivo e de estrela continuam na resolução interna;
+- com o MSAA, as texturas recortadas (grades, folhagem) usam alpha-to-coverage em vez do corte seco;
+- gera mipmaps das texturas (menos moiré de longe); `BTV9_MIPMAP=0` desliga;
+- `BTV9_FPS=1` mostra o FPS no log.
 
 Em `~/.local/share/sm64ex/sm64config.txt`, com o jogo fechado (ele grava o arquivo ao sair), use
-`texture_filtering 1` (linear). O valor 2 ("three-point") lê cada textura 3 vezes por pixel e, a 1280x720, deixa
-a GPU no limite: em algumas áreas o jogo cai para ~20 fps e o som picota. Com o linear fica em 30 fps. Não use
+`texture_filtering 1` (linear) ou `0` (pixels nítidos, como a interface). O valor 2 ("three-point") lê cada textura 3 vezes por pixel e, a 1280x720, deixa
+a GPU no limite: em algumas áreas o jogo cai para ~20 fps e o som picota. Com 0 ou 1 fica em 30 fps. Não use
 `fullscreen false` para desenhar em resolução menor: o SDL troca o modo da TV (ex.: 640x480 a 67 Hz), a imagem
-fica esticada e a faixa de cor sai errada.
+fica esticada e a faixa de cor sai errada. Para isso servem `BTV9_ALTURA` e `BTV9_MSAA`.
 
 ### Banjo-Kazooie
 

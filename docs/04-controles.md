@@ -18,7 +18,7 @@ cabo ou a energia da porta USB: use um cabo curto ou um hub com fonte.
 
 | Botão | Ação |
 |---|---|
-| A / B | entrar / voltar |
+| A (baixo) / B (direita) | entrar / voltar (padrão Xbox, nos dois controles) |
 | LB / RB | página anterior / próxima |
 | Start | menu: Wi-Fi, Procurar atualizações, Interface, Desligar/Reiniciar |
 | Select | opções da lista (favoritos, filtros) |
@@ -35,6 +35,10 @@ cabo ou a energia da porta USB: use um cabo curto ou um hub com fonte.
 | **Xbox** (aperto curto) | abre o menu do RetroArch: continuar, reiniciar, salvar/carregar estado, controles, fechar |
 | **Xbox segurado 5 s** | fecha o jogo e volta ao EmulationStation (vale também para os jogos nativos) |
 
+- No menu do RetroArch também vale o padrão Xbox: A (baixo) confirma, B (direita) volta
+  (`menu_swap_ok_cancel_buttons`).
+- Dentro dos jogos os botões seguem a **posição**: o botão de baixo do Xbox é o de baixo do console original
+  (B no SNES, X no PlayStation), o da direita é o da direita (A no SNES) etc.
 - O analógico esquerdo funciona como direcional quando o jogo não usa analógico.
 - PlayStation: botões na posição do controle (□ = X do Xbox etc.); analógico forçado como direcional
   (remap em `~/.config/retroarch/config/remaps/PCSX-ReARMed/`).

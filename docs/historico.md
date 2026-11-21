@@ -286,6 +286,13 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - Ao testar pelo controle remoto simulado: com a proteção de tela ("escurecer") ativa, o primeiro aperto só
   acorda a tela.
 
+## 2026-11-20 — Padrão Xbox nos menus
+
+- Pedido: padrão Xbox em vez do Nintendo. No ES, o controle 8BitDo ("Xbox 360 pad") estava desde 8/11 com
+  confirmar no botão da direita; voltou para A=0, B=1, X=2, Y=3 (o Xbox Series já estava assim). No RetroArch,
+  `menu_swap_ok_cancel_buttons = "true"`: A (baixo) confirma no menu. Dentro dos jogos ficou o mapeamento por
+  posição (escolha do usuário).
+
 ## Lições
 
 - Qualquer imagem fantasma ou "tela lavada" neste aparelho é alfa < 255 no framebuffer: confira primeiro o

@@ -42,3 +42,18 @@ Não há apps oficiais para Linux; os complementos do Kodi fazem esse papel:
 O Widevine é instalado pelo **InputStream Helper** (≥ 0.8.6, que suporta ARM 64 bits; exige
 `inputstream.adaptive` ≥ 20.3.5 — o Debian 13 traz o 21.5). Ele baixa o módulo do Google e pede que você aceite
 a licença. Complementos não oficiais podem parar de funcionar quando o serviço muda algo.
+
+## CatTube (YouTube sem o Kodi)
+
+O sistema **TV e mídia** também abre o [CatTube](https://github.com/coderastic/CatTube) (Rust, licença MIT), um app de
+YouTube para TV. Compile e instale com `BTV9_HOST=root@IP build/build-cattube.sh --deploy`. Sem isso, o instalador
+não mostra a entrada no menu. Na primeira abertura, o app baixa o `yt-dlp` e o Deno para `~/.local/share/cattube`
+(~90 MB) e mantém o `yt-dlp` atualizado.
+
+- **Tela:** o app só abre em Wayland ou X11, então `midia/CatTube.sh` usa o compositor `cage` com o `seatd` e força
+  1280x720 (sem isso, a TV vai para 4K).
+- **Vídeo:** H.264 até 720p e 30 quadros/s, com o decodificador do S905X (`/opt/btv9/cattube-mpv/mpv.conf`). Medido: sem
+  quadros perdidos depois do início e ~20% de CPU. VP9 em 4K, o padrão do app, não acompanha.
+- **Controles:** setas, OK e Voltar do remoto ou de um teclado. O app não lê controle de jogo: o Xbox só serve para
+  fechar (segurar o botão 5 s).
+- **Falha ocasional:** o YouTube às vezes recusa o endereço do vídeo (HTTP 403). Abrir o vídeo de novo costuma resolver.

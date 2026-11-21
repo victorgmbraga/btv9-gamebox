@@ -1,0 +1,52 @@
+diff --git a/assets/cattube-input.conf b/assets/cattube-input.conf
+index 6376a16..2f17f99 100644
+--- a/assets/cattube-input.conf
++++ b/assets/cattube-input.conf
+@@ -31,4 +31,5 @@ m            script-binding select/select-aid
+ i            show-progress
+ ESC          quit
+ BS           quit
++GO_BACK      quit
+ STOP         quit
+diff --git a/assets/cattube-osd.lua b/assets/cattube-osd.lua
+index 5816979..6bb0cd0 100644
+--- a/assets/cattube-osd.lua
++++ b/assets/cattube-osd.lua
+@@ -1528,6 +1528,7 @@ mp.add_forced_key_binding("UP", "cattube-up", on_up, { repeatable = true })
+ mp.add_forced_key_binding("DOWN", "cattube-down", on_down, { repeatable = true })
+ mp.add_forced_key_binding("ESC", "cattube-back", on_back)
+ mp.add_forced_key_binding("BS", "cattube-back-bs", on_back)
++mp.add_forced_key_binding("GO_BACK", "cattube-back-go", on_back) -- BTV9: tecla Voltar do controle remoto
+ -- Media keys keep working through the input conf; the bar follows pause.
+ mp.observe_property("pause", "native", function(_, paused)
+     if not related then
+diff --git a/crates/cattube-core/src/player.rs b/crates/cattube-core/src/player.rs
+index 43a5316..9334cf4 100644
+--- a/crates/cattube-core/src/player.rs
++++ b/crates/cattube-core/src/player.rs
+@@ -15,6 +15,10 @@ use std::path::{Path, PathBuf};
+ use std::time::Duration;
+ 
+ pub const YT_DLP_URL: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp";
++#[cfg(target_arch = "aarch64")]
++pub const DENO_URL: &str =
++    "https://github.com/denoland/deno/releases/latest/download/deno-aarch64-unknown-linux-gnu.zip";
++#[cfg(not(target_arch = "aarch64"))]
+ pub const DENO_URL: &str =
+     "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip";
+ /// How often CatTube asks yt-dlp to update itself.
+@@ -164,7 +168,13 @@ pub fn format_string(max_h: u32, codec: Codec, hdr: bool) -> String {
+     } else {
+         String::new()
+     };
+-    format!("bv*{h}{sdr}[vcodec^={p}]+ba{alt}/bv*{h}{sdr}+ba/bv*{h}+ba/b{h}/b")
++    let geral = format!("bv*{h}{sdr}[vcodec^={p}]+ba{alt}/bv*{h}{sdr}+ba/bv*{h}+ba/b{h}/b");
++    // BTV9 (Cortex-A53): prefere até 30 quadros/s do codec escolhido
++    if cfg!(target_arch = "aarch64") {
++        format!("bv*{h}{sdr}[fps<=30][vcodec^={p}]+ba/{geral}")
++    } else {
++        geral
++    }
+ }
+ 
+ /// Playback speeds the player offers.

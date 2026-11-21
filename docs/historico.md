@@ -320,6 +320,13 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   onde ficou em uso. Iniciou e passou no `verify`, mas um dos reboots não voltou e foi preciso religar na tomada. O log
   dessa sessão se perdeu (fica na RAM), então a causa não foi confirmada. A volta ao 6.12.116 continua disponível.
 
+## 2026-11-21 — CatTube
+
+- App de YouTube para TV em Rust (egui), compilado de forma cruzada no PC. Roda no `cage`, porque não tem saída KMS,
+  com OpenGL ES 2 na Mali-450. O `cage` abria em 4K: `wlr-randr` volta para 720p antes de abrir o app.
+- O padrão (VP9 em 4K) travava. Com H.264 720p30 e `hwdec=v4l2m2m-copy`, reproduziu sem perder quadros.
+- Patch: Deno ARM64, preferência por até 30 quadros/s e `GO_BACK`, o nome da tecla Voltar no mpv.
+
 ## Lições
 
 - Qualquer imagem fantasma ou "tela lavada" neste aparelho é alfa < 255 no framebuffer: confira primeiro o

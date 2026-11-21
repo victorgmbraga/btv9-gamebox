@@ -70,6 +70,8 @@ PACOTES=(
   libminizip1t64 libspeexdsp1 libpng16-16t64 libgles2
   # TV e mídia: Kodi direto na tela (YouTube, Netflix, Prime pelos complementos — docs/08-kodi.md)
   kodi kodi-inputstream-adaptive kodi-peripheral-joystick
+  # CatTube (YouTube para TV), se você compilar ele: player e compositor mínimo
+  mpv cage seatd wlr-randr
   # controle 2.4 GHz original da caixa (nec-remote lê /dev/lirc0 e cria um teclado virtual)
   python3-evdev
   # para compilar o btv9-opaque.so (1 arquivo C, alguns segundos)
@@ -300,6 +302,9 @@ systemctl restart systemd-journald systemd-resolved 2>/dev/null || true
 for s in bluetooth.service rpcbind.service rpcbind.socket; do systemctl mask --now "$s" >/dev/null 2>&1 || true; done
 for s in nfs-blkmap.service vnstat.service rsyslog.service; do systemctl disable --now "$s" >/dev/null 2>&1 || true; done
 systemctl enable emulationstation.service btv9-hold-exit.service btv9-es-update.timer
+systemctl enable --now seatd.service >/dev/null 2>&1 || true
+# CatTube só aparece no menu depois de compilado (build/build-cattube.sh --deploy)
+[ -x /opt/btv9/cattube/cattube ] || rm -f /opt/btv9/midia/CatTube.sh
 systemctl restart btv9-hold-exit.service
 # controle 2.4 GHz original (docs/09-controle-remoto.md); a unidade só roda se houver /dev/lirc0.
 # O Power só desliga segurado 5 s (logind lê o drop-in no próximo boot ou com o reload abaixo).

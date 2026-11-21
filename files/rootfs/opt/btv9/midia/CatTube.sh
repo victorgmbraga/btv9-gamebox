@@ -1,0 +1,17 @@
+#!/bin/sh
+# CatTube (YouTube para TV) direto na tela (build/build-cattube.sh). O app só abre em Wayland ou X11: o cage é um
+# compositor mínimo de uma janela, com acesso à tela e aos controles pelo seatd. Renderizador OpenGL: a Mali-450 não
+# tem Vulkan. Sair: Voltar na tela inicial do app ou segurar o botão Xbox 5 s.
+export LIBSEAT_BACKEND=seatd WLR_RENDERER=gles2
+export CATTUBE_RENDERER=glow CATTUBE_DATA=/opt/btv9/cattube/assets MPV_HOME=/opt/btv9/cattube-mpv
+# padrão para este aparelho: H.264 até 720p (o único que ele decodifica folgado) e pouca memória de vídeo
+C="$HOME/.config/cattube/settings.conf"
+if [ ! -f "$C" ]; then
+  mkdir -p "${C%/*}"
+  printf 'max_height=720\ncodec=avc\nhdr=false\nbuffer=64\nregion=BR\n' > "$C"
+fi
+XDG_RUNTIME_DIR=$(mktemp -d /tmp/cattube.XXXXXX)
+export XDG_RUNTIME_DIR
+trap 'rm -rf "$XDG_RUNTIME_DIR"' EXIT
+# o cage abre no modo preferido da TV (4K): volta para o 720p do resto do sistema antes de abrir o app
+cd "$HOME" && /usr/bin/cage -- /bin/sh -c 'wlr-randr --output HDMI-A-1 --mode 1280x720@60 || true; exec /opt/btv9/cattube/cattube'

@@ -29,6 +29,7 @@ Nenhum jogo comercial, ROM ou BIOS vem neste repositório.
 | 4. Controles e menus | [docs/04-controles.md](docs/04-controles.md) | — |
 | 5. Super Mario 64, Banjo-Kazooie e outros jogos nativos | [docs/05-jogos-nativos.md](docs/05-jogos-nativos.md) | ~1 h |
 | 6. Compilar no PC (EmulationStation, núcleos, jogos) | [docs/06-compilar.md](docs/06-compilar.md) | — |
+| Kodi e CatTube (YouTube) | [docs/08-kodi.md](docs/08-kodi.md) | — |
 | Problemas conhecidos | [docs/07-problemas.md](docs/07-problemas.md) | — |
 | Atualizar o kernel (manual, com volta) | [docs/10-kernel.md](docs/10-kernel.md) | — |
 | Histórico: o que foi tentado e por quê | [docs/historico.md](docs/historico.md) | — |

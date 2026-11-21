@@ -3,14 +3,17 @@
 # Fonte: "2D Arcade & Consoles Sprites - 93 Pack" (Polyy.AI, https://polyyai.itch.io/2d-arcade-consoles-sprites-93-pack),
 # licença CC0 1.0. Cada folha tem 8x4 quadros de 96 px (30 usados) com a rotação completa do objeto, paleta
 # "16-bit", luz "studio". O console.png é a folha inteira: o tema a anima (frameGrid/frameCount/frameRate, fork
-# do ES). "TV e mídia" vem do "3D Retro Tech Pack" (Polyy.AI, https://polyyai.itch.io/3d-retro-tech-pack, CC0 1.0):
-# os 30 quadros do GIF giratório da TV portátil, reduzidos a 96 px e a uma paleta única de 32 cores.
+# do ES). "TV e mídia" e Doom vêm do "3D Retro Tech Pack" (Polyy.AI, https://polyyai.itch.io/3d-retro-tech-pack,
+# CC0 1.0): os 30 quadros do GIF giratório do objeto, reduzidos a 96 px e a uma paleta única de 32 cores.
 #   consoles-sprites.py PACOTE.zip PACOTE_3D.zip PASTA_DO_TEMA [folha.png]
 import io, os, sys, zipfile
 from PIL import Image
 
 QUADRO = 2   # só para a folha de revisão
-TV_GIF = "3D_Retro_Tech_Pack/previews/02_crt_tv_portable_cream.gif"
+MAPA_3D = {
+    "midia": "02_crt_tv_portable_cream",
+    "ports": "21_home_computer_keyboard",   # tema do sistema Doom
+}
 MAPA = {
     "nes": "console_frontloader_grey",
     "snes": "console_curved_grey_purple",
@@ -24,12 +27,10 @@ MAPA = {
     "segacd": "console_charcoal_cartridge",
     "pcengine": "console_white_disc_small",
     "pcenginecd": "console_grey_disc_flat",
-    "psx": "controller_dual_stick",
+    "psx": "console_grey_disc_flat",
     "atari2600": "console_woodfront_toggles",
     "arcade": "arcade_upright_neon_red",
     "mame": "arcade_upright_woodgrain",
-    "ports": "lightgun_orange",
-    "doom": "lightgun_orange",
     "nativos": "controller_dual_stick_green",
     "auto-allgames": "cartridge_art_starship",
     "auto-favorites": "cartridge_art_dragon",
@@ -38,11 +39,11 @@ MAPA = {
 }
 
 
-def tv(pacote):
-    """Folha 8x4 de 96 px com a rotação da TV, alfa binário e paleta comum a todos os quadros"""
-    gif = Image.open(io.BytesIO(zipfile.ZipFile(pacote).read(TV_GIF)))
+def gif_3d(pacote, nome):
+    """Folha 8x4 de 96 px com a rotação do objeto, alfa binário e paleta comum a todos os quadros"""
+    gif = Image.open(io.BytesIO(zipfile.ZipFile(pacote).read(f"3D_Retro_Tech_Pack/previews/{nome}.gif")))
     if gif.n_frames != 30:
-        sys.exit(f"TV: {gif.n_frames} quadros, esperava 30")
+        sys.exit(f"{nome}: {gif.n_frames} quadros, esperava 30")
     folha = Image.new("RGBA", (768, 384), (0, 0, 0, 0))
     for i in range(30):
         gif.seek(i)
@@ -66,8 +67,8 @@ def main():
         pasta = os.path.join(tema, sistema)
         if not os.path.isdir(pasta) or sistema.startswith("_"):
             continue
-        if sistema == "midia":
-            im = tv(pacote_3d)
+        if sistema in MAPA_3D:
+            im = gif_3d(pacote_3d, MAPA_3D[sistema])
         elif sistema in MAPA:
             im = Image.open(io.BytesIO(z.read(f"sprite/96px_studio/{MAPA[sistema]}_16-bit.png"))).convert("RGBA")
             if im.size != (768, 384):

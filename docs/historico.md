@@ -263,6 +263,10 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   (arcade, MAME e PlayStation 100%).
 - Arte dos sistemas: `tools/pixel-consoles.py` desenha 22 artes 128x96 com formas planas (sem logotipos);
   o tema as mostra em 2x à direita, por `${system.theme}`.
+- Ajuste pedido em seguida: fonte das listas de 16 para 8 px (a Press Start 2P só fica nítida em múltiplos de
+  8 na grade de 640x360) e barra de seleção com cantos arredondados em degraus de pixel, em PNG no tamanho
+  exato (320x20 e 280x20, `tools/pixel-selecao.py`): um SVG arredondado sairia suavizado. Lista de sistemas
+  com 9 itens; linhas de 20 px (`lineSpacing` 2,5 e barra 5 px acima, `selectorOffsetY` -0,013889).
 
 ## Lições
 

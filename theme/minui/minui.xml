@@ -20,15 +20,15 @@
       <pos>0 0</pos><size>1 1</size><path>./_inc/bg.svg</path><zIndex>0</zIndex>
     </image>
     <image name="minui_selector" extra="true">
-      <origin>0 0.5</origin><pos>0.0375 0.4417</pos><size>0.5 0.095</size>
-      <path>./_inc/rect-dark.svg</path><zIndex>5</zIndex>
+      <origin>0 0.5</origin><pos>0.0375 0.4417</pos><size>0.5 0.0556</size>
+      <path>./_inc/sel-sistemas.png</path><zIndex>5</zIndex>
     </image>
     <carousel name="systemcarousel">
       <type>vertical</type>
-      <pos>0.0539 0.2042</pos><size>0.48 0.475</size>
+      <pos>0.0539 0.1917</pos><size>0.48 0.5</size>
       <color>00000000</color>
-      <logoScale>1</logoScale><logoSize>0.86 0.095</logoSize>
-      <logoAlignment>left</logoAlignment><maxLogoCount>5</maxLogoCount>
+      <logoScale>1</logoScale><logoSize>0.86 0.0556</logoSize>
+      <logoAlignment>left</logoAlignment><maxLogoCount>9</maxLogoCount>
       <zIndex>40</zIndex>
     </carousel>
     <!-- BTV9: arte do sistema (tools/pixel-consoles.py), 128x96 ampliada 2x: 256x192 em x=368, y=63 -->
@@ -37,7 +37,7 @@
       <path>./${system.theme}/console.png</path><zIndex>10</zIndex>
     </image>
     <text name="logoText">
-      <fontPath>${minuiFont}</fontPath><fontSize>0.0445</fontSize>
+      <fontPath>${minuiFont}</fontPath><fontSize>0.0222</fontSize>
       <color>${minuiText}</color><alignment>left</alignment>
     </text>
     <text name="systemInfo">
@@ -55,12 +55,12 @@
     <text name="logoText"><visible>false</visible></text>
     <textlist name="gamelist">
       <pos>0.0375 0.075</pos><size>0.4375 0.76</size>
-      <selectorImagePath>./_inc/rect-dark.svg</selectorImagePath>
-      <selectorHeight>0.095</selectorHeight><selectorOffsetY>-0.01389</selectorOffsetY>
+      <selectorImagePath>./_inc/sel-jogos.png</selectorImagePath>
+      <selectorHeight>0.0556</selectorHeight><selectorOffsetY>-0.013889</selectorOffsetY>
       <selectorColor>FFFFFF</selectorColor><selectorColorEnd>FFFFFF</selectorColorEnd>
       <selectedColor>${minuiText}</selectedColor>
       <primaryColor>${minuiDim}</primaryColor><secondaryColor>${minuiDim}</secondaryColor>
-      <fontPath>${minuiFont}</fontPath><fontSize>0.0445</fontSize><lineSpacing>2.125</lineSpacing>
+      <fontPath>${minuiFont}</fontPath><fontSize>0.0222</fontSize><lineSpacing>2.5</lineSpacing>
       <alignment>left</alignment><horizontalMargin>0.03</horizontalMargin>
     </textlist>
     <!-- BTV9: tela do jogo (<pasta da ROM>/media/<nome>.png, baixada por /opt/btv9/baixar-telas.py). pos e size

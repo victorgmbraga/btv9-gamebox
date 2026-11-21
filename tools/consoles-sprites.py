@@ -3,12 +3,14 @@
 # Fonte: "2D Arcade & Consoles Sprites - 93 Pack" (Polyy.AI, https://polyyai.itch.io/2d-arcade-consoles-sprites-93-pack),
 # licença CC0 1.0. Cada folha tem 8x4 quadros de 96 px (30 usados) com a rotação completa do objeto, paleta
 # "16-bit", luz "studio". O console.png é a folha inteira: o tema a anima (frameGrid/frameCount/frameRate, fork
-# do ES). "TV e mídia" não tem objeto no pacote: é uma imagem parada de 96x96 desenhada aqui.
-#   consoles-sprites.py PACOTE.zip PASTA_DO_TEMA [folha.png]
+# do ES). "TV e mídia" vem do "3D Retro Tech Pack" (Polyy.AI, https://polyyai.itch.io/3d-retro-tech-pack, CC0 1.0):
+# os 30 quadros do GIF giratório da TV portátil, reduzidos a 96 px e a uma paleta única de 32 cores.
+#   consoles-sprites.py PACOTE.zip PACOTE_3D.zip PASTA_DO_TEMA [folha.png]
 import io, os, sys, zipfile
-from PIL import Image, ImageDraw
+from PIL import Image
 
 QUADRO = 2   # só para a folha de revisão
+TV_GIF = "3D_Retro_Tech_Pack/previews/02_crt_tv_portable_cream.gif"
 MAPA = {
     "nes": "console_frontloader_grey",
     "snes": "console_curved_grey_purple",
@@ -36,27 +38,28 @@ MAPA = {
 }
 
 
-def tv():
-    """TV com o símbolo de "play", 96x96, no mesmo estilo de volume simples"""
-    im = Image.new("RGBA", (96, 96), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    k = (20, 20, 22)
-    d.rectangle([6, 14, 89, 73], fill=k)                     # moldura
-    d.rectangle([7, 15, 88, 72], fill=(52, 52, 58))
-    d.rectangle([7, 15, 88, 17], fill=(78, 78, 86))
-    d.rectangle([12, 20, 83, 67], fill=k)                    # tela
-    d.rectangle([13, 21, 82, 66], fill=(40, 90, 170))
-    d.rectangle([13, 21, 82, 25], fill=(70, 120, 200))
-    for i in range(14):                                     # "play"
-        d.line([40 + i, 30 + i // 2, 40 + i, 57 - i // 2], fill=(245, 245, 245))
-    d.rectangle([42, 74, 53, 78], fill=k)                   # pé
-    d.rectangle([30, 79, 65, 82], fill=k)
-    d.rectangle([31, 79, 64, 81], fill=(52, 52, 58))
-    return im
+def tv(pacote):
+    """Folha 8x4 de 96 px com a rotação da TV, alfa binário e paleta comum a todos os quadros"""
+    gif = Image.open(io.BytesIO(zipfile.ZipFile(pacote).read(TV_GIF)))
+    if gif.n_frames != 30:
+        sys.exit(f"TV: {gif.n_frames} quadros, esperava 30")
+    folha = Image.new("RGBA", (768, 384), (0, 0, 0, 0))
+    for i in range(30):
+        gif.seek(i)
+        folha.paste(gif.convert("RGBA").resize((96, 96), Image.BOX), ((i % 8) * 96, (i // 8) * 96))
+    alfa = folha.getchannel("A").point(lambda v: 255 if v >= 128 else 0)
+    rgb = folha.convert("RGB")
+    visiveis = [c for c, v in zip(rgb.getdata(), alfa.getdata()) if v]
+    amostra = Image.new("RGB", (len(visiveis), 1))
+    amostra.putdata(visiveis)
+    paleta = amostra.quantize(32, method=Image.MEDIANCUT, dither=Image.NONE)
+    final = rgb.quantize(palette=paleta, dither=Image.NONE).convert("RGBA")
+    final.putalpha(alfa)
+    return final
 
 
 def main():
-    pacote, tema = sys.argv[1], sys.argv[2]
+    pacote, pacote_3d, tema = sys.argv[1:4]
     z = zipfile.ZipFile(pacote)
     feitas = []
     for sistema in sorted(os.listdir(tema)):
@@ -64,7 +67,7 @@ def main():
         if not os.path.isdir(pasta) or sistema.startswith("_"):
             continue
         if sistema == "midia":
-            im = tv()
+            im = tv(pacote_3d)
         elif sistema in MAPA:
             im = Image.open(io.BytesIO(z.read(f"sprite/96px_studio/{MAPA[sistema]}_16-bit.png"))).convert("RGBA")
             if im.size != (768, 384):
@@ -76,12 +79,12 @@ def main():
         feitas.append(im.crop(((QUADRO % 8) * 96, (QUADRO // 8) * 96, (QUADRO % 8 + 1) * 96, (QUADRO // 8 + 1) * 96))
                       if im.size == (768, 384) else im)
     print(len(feitas), "artes")
-    if len(sys.argv) > 3:
+    if len(sys.argv) > 4:
         col = 6
         f = Image.new("RGBA", (col * 192, ((len(feitas) + col - 1) // col) * 192), (0, 0, 0, 255))
         for i, im in enumerate(feitas):
             f.alpha_composite(im.resize((192, 192), Image.NEAREST), ((i % col) * 192, (i // col) * 192))
-        f.save(sys.argv[3])
+        f.save(sys.argv[4])
 
 
 if __name__ == "__main__":

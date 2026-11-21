@@ -2,8 +2,6 @@
   <formatVersion>6</formatVersion>
   <include>../minui.xml</include>
   <view name="system">
-    <!-- a TV não tem os outros ângulos: imagem parada -->
-    <image name="minui_console" extra="true"><frameGrid>1 1</frameGrid><frameCount>1</frameCount></image>
     <text name="logoText"><text>TV e mídia</text></text>
   </view>
 </theme>

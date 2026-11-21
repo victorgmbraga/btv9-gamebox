@@ -302,6 +302,10 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   `POST /download_url` → `POST /file/<upload>?source=game_download` sem chave.
 - Master System: o console preto (`console_black_slim_vertical`) sumia no fundo preto; ficou um controle.
   "TV e mídia" não tem objeto no pacote: TV desenhada no `tools/consoles-sprites.py`.
+- Em seguida, os ícones passaram a girar: o `console.png` é a folha inteira (8x4, 30 quadros) e o fork do ES
+  ganhou `frameGrid`/`frameCount`/`frameRate` na imagem do tema (só as coordenadas de textura mudam) e o
+  `update()` das imagens extras do sistema selecionado. 12 quadros/s, uma volta a cada 2,5 s; a TV fica parada.
+  Um ES sem esse suporte não reconhece as propriedades novas: o tema e o release do fork andam juntos.
 
 ## Lições
 

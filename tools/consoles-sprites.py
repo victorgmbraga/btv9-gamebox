@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 # BTV9: arte dos sistemas na lista do ES (theme/minui/<sistema>/console.png, 96x96, mostrada em 2x).
 # Fonte: "2D Arcade & Consoles Sprites - 93 Pack" (Polyy.AI, https://polyyai.itch.io/2d-arcade-consoles-sprites-93-pack),
-# licença CC0 1.0. Cada folha tem 8x4 quadros de 96 px com a rotação do objeto; usa-se o quadro 2 (vista 3/4),
-# paleta "16-bit", luz "studio". "TV e mídia" não tem objeto no pacote: é desenhada aqui.
+# licença CC0 1.0. Cada folha tem 8x4 quadros de 96 px (30 usados) com a rotação completa do objeto, paleta
+# "16-bit", luz "studio". O console.png é a folha inteira: o tema a anima (frameGrid/frameCount/frameRate, fork
+# do ES). "TV e mídia" não tem objeto no pacote: é uma imagem parada de 96x96 desenhada aqui.
 #   consoles-sprites.py PACOTE.zip PASTA_DO_TEMA [folha.png]
 import io, os, sys, zipfile
 from PIL import Image, ImageDraw
 
-QUADRO = 2
+QUADRO = 2   # só para a folha de revisão
 MAPA = {
     "nes": "console_frontloader_grey",
     "snes": "console_curved_grey_purple",
@@ -65,13 +66,15 @@ def main():
         if sistema == "midia":
             im = tv()
         elif sistema in MAPA:
-            folha = Image.open(io.BytesIO(z.read(f"sprite/96px_studio/{MAPA[sistema]}_16-bit.png"))).convert("RGBA")
-            im = folha.crop(((QUADRO % 8) * 96, (QUADRO // 8) * 96, (QUADRO % 8 + 1) * 96, (QUADRO // 8 + 1) * 96))
+            im = Image.open(io.BytesIO(z.read(f"sprite/96px_studio/{MAPA[sistema]}_16-bit.png"))).convert("RGBA")
+            if im.size != (768, 384):
+                sys.exit(f"{MAPA[sistema]}: folha de tamanho inesperado {im.size}")
         else:
             print("sem arte:", sistema)
             continue
         im.save(os.path.join(pasta, "console.png"), optimize=True)
-        feitas.append(im)
+        feitas.append(im.crop(((QUADRO % 8) * 96, (QUADRO // 8) * 96, (QUADRO % 8 + 1) * 96, (QUADRO // 8 + 1) * 96))
+                      if im.size == (768, 384) else im)
     print(len(feitas), "artes")
     if len(sys.argv) > 3:
         col = 6

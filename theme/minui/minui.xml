@@ -31,9 +31,9 @@
       <logoAlignment>left</logoAlignment><maxLogoCount>9</maxLogoCount>
       <zIndex>40</zIndex>
     </carousel>
-    <!-- BTV9: arte do sistema (tools/pixel-consoles.py), 128x96 ampliada 2x: 256x192 em x=368, y=63 -->
+    <!-- BTV9: arte do sistema (tools/consoles-sprites.py, sprites CC0), 96x96 ampliada 2x: 192x192 em x=400, y=63 -->
     <image name="minui_console" extra="true">
-      <pos>0.575 0.175</pos><size>0.4 0.5333</size>
+      <pos>0.625 0.175</pos><size>0.3 0.5333</size>
       <path>./${system.theme}/console.png</path><zIndex>10</zIndex>
     </image>
     <text name="logoText">

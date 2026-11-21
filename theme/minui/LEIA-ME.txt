@@ -10,7 +10,8 @@ Uso não comercial; adaptações devem manter os créditos e a mesma licença.
 
 Nenhum arquivo do tema de referência é incluído (fontes, imagens e sons dele ficaram de fora).
 As imagens em _inc/*.svg são retângulos de cor sólida feitos para o BTV9.
-As artes dos sistemas (<sistema>/console.png) são pixel art própria do BTV9, geradas por
-tools/pixel-consoles.py (formas planas, sem logotipos).
+As artes dos sistemas (<sistema>/console.png) vêm do pacote "2D Arcade & Consoles Sprites - 93 Pack"
+(Polyy.AI, https://polyyai.itch.io/2d-arcade-consoles-sprites-93-pack), licença CC0 1.0 (domínio público),
+recortadas por tools/consoles-sprites.py; a TV de "TV e mídia" é desenhada pelo mesmo script.
 
 Fonte: Press Start 2P (CodeMan38), SIL Open Font License 1.1 - ver _inc/PressStart2P-OFL.txt.

@@ -293,6 +293,16 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   `menu_swap_ok_cancel_buttons = "true"`: A (baixo) confirma no menu. Dentro dos jogos ficou o mapeamento por
   posição (escolha do usuário).
 
+## 2026-11-21 — Sprites dos consoles
+
+- A arte própria dos sistemas foi trocada pelos sprites do pacote "2D Arcade & Consoles Sprites - 93 Pack"
+  (Polyy.AI, itch.io, CC0). Cada objeto vem em folhas de 8x4 quadros (rotação), em 48/64/96 px, luz "studio"
+  ou "sun" e 4 paletas; usado o quadro 2 (vista 3/4), 96 px, "16-bit", "studio", mostrado em 2x (192x192).
+- O link de download do itch.io só vale na sessão do navegador que o gerou; o pacote gratuito baixa por
+  `POST /download_url` → `POST /file/<upload>?source=game_download` sem chave.
+- Master System: o console preto (`console_black_slim_vertical`) sumia no fundo preto; ficou um controle.
+  "TV e mídia" não tem objeto no pacote: TV desenhada no `tools/consoles-sprites.py`.
+
 ## Lições
 
 - Qualquer imagem fantasma ou "tela lavada" neste aparelho é alfa < 255 no framebuffer: confira primeiro o

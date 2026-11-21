@@ -56,8 +56,9 @@ sudo -u user /opt/btv9/baixar-telas.py /media/JOGOS snes gba   # só alguns
   640x360: os pixels saem todos do mesmo tamanho.
 - No cartão exFAT cada arquivo ocupa pelo menos um bloco (128 KB): ~2.000 telas usam ~250 MB.
 
-A arte dos consoles, na lista de sistemas, vem do tema (`theme/minui/<sistema>/console.png`, gerada por
-`tools/pixel-consoles.py`).
+A arte dos consoles, na lista de sistemas, vem do tema (`theme/minui/<sistema>/console.png`): sprites CC0
+do pacote "2D Arcade & Consoles Sprites - 93 Pack" (Polyy.AI, itch.io), recortados por
+`tools/consoles-sprites.py` (o pacote não fica no repositório; o script recebe o `.zip` baixado).
 
 ## BIOS
 

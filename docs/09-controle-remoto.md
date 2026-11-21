@@ -20,7 +20,7 @@ injeta na linha do receptor IR do S905X.
    perdem a maioria dos apertos e geram códigos falsos (principalmente `imon`).
 4. O `nec-remote` lê os pulsos brutos de `/dev/lirc0`, descarta o ruído, decodifica o NEC e confere o checksum.
 5. Cada código válido vira uma tecla no teclado virtual `nec-2g4-remote` (uinput), que o Kodi, o
-   EmulationStation e o systemd-logind leem como um teclado.
+   EmulationStation (ver abaixo) e o systemd-logind leem como um teclado.
 
 Verificado no aparelho: `lsusb` não mostra nenhum dispositivo do controle, e as capturas brutas mostram quadros
 NEC com líder de 9000 µs + 4500 µs.
@@ -107,8 +107,23 @@ sem enviar nada (provavelmente "dormindo" ou longe) e voltou ao normal sozinho.
 - **Um toque no Power longe do aparelho** pode chegar sem as repetições: isso só impede o desligamento, nunca
   o provoca.
 
+## EmulationStation
+
+O ES só usa o teclado se houver uma entrada `Keyboard` no `~/.emulationstation/es_input.cfg` (a função de
+mapeamento padrão existe no código, mas nunca é chamada). O `es_input.cfg` do repositório já traz:
+
+| Tecla no controle | Função no ES | Código SDL (`id`) |
+|---|---|---|
+| ↑ ↓ ← → | navegar | `1073741906` `1073741905` `1073741904` `1073741903` |
+| OK | `a` (selecionar) | `13` (Return) |
+| Voltar | `b` (voltar) | `1073742094` (AC_BACK) |
+| Menu | `start` (menu principal) | `1073741942` (MENU) |
+
+O `id` é o keycode do SDL (`SDL_SCANCODE_* | 1<<30` nas teclas especiais). `KEY_TV`, `KEY_VIDEO` e `KEY_SETUP`
+não têm equivalente no SDL 2 (`scancodes_linux.h`) e nunca chegam ao ES; Home (`AC_HOME`, `1073742093`) chega,
+mas está livre. Edite o arquivo com o ES parado.
+
 ## Pendências
 
 - Kodi: conferir o que fazem `KEY_TV`, `KEY_VIDEO`, `KEY_SETUP`, `KEY_PROG2` e `KEY_PROG3`; se preciso, criar
   um keymap em `~/.kodi/userdata/keymaps/`.
-- EmulationStation: configurar o controle no menu de entrada dele (setas, OK, Voltar e Menu bastam).

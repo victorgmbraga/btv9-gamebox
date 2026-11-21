@@ -219,6 +219,10 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   cria o teclado virtual `nec-2g4-remote`. 28 teclas mapeadas e testadas com `evtest` em 2026-11-18.
 - Power: `HandlePowerKey=ignore` e `HandlePowerKeyLongPress=poweroff` no logind, para um toque acidental não
   desligar o aparelho.
+- 2026-11-20: o controle não funcionava no EmulationStation. O ES abria o `nec-2g4-remote` e recebia as teclas,
+  mas o fork (como o original) só usa o teclado se houver uma entrada `Keyboard` no `es_input.cfg`; o
+  `loadDefaultKBConfig()` nunca é chamado. Entrada acrescentada (setas, OK, Voltar, Menu). Testado
+  injetando eventos no `/dev/input/event3` e comparando capturas, e no controle de verdade.
 - Até 2026-11-19 a única cópia estava no aparelho; foi para o repositório (o mapa de 28 teclas foi refeito a
   partir da tabela testada, e a unidade ganhou `ConditionPathExists=/dev/lirc0`).
 

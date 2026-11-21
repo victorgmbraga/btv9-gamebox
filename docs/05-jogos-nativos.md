@@ -50,7 +50,7 @@ Saves e opções ficam em `~/.local/share/sm64ex`. O patch `build/patches/sm64ex
   cada pixel do N64 vira um quadrado de 3x3, nítido e uniforme (em 640x360 seriam 1,5 pixel e sairiam desiguais);
   as telas de escolha de arquivo e de estrela continuam na resolução interna;
 - com o MSAA, as texturas recortadas (grades, folhagem) usam alpha-to-coverage em vez do corte seco;
-- gera mipmaps das texturas (menos moiré de longe); `BTV9_MIPMAP=0` desliga;
+- gera mipmaps das texturas repetidas, como chão e grades (menos moiré de longe); `BTV9_MIPMAP=0` desliga;
 - `BTV9_FPS=1` mostra o FPS no log.
 
 Em `~/.local/share/sm64ex/sm64config.txt`, com o jogo fechado (ele grava o arquivo ao sair), use

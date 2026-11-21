@@ -12,7 +12,7 @@ index ba7768a..9b18948 100644
          gSPViewport(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(&D_8032CF00));
  
 diff --git a/src/pc/gfx/gfx_opengl.c b/src/pc/gfx/gfx_opengl.c
-index f332946..4d36617 100644
+index f332946..3c3b62e 100644
 --- a/src/pc/gfx/gfx_opengl.c
 +++ b/src/pc/gfx/gfx_opengl.c
 @@ -2,6 +2,9 @@
@@ -116,20 +116,22 @@ index f332946..4d36617 100644
      opengl_tex[opengl_curtex]->size[0] = width;
      opengl_tex[opengl_curtex]->size[1] = height;
  }
-@@ -545,6 +590,12 @@ static uint32_t gfx_cm_to_opengl(uint32_t val) {
+@@ -545,6 +590,14 @@ static uint32_t gfx_cm_to_opengl(uint32_t val) {
  static void gfx_opengl_set_sampler_parameters(int tile, bool linear_filter, uint32_t cms, uint32_t cmt) {
      const GLenum filter = linear_filter ? GL_LINEAR : GL_NEAREST;
      glActiveTexture(GL_TEXTURE0 + tile);
 +#ifndef USE_GLES
-+    // BTV9: com mipmaps, um nível só (o mais barato na Mali-450)
-+    if (btv9_gen_mipmap)
++    // BTV9: com mipmaps, um nível só (o mais barato na Mali-450). Só nas texturas repetidas (chão, grades): nas
++    // de borda fixa (rostos, decalques) o modelo estica a borda, e nos níveis menores ela mistura cores do meio
++    // da textura (o corpo do Goomba ganhava uma faixa clara com o branco dos olhos).
++    if (btv9_gen_mipmap && !(cms & G_TX_CLAMP) && !(cmt & G_TX_CLAMP))
 +        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, linear_filter ? GL_LINEAR_MIPMAP_NEAREST : GL_NEAREST_MIPMAP_NEAREST);
 +    else
 +#endif
      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, gfx_cm_to_opengl(cms));
-@@ -639,22 +690,206 @@ static void gfx_opengl_init(void) {
+@@ -639,22 +692,206 @@ static void gfx_opengl_init(void) {
      
      glDepthFunc(GL_LEQUAL);
      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

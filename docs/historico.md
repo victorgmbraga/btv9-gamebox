@@ -238,6 +238,9 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - O primeiro marcador ficou dentro de `#ifdef TARGET_PC`, que não existe no sm64ex: o compilador o descartou e
   duas rodadas de teste foram em vão. Uma linha no log mostrou o problema.
 - O `sm64config.txt` do aparelho está com `texture_filtering 0` (pixels nítidos também no 3D).
+- Goombas com uma faixa clara no corpo: o corpo usa a textura do rosto em modo "clamp" (estica a borda marrom), e
+  nos mipmaps menores a borda se mistura com o branco dos olhos. Mipmaps agora só nas texturas repetidas (chão,
+  grades); as "clamp" (rostos, decalques) ficam sem, como no jogo original.
 
 ## Lições
 

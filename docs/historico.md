@@ -311,6 +311,14 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - Revisão dos ícones: PlayStation passou ao console cinza e Doom ao computador retrô do pacote 3D. Master System,
   PC Engine, PC Engine CD e Sega CD ainda mostram aparelhos de outros sistemas: nenhum dos pacotes tem esses consoles.
 
+## 2026-11-21 — Atualização manual do kernel
+
+- `kernel-update.sh` instala o kernel do ophub ao lado do atual e muda só `LINUX`/`INITRD` no `uEnv.txt`; a volta é
+  restaurar esse arquivo. Fora do `dpkg` e sem o `armbian-update`, que apaga o kernel anterior.
+- O initramfs sai do `mkinitramfs` direto: o `update-initramfs` chama o hook `99-uboot`, que sobrescreve `/boot/uInitrd`.
+- Testado com o 6.12.118 numa pasta de boot falsa (preparar, instalar, recusas, voltar, limpar). O boot real por esse
+  caminho ainda não foi feito.
+
 ## Lições
 
 - Qualquer imagem fantasma ou "tela lavada" neste aparelho é alfa < 255 no framebuffer: confira primeiro o

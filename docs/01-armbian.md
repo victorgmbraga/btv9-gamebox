@@ -37,7 +37,7 @@ Este projeto foi feito e testado com:
    6.12.113 ou mais novo).
 
 > O instalador deste projeto deixa os pacotes do kernel em `hold` depois disso — kernel, Device Tree e
-> u-boot não mudam mais sozinhos.
+> u-boot não mudam mais sozinhos. Para atualizar o kernel depois, use o processo de [docs/10](10-kernel.md).
 
 ## 1.3 Backup da memória interna (antes de qualquer coisa)
 

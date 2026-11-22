@@ -6,29 +6,65 @@
 # do ES). "TV e mídia" e Doom vêm do "3D Retro Tech Pack" (Polyy.AI, https://polyyai.itch.io/3d-retro-tech-pack,
 # CC0 1.0): os 30 quadros do GIF giratório do objeto, reduzidos a 96 px e a uma paleta única de 32 cores.
 #   consoles-sprites.py PACOTE.zip PACOTE_3D.zip PASTA_DO_TEMA [folha.png]
-import io, os, sys, zipfile
+import colorsys, io, os, sys, zipfile
 from PIL import Image
 
 QUADRO = 2   # só para a folha de revisão
 MAPA_3D = {
     "midia": "02_crt_tv_portable_cream",
-    "ports": "21_home_computer_keyboard",   # tema do sistema Doom
+    "ports": "03_crt_monitor_beige",   # tema do sistema Doom
 }
+
+
+def _hsv(r, g, b):
+    return colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+
+
+def _rgb(h, s, v):
+    return tuple(round(x * 255) for x in colorsys.hsv_to_rgb(h, s, min(v, 1)))
+
+
+def _vermelho(h, s):
+    return s > .55 and (h < .06 or h > .94)
+
+
+def sega(r, g, b):      # controle cinza-escuro, botões claros
+    h, s, v = _hsv(r, g, b)
+    return _rgb(.62, .08, .13 + v * .32) if s < .3 else _rgb(0, 0, .35 + v * .45)
+
+
+def master(r, g, b):    # corpo escuro, botões vermelhos
+    h, s, v = _hsv(r, g, b)
+    return (r, g, b) if _vermelho(h, s) else _rgb(.62, .06, .10 + v * .42)
+
+
+def pcengine(r, g, b):  # corpo branco, botões escuros
+    h, s, v = _hsv(r, g, b)
+    return _rgb(.62, .1, .12 + v * .2) if _vermelho(h, s) else _rgb(.6, .03, min(1, v * 1.05))
+
+
+def clarear(r, g, b):   # peças pretas que sumiriam no fundo preto
+    h, s, v = _hsv(r, g, b)
+    return _rgb(.62, .12, .16 + v * .5) if s < .25 else (r, g, b)
+
+
+# Consoles: o controle do sistema. O pacote não tem os de Sega e PC Engine: são o controle mais parecido, recolorido.
+# Portáteis não têm controle separado e fliperamas ficam com o gabinete: os dois continuam como o próprio aparelho.
 MAPA = {
-    "nes": "console_frontloader_grey",
-    "snes": "console_curved_grey_purple",
+    "nes": "controller_rect_dpad",
+    "snes": "controller_curved_fourbutton",
     "n64": "controller_three_grip",
     "gb": "handheld_grey_brick",
     "gbc": "handheld_teal_colour_purple",
     "gba": "handheld_wide_purple",
     "gamegear": "handheld_colour_landscape",
-    "mastersystem": "controller_rect_dpad",   # o console preto some no fundo preto
-    "megadrive": "console_16bit_black",
-    "segacd": "console_charcoal_cartridge",
-    "pcengine": "console_white_disc_small",
-    "pcenginecd": "console_grey_disc_flat",
-    "psx": "console_grey_disc_flat",
-    "atari2600": "console_woodfront_toggles",
+    "mastersystem": ("controller_rect_dpad", master),
+    "megadrive": ("controller_curved_fourbutton", sega),
+    "segacd": ("controller_curved_fourbutton", sega),
+    "pcengine": ("controller_rect_dpad", pcengine),
+    "pcenginecd": ("controller_rect_dpad", pcengine),
+    "psx": "controller_dual_stick",
+    "atari2600": ("controller_joystick_black", clarear),
     "arcade": "arcade_upright_neon_red",
     "mame": "arcade_upright_woodgrain",
     "nativos": "controller_dual_stick_green",
@@ -70,9 +106,12 @@ def main():
         if sistema in MAPA_3D:
             im = gif_3d(pacote_3d, MAPA_3D[sistema])
         elif sistema in MAPA:
-            im = Image.open(io.BytesIO(z.read(f"sprite/96px_studio/{MAPA[sistema]}_16-bit.png"))).convert("RGBA")
+            nome, cor = MAPA[sistema] if isinstance(MAPA[sistema], tuple) else (MAPA[sistema], None)
+            im = Image.open(io.BytesIO(z.read(f"sprite/96px_studio/{nome}_16-bit.png"))).convert("RGBA")
             if im.size != (768, 384):
-                sys.exit(f"{MAPA[sistema]}: folha de tamanho inesperado {im.size}")
+                sys.exit(f"{nome}: folha de tamanho inesperado {im.size}")
+            if cor:
+                im.putdata([(*cor(r, g, b), a) if a else (r, g, b, a) for r, g, b, a in im.getdata()])
         else:
             print("sem arte:", sistema)
             continue

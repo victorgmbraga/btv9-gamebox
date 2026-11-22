@@ -308,8 +308,10 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   Um ES sem esse suporte não reconhece as propriedades novas: o tema e o release do fork andam juntos.
 - A TV desenhada saiu: "TV e mídia" usa os 30 quadros do GIF da TV portátil do "3D Retro Tech Pack" (Polyy.AI,
   CC0), reduzidos a 96 px com paleta única de 32 cores. A TV de madeira sumia de costas no fundo preto.
-- Revisão dos ícones: PlayStation passou ao console cinza e Doom ao computador retrô do pacote 3D. Master System,
+- Revisão dos ícones: PlayStation passou ao console cinza e Doom ao computador retrô do pacote 3D (ambos trocados depois). Master System,
   PC Engine, PC Engine CD e Sega CD ainda mostram aparelhos de outros sistemas: nenhum dos pacotes tem esses consoles.
+- Ícones padronizados no controle de cada console. Sega e PC Engine não têm controle no pacote: usam o mais parecido,
+  recolorido. Portáteis, fliperamas (gabinete), TV e coleções continuam como o próprio objeto; Doom usa o monitor CRT.
 
 ## 2026-11-21 — Atualização manual do kernel
 

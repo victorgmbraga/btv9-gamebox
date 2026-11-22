@@ -7,8 +7,8 @@ numa interface de jogos, controlada só pelo controle:
   modo pixel 640x360, menu de Wi-Fi e atualização pelo próprio menu) com o tema **minui**;
 - **RetroArch** com NES, SNES, Game Boy/Color/Advance, Master System, Mega Drive, Sega CD, PC Engine/CD,
   PlayStation, Atari 2600 e fliperama (FBNeo e MAME 2003);
-- **jogos nativos**: Doom (Freedoom), Quake (LibreQuake), Wolfenstein 3D, Cave Story, OpenTTD, SuperTux,
-  SuperTuxKart e aventuras do ScummVM — todos livres ou gratuitos — e, a partir do **seu** cartucho,
+- **jogos nativos**: Doom (Freedoom), Quake (LibreQuake), Cave Story, OpenTTD e aventuras do
+  ScummVM — todos livres ou gratuitos — e, a partir do **seu** cartucho,
   Super Mario 64 e Banjo-Kazooie;
 - **TV e mídia**: Kodi em português direto na tela, com YouTube, Netflix e Prime Video pelos complementos
   (ver [docs/08-kodi.md](docs/08-kodi.md));

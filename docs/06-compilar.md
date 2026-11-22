@@ -23,14 +23,14 @@ export BTV9_WORK=~/btv9-work             # opcional: onde ficam fontes e compila
 | Script | O que faz |
 |---|---|
 | `build/build-es.sh [--deploy\|--rollback]` | EmulationStation do [fork](https://github.com/victorgmbraga/EmulationStation) (branch `btv9`) com GLES 2.0 |
-| `build/build-cores.sh [--deploy\|--rollback] NÚCLEO... \| all` | núcleos libretro com commits conhecidos (ex.: ECWolf fixo em `cdba5cd`, o mais novo quebra os menus) |
+| `build/build-cores.sh [--deploy\|--rollback] NÚCLEO... \| all` | núcleos libretro com commits conhecidos |
 | `build/build-sm64.sh ROM [--deploy]` | Super Mario 64 (sm64ex `d7ca2c0` + patch) |
 | `build/build-lighthouse.sh [--deploy]` | Banjo-Kazooie (Lighthouse `9ad3b27` + patch GL 2.1, `-mcpu=cortex-a53`) |
 | `build/build-mupen64plus.sh [--deploy]` | Nintendo 64: mupen64plus 2.6.0 em `/opt/btv9/mupen64plus` (recompilador ARM64, vídeo Rice GLES2 + patch 4:3, RSP HLE, sem Vulkan) |
 
 `--deploy` guarda a versão anterior (`.prev`) e `--rollback` volta para ela. O instalador baixa os núcleos
 do buildbot do libretro; os compilados aqui (em `/usr/local/lib/libretro`) têm prioridade, então o
-`build-cores.sh --deploy ecwolf` basta para trocar só o ECWolf.
+`build-cores.sh --deploy tyrquake` basta para trocar só o TyrQuake.
 
 ## Ferramentas
 

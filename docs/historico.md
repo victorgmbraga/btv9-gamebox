@@ -329,6 +329,10 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - O padrão (VP9 em 4K) travava. Com H.264 720p30 e `hwdec=v4l2m2m-copy`, reproduziu sem perder quadros.
 - Patch: Deno ARM64, preferência por até 30 quadros/s e `GO_BACK`, o nome da tecla Voltar no mpv.
 
+## 2026-11-21 — Jogos removidos
+
+- SuperTux, SuperTuxKart e Wolfenstein 3D saíram do aparelho e do instalador, junto com o núcleo ECWolf.
+
 ## Lições
 
 - Qualquer imagem fantasma ou "tela lavada" neste aparelho é alfa < 255 no framebuffer: confira primeiro o

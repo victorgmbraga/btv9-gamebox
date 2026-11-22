@@ -15,9 +15,9 @@ Opções:
 | Opção | Efeito |
 |---|---|
 | `--usuario NOME` | conta que roda o EmulationStation (padrão: a conta comum criada no 1º boot, UID 1000) |
-| `--minimo` | só emuladores; sem Doom, ScummVM, OpenTTD, SuperTux, SuperTuxKart nem downloads de jogos |
+| `--minimo` | só emuladores; sem Doom, ScummVM, OpenTTD nem downloads de jogos |
 | `--sem-boot` | não mexe no `/boot` (fica sem imagem de abertura e na resolução que a TV pedir) |
-| `--sem-baixar` | não baixa LibreQuake, Wolfenstein 3D shareware nem Cave Story |
+| `--sem-baixar` | não baixa LibreQuake nem Cave Story |
 | `--reconfigurar` | volta as configurações da pasta do usuário (ES, RetroArch, jogos) ao padrão do repositório |
 
 Pode rodar de novo a qualquer momento (`git pull && ./install.sh`): os arquivos do sistema são atualizados
@@ -49,13 +49,13 @@ falta, então controles configurados e opções dos jogos não se perdem.
 
 5. Compila `/opt/btv9/btv9-opaque.so` (um arquivo C) — ver docs/07, "imagem fantasma".
 6. **Núcleos** que o Debian não tem (PCSX ReARMed, FBNeo, MAME 2003/Plus, Stella, PCE Fast,
-   Genesis Plus GX com CHD, NXEngine, TyrQuake, ECWolf): baixa do
+   Genesis Plus GX com CHD, NXEngine, TyrQuake): baixa do
    [buildbot do libretro](https://buildbot.libretro.com/nightly/linux/aarch64/latest/) para
    `/usr/local/lib/libretro`. Para usar versões compiladas por você, veja docs/06.
 7. **EmulationStation**: baixa o release mais novo do [fork](https://github.com/victorgmbraga/EmulationStation/releases)
    para `/opt/emulationstation`.
 8. **Cartão de jogos** `JOGOS` no `/etc/fstab` (`/media/JOGOS`), cria as pastas e copia o Freedoom.
-9. **Jogos livres** para o cartão: LibreQuake, Wolfenstein 3D shareware, Cave Story.
+9. **Jogos livres** para o cartão: LibreQuake e Cave Story.
 10. Só deixa em "Jogos nativos" o que está instalado.
 11. **Serviços**: liga ES, hold-exit e o timer de atualização; desliga Bluetooth, rpcbind, NFS, vnstat, rsyslog.
 12. **Boot**: tema do Plymouth, `video=HDMI-A-1:1280x720@60e` e `quiet splash` no `APPEND` do `uEnv.txt`

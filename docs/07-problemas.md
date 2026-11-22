@@ -8,7 +8,7 @@ camada de baixo. Programas OpenGL que deixam alfa < 255 na tela mostram uma imag
 - EmulationStation: corrigido no fork (`glBlendFuncSeparate` com alfa fixo).
 - RetroArch: não tem o problema (usa `XR24`).
 - Super Mario 64: corrigido no patch (`glColorMask` sem alfa).
-- SuperTuxKart, ScummVM e Banjo-Kazooie: `LD_PRELOAD=/opt/btv9/btv9-opaque.so` (ver
+- ScummVM e Banjo-Kazooie: `LD_PRELOAD=/opt/btv9/btv9-opaque.so` (ver
   `build/opaque/btv9-opaque.c`): antes de cada quadro, limpa só o alfa para 1. O ScummVM precisa de
   `--gfx-mode=opengl` para isso funcionar (já está no `scummvm.sh`).
 
@@ -83,9 +83,7 @@ O log fica só na RAM (zero escrita na eMMC) e some ao reiniciar. Para investiga
 
 ## Pouca memória
 
-São ~790 MB utilizáveis. O Armbian já usa zram (swap comprimida na RAM). SuperTuxKart é o jogo mais
-pesado (~360 MB); com a configuração padrão dele a pista não cabe — o `config.xml` instalado deixa os
-gráficos no mínimo.
+São ~790 MB utilizáveis. O Armbian já usa zram (swap comprimida na RAM).
 
 ## Wi-Fi
 

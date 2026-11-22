@@ -5,9 +5,9 @@
 # Rode NO APARELHO, como root, dentro da pasta do repositório:
 #   sudo ./install.sh                  instala tudo
 #   sudo ./install.sh --usuario joao   usa outra conta (padrão: a conta criada no 1º boot, UID 1000)
-#   sudo ./install.sh --minimo         sem os jogos livres (ScummVM, OpenTTD, SuperTux, Doom...)
+#   sudo ./install.sh --minimo         sem os jogos livres (ScummVM, OpenTTD, Doom...)
 #   sudo ./install.sh --sem-boot       não mexe no /boot (splash e 720p)
-#   sudo ./install.sh --sem-baixar     não baixa dados de jogos livres da internet (Quake, Wolf3D, Cave Story)
+#   sudo ./install.sh --sem-baixar     não baixa dados de jogos livres da internet (Quake, Cave Story)
 #   sudo ./install.sh --reconfigurar   volta as configurações do usuário (ES, RetroArch, jogos) ao padrão
 # Pode rodar de novo quantas vezes quiser (ex.: depois de instalar o Super Mario 64 ou de trocar o cartão).
 #
@@ -81,7 +81,6 @@ PACOTES=(
   dsda-doom freedoom
   scummvm beneath-a-steel-sky flight-of-the-amazon-queen drascula lure-of-the-temptress
   openttd openttd-opengfx openttd-openmsx openttd-opensfx
-  supertux supertuxkart
 )
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
@@ -94,7 +93,7 @@ apt-get install -y -q --no-install-recommends "${PACOTES[@]}"
 for p in $(dpkg-query -W -f='${Package}\n' '*-ophub' 2>/dev/null); do apt-mark hold "$p" >/dev/null; done
 echo "pacotes do kernel em hold: $(apt-mark showhold | tr '\n' ' ')"
 
-# pt_BR para os jogos que leem o idioma do sistema (SuperTux, SuperTuxKart)
+# pt_BR para os programas que leem o idioma do sistema
 if ! locale -a 2>/dev/null | grep -qi '^pt_BR.utf8$'; then
   sed -i 's/^# *pt_BR.UTF-8 UTF-8/pt_BR.UTF-8 UTF-8/' /etc/locale.gen && locale-gen >/dev/null
 fi
@@ -153,7 +152,7 @@ chmod 644 /opt/btv9/btv9-opaque.so
 # ---------------------------------------------------------------- núcleos libretro
 etapa "Baixando núcleos do RetroArch que o Debian não tem (buildbot do libretro)"
 LR=/usr/local/lib/libretro; mkdir -p "$LR"
-for c in pcsx_rearmed fbneo mame2003 mame2003_plus stella mednafen_pce_fast genesis_plus_gx nxengine tyrquake ecwolf; do
+for c in pcsx_rearmed fbneo mame2003 mame2003_plus stella mednafen_pce_fast genesis_plus_gx nxengine tyrquake; do
   if [ -f "$LR/${c}_libretro.so" ]; then echo "$c: já instalado ($(cat "$LR/$c.commit" 2>/dev/null || echo ?))"; continue; fi
   tmp=$(mktemp -d)
   if curl -fsSL --retry 2 --max-time 300 -o "$tmp/c.zip" "$CORES_URL/${c}_libretro.so.zip" && unzip -q "$tmp/c.zip" -d "$tmp"; then
@@ -241,23 +240,6 @@ if [ $BAIXAR = 1 ] && [ $MINIMO = 0 ] && mountpoint -q "$CARD"; then
       python3 -I "$FILES/scripts/quake-colormap.py" "$CARD/nativos/quake/id1"
     else aviso "LibreQuake: download falhou"; fi
   fi
-  if [ ! -f "$CARD/nativos/wolf3d/VSWAP.WL1" ]; then
-    echo "Wolfenstein 3D shareware (episódio 1)..."
-    if baixar https://maniacsvault.net/ecwolf/files/shareware/wolf3d14.zip "$tmp/w.zip"; then
-      unzip -qo "$tmp/w.zip" 'wolf3d14/*.WL1' 'wolf3d14/VENDOR.DOC' -d "$tmp/w"
-      mkdir -p "$CARD/nativos/wolf3d" && cp "$tmp/w/wolf3d14/"* "$CARD/nativos/wolf3d/"
-    else aviso "Wolfenstein 3D: download falhou"; fi
-  fi
-  if [ ! -f "$CARD/nativos/wolf3d/ecwolf.pk3" ] && [ -f "$CARD/nativos/wolf3d/VSWAP.WL1" ]; then
-    # o ECWolf precisa do ecwolf.pk3 (zip da pasta wadsrc/static do código dele)
-    if baixar https://github.com/libretro/ecwolf/archive/refs/heads/master.tar.gz "$tmp/ecw.tgz"; then
-      mkdir -p "$tmp/ecw" && tar xzf "$tmp/ecw.tgz" -C "$tmp/ecw" --strip-components=1
-      ( cd "$tmp/ecw/wadsrc/static" && python3 -I -c 'import os,sys,zipfile
-z=zipfile.ZipFile(sys.argv[1],"w",zipfile.ZIP_DEFLATED)
-for r,_,fs in os.walk("."):
-    for f in fs: z.write(os.path.join(r,f), os.path.relpath(os.path.join(r,f),"."))' "$CARD/nativos/wolf3d/ecwolf.pk3" )
-    else aviso "ecwolf.pk3: download falhou"; fi
-  fi
   if [ ! -f "$CARD/nativos/cavestory/Doukutsu.exe" ]; then
     echo "Cave Story (freeware)..."
     if baixar https://github.com/libretro/nxengine-libretro/archive/refs/heads/master.tar.gz "$tmp/nx.tgz"; then
@@ -279,11 +261,8 @@ nativo_ok() {
     "Drascula.sh") [ -d /usr/share/scummvm/drascula ];;
     "Lure of the Temptress.sh") [ -d /usr/share/scummvm/lure-of-the-temptress ];;
     "OpenTTD.sh") [ -x /usr/games/openttd ];;
-    "SuperTux.sh") [ -x /usr/games/supertux2 ];;
-    "SuperTuxKart.sh") [ -x /usr/games/supertuxkart ];;
     "Cave Story.sh") [ -f "$CARD/nativos/cavestory/Doukutsu.exe" ];;
     "Quake (LibreQuake).sh") [ -f "$CARD/nativos/quake/id1/pak0.pak" ];;
-    "Wolfenstein 3D.sh") [ -f "$CARD/nativos/wolf3d/VSWAP.WL1" ];;
     *) true;;
   esac
 }

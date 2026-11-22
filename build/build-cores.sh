@@ -9,7 +9,7 @@
 DEST=/usr/local/lib/libretro
 
 # nome -> "repositório|commit fixo (vazio = mais novo)|pasta do Makefile|argumentos do make"
-LIST="pcsx_rearmed fbneo mame2003 mame2003_plus stella mednafen_pce_fast genesis_plus_gx nxengine tyrquake ecwolf"
+LIST="pcsx_rearmed fbneo mame2003 mame2003_plus stella mednafen_pce_fast genesis_plus_gx nxengine tyrquake"
 core_info() {
   case "$1" in
     pcsx_rearmed)      echo "https://github.com/libretro/pcsx_rearmed.git||.|-f Makefile.libretro";;
@@ -21,8 +21,6 @@ core_info() {
     genesis_plus_gx)   echo "https://github.com/libretro/Genesis-Plus-GX.git||.|-f Makefile.libretro";;
     nxengine)          echo "https://github.com/libretro/nxengine-libretro.git||.|";;
     tyrquake)          echo "https://github.com/libretro/tyrquake.git||.|";;
-    # ecwolf: o código mais novo (ago/2026) quebra os menus; cdba5cd (abr/2026) funciona
-    ecwolf)            echo "https://github.com/libretro/ecwolf.git|cdba5cd|src/libretro|";;
   esac
 }
 
@@ -55,8 +53,6 @@ for c in "$@"; do
     make $args -j\$(nproc)
     strip -o /work/build/cores/${c}_libretro.so ${c}_libretro.so
   "
-  # ECWolf precisa do ecwolf.pk3 (zip de wadsrc/static) junto dos dados do jogo
-  [ $c = ecwolf ] && ( cd "$WORK/src/cores/ecwolf/wadsrc/static" && rm -f "$WORK/build/cores/ecwolf.pk3" && zip -qr -X "$WORK/build/cores/ecwolf.pk3" . )
   git -C "$WORK/src/cores/$c" rev-parse --short HEAD > "$WORK/build/cores/$c.commit"
   echo "OK: $WORK/build/cores/${c}_libretro.so ($(cat "$WORK/build/cores/$c.commit"))"
 

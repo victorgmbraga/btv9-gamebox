@@ -32,7 +32,7 @@ Freedoom e os jogos livres.
 | `mame/` | Fliperama (MAME 2003, romsets 0.78) | `.zip` | MAME 2003 / 2003-Plus |
 | `doom/` | Doom | `.wad` | dsda-doom |
 | `bios/` | BIOS (não aparece no menu) | | |
-| `nativos/` | dados de jogos nativos (Quake, Wolf3D, Cave Story) | | |
+| `nativos/` | dados de jogos nativos (Quake, Cave Story) | | |
 
 Sistemas sem jogos não aparecem no menu. Depois de copiar jogos: **Start → Sair → Reiniciar o
 EmulationStation**.

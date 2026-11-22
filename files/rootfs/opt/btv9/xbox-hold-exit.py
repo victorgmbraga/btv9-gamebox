@@ -8,7 +8,7 @@ BTN_MODE = 316
 EV_KEY = 1
 EVENT_FMT = "llHHi"
 EVENT_SIZE = struct.calcsize(EVENT_FMT)
-GAMES = ["cage", "retroarch", "dsda-doom", "scummvm", "quakespasm", "openttd", "supertux2", "supertuxkart", "sm64", "Lighthouse", "mupen64plus", "kodi.bin"]
+GAMES = ["cage", "retroarch", "dsda-doom", "scummvm", "quakespasm", "openttd", "sm64", "Lighthouse", "mupen64plus", "kodi.bin"]
 
 def open_new_pads(fds):
     # abre controles novos sem fechar os que já estão abertos

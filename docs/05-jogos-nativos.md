@@ -7,12 +7,9 @@ instalados; depois de instalar algo novo, rode `sudo ./install.sh` outra vez.
 |---|---|---|---|
 | Doom / Doom II | dsda-doom (software 640x400) | Freedoom (Debian, BSD) em `doom/` | 60 fps |
 | Quake | núcleo TyrQuake (software 320x200) | LibreQuake 0.09 (BSD), baixado | ~54 fps |
-| Wolfenstein 3D | núcleo ECWolf | shareware episódio 1, baixado | 60 fps |
 | Cave Story | núcleo NXEngine | freeware (Pixel), baixado | 60 fps |
 | Beneath a Steel Sky, Flight of the Amazon Queen, Drascula, Lure of the Temptress | ScummVM | pacotes do Debian (gratuitos) | ok |
 | OpenTTD | OpenTTD (SDL software, 1280x720) | OpenGFX/OpenSFX/OpenMSX (Debian) | ok; controle vira mouse |
-| SuperTux | SuperTux | Debian | 60 fps |
-| SuperTuxKart | SuperTuxKart (gráficos no mínimo) | Debian | jogável; ~360 MB de RAM |
 | **Super Mario 64** | sm64ex (OpenGL 2.1) | **seu cartucho** | 30 fps |
 | **Banjo-Kazooie** | Lighthouse (renderizador adaptado para OpenGL 2.1) | **seu cartucho** | 30 fps em 640x360 |
 

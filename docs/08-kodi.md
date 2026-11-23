@@ -45,8 +45,8 @@ a licença. Complementos não oficiais podem parar de funcionar quando o serviç
 
 ## CatTube (YouTube sem o Kodi)
 
-O sistema **TV e mídia** também abre o [CatTube](https://github.com/coderastic/CatTube) (Rust, licença MIT), um app de
-YouTube para TV. Compile e instale com `BTV9_HOST=root@IP build/build-cattube.sh --deploy`. Sem isso, o instalador
+O sistema **TV e mídia** também abre o [CatTubeLite](https://github.com/victorgmbraga/CatTubeLite), fork do
+[CatTube](https://github.com/coderastic/CatTube) (Rust, licença MIT) para aparelhos fracos, um app de YouTube para TV. Compile e instale com `BTV9_HOST=root@IP build/build-cattube.sh --deploy`. Sem isso, o instalador
 não mostra a entrada no menu. Na primeira abertura, o app baixa o `yt-dlp` e o Deno para `~/.local/share/cattube`
 (~90 MB) e mantém o `yt-dlp` atualizado.
 

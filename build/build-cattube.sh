@@ -3,18 +3,16 @@
 # /opt/btv9/cattube.
 #   ./build-cattube.sh            só compila
 #   ./build-cattube.sh --deploy   compila e instala no aparelho (BTV9_HOST)
-# Compilação cruzada x86_64 → aarch64 num Debian 13: o Rust sob qemu levaria horas. O patch baixa o Deno ARM64, prefere
-# vídeo de até 30 quadros/s, faz a tecla Voltar do controle remoto funcionar no player (GO_BACK no mpv) e deixa a
-# interface em preto, sem imagem de fundo, transparência, sombras e brilhos.
+# Compilação cruzada x86_64 → aarch64 num Debian 13: o Rust sob qemu levaria horas. Usa o fork CatTubeLite, feito para
+# aparelhos fracos, fixado no commit abaixo: para atualizar o app, troque o COMMIT.
 . "$(dirname "$0")/common.sh"
-COMMIT=ea7344fbe74665dc9a16b58f0530157b1100d429
+COMMIT=06f452ddb821ab7f5d7862e85ef2a8015619aeed
 SRC="$WORK/src/CatTube"
 DEST=/opt/btv9/cattube
-if [ ! -d "$SRC/.git" ]; then
-  git init -q "$SRC"
-  git -C "$SRC" fetch -q --depth 1 https://github.com/coderastic/CatTube.git "$COMMIT"
-  git -C "$SRC" checkout -q FETCH_HEAD
-  git -C "$SRC" apply "$HERE/patches/cattube-btv9.patch"
+[ -d "$SRC/.git" ] || git init -q "$SRC"
+if [ "$(git -C "$SRC" rev-parse -q --verify HEAD || true)" != "$COMMIT" ]; then
+  git -C "$SRC" fetch -q --depth 1 https://github.com/victorgmbraga/CatTubeLite.git "$COMMIT"
+  git -C "$SRC" checkout -q --detach FETCH_HEAD
 fi
 need_docker
 docker run --platform linux/amd64 --rm -v "$WORK:/work" -e CARGO_HOME=/work/cache/cargo -e RUSTUP_HOME=/work/cache/rustup \

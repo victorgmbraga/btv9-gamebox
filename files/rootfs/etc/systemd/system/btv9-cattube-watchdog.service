@@ -1,0 +1,12 @@
+[Unit]
+Description=BTV9: fecha o player do CatTube quando o decodificador de video trava
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I /opt/btv9/cattube-watchdog.py
+Restart=always
+RestartSec=3
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

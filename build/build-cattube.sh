@@ -4,8 +4,8 @@
 #   ./build-cattube.sh            só compila
 #   ./build-cattube.sh --deploy   compila e instala no aparelho (BTV9_HOST)
 # Compilação cruzada x86_64 → aarch64 num Debian 13: o Rust sob qemu levaria horas. O patch baixa o Deno ARM64, prefere
-# vídeo de até 30 quadros/s, faz a tecla Voltar do controle remoto funcionar no player (GO_BACK no mpv) e troca o blur
-# das capas por um dither ordenado com menos saturação.
+# vídeo de até 30 quadros/s, faz a tecla Voltar do controle remoto funcionar no player (GO_BACK no mpv) e deixa a
+# interface em preto, sem imagem de fundo, transparência, sombras e brilhos.
 . "$(dirname "$0")/common.sh"
 COMMIT=ea7344fbe74665dc9a16b58f0530157b1100d429
 SRC="$WORK/src/CatTube"

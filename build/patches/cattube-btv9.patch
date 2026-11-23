@@ -50,156 +50,156 @@ index 43a5316..9334cf4 100644
  }
  
  /// Playback speeds the player offers.
-diff --git a/src/images.rs b/src/images.rs
-index 2b6e365..2269c17 100644
---- a/src/images.rs
-+++ b/src/images.rs
-@@ -54,7 +54,13 @@ impl Images {
-             }
-             None => load_png(&file),
-         };
--        let tex = img.map(|img| ctx.load_texture(path, img, TextureOptions::LINEAR));
-+        // Dithered backdrops keep hard pixels: filtering would blur the pattern.
-+        let filter = if path.ends_with(".dither.png") {
-+            TextureOptions::NEAREST
-+        } else {
-+            TextureOptions::LINEAR
-+        };
-+        let tex = img.map(|img| ctx.load_texture(path, img, filter));
-         let id = tex.as_ref().map(|t| t.id());
-         self.cache.borrow_mut().insert(path.to_string(), tex);
-         id
+diff --git a/src/canvas.rs b/src/canvas.rs
+index 57dd19b..c9477c8 100644
+--- a/src/canvas.rs
++++ b/src/canvas.rs
+@@ -133,6 +133,9 @@ impl<H: Copy> Canvas<H> {
+ 
+     /// Soft drop shadow / glow under a rounded rect.
+     pub fn shadow(&self, rect: Rect, radius: f32, offset_y: f32, blur: f32, color: Color32) {
++        if theme::FLAT {
++            return;
++        }
+         // egui feathers a shadow by offsetting the outline inwards by half
+         // the blur: when that is more than the element's half-height (or
+         // more than the corner radius) the inner path folds over and
+@@ -444,6 +447,10 @@ impl<H: Copy> Canvas<H> {
+     /// [`Self::background`] at time `t` (seconds): the light bands drift
+     /// and turn slowly so the screen is never a still picture. Periods are long and unrelated, so it never visibly loops.
+     pub fn background_at(&self, tint: Option<Rgb>, glow: bool, t: f64) {
++        if theme::FLAT {
++            self.fill(self.screen, 0.0, Color32::BLACK);
++            return;
++        }
+         self.vgradient(
+             self.screen,
+             theme::rgb(theme::BG_TOP),
+@@ -540,6 +547,9 @@ impl<H: Copy> Canvas<H> {
+     /// A rounded rect filled with a top-to-bottom gradient (sheens on glass).
+     pub fn rounded_gradient(&self, rect: Rect, radius: f32, color: Rgb, top: u8, bottom: u8) {
+         use std::f32::consts::FRAC_PI_2;
++        if theme::FLAT {
++            return;
++        }
+         let r = (radius * self.s)
+             .min(rect.width() / 2.0)
+             .min(rect.height() / 2.0);
+@@ -645,7 +655,7 @@ impl<H: Copy> Canvas<H> {
+     /// dithered when it is quantised). `sigma` and `offset_y` in design
+     /// units; `color` carries the shadow's colour and strength.
+     pub fn soft_shadow(&self, rect: Rect, radius: f32, sigma: f32, offset_y: f32, color: Color32) {
+-        if color.a() == 0 {
++        if theme::FLAT || color.a() == 0 {
+             return;
+         }
+         let r_px = (radius * self.s).round().clamp(0.0, 160.0) as u32;
+@@ -686,7 +696,7 @@ impl<H: Copy> Canvas<H> {
+     /// down the corners (the 1-px inner highlight of focused glass).
+     pub fn top_highlight(&self, rect: Rect, radius: f32, color: Color32) {
+         use std::f32::consts::FRAC_PI_2;
+-        if color.a() == 0 {
++        if theme::FLAT || color.a() == 0 {
+             return;
+         }
+         let w = (self.s * 0.45).max(1.0);
+diff --git a/src/theme.rs b/src/theme.rs
+index 39e2bcc..d44a8a2 100644
+--- a/src/theme.rs
++++ b/src/theme.rs
+@@ -17,8 +17,20 @@ use std::sync::atomic::{AtomicU32, Ordering};
+ 
+ pub type Rgb = (u8, u8, u8);
+ 
+-/// Unmultiplied colour from an RGB tuple and alpha.
++/// BTV9: no translucent surfaces, shadows or sheens (the Mali-450 pays for
++/// every blended layer). See [`rgba`].
++pub const FLAT: bool = true;
++
++/// Colour from an RGB tuple and alpha. With [`FLAT`] the alpha is resolved
++/// against black, so the result is solid; 0 stays invisible.
+ pub fn rgba(c: Rgb, a: u8) -> Color32 {
++    if FLAT {
++        if a == 0 {
++            return Color32::TRANSPARENT;
++        }
++        let m = |x: u8, y: u8| ((x as u32 * a as u32 + y as u32 * (255 - a as u32)) / 255) as u8;
++        return Color32::from_rgb(m(c.0, BLACK.0), m(c.1, BLACK.1), m(c.2, BLACK.2));
++    }
+     Color32::from_rgba_unmultiplied(c.0, c.1, c.2, a)
+ }
+ 
 diff --git a/src/ui/tube.rs b/src/ui/tube.rs
-index 415313d..acc2bce 100644
+index 415313d..a643474 100644
 --- a/src/ui/tube.rs
 +++ b/src/ui/tube.rs
-@@ -260,11 +260,11 @@ fn draw_under(c: &C, v: &View) {
+@@ -221,6 +221,11 @@ fn now_playing_bar(c: &C, tile: &Tile, focused: bool) {
+ 
+ /// The screen under the video menu.
+ fn draw_under(c: &C, v: &View) {
++    if theme::FLAT {
++        // A solid cover: nothing to draw beneath it.
++        c.fill(c.screen, 0.0, Color32::BLACK);
++        return;
++    }
+     let below = v.tube.stack.len().saturating_sub(2);
+     match v.tube.stack.get(below) {
+         Some(Screen::Page {
+@@ -259,6 +264,10 @@ fn draw_under(c: &C, v: &View) {
+ /// The focused video's picture across the screen, cross-faded when it
  /// changes and darkened so the text reads.
  fn backdrop(c: &C, v: &View, tile: Option<&Tile>) {
++    // BTV9: plain black, no picture behind the screens.
++    if theme::FLAT {
++        return;
++    }
      let dark = theme::BG_BOTTOM;
--    // Blurred, so the text over it reads and the eye stays on the cards.
-+    // Dithered, so the text over it reads and the eye stays on the cards.
+     // Blurred, so the text over it reads and the eye stays on the cards.
      let url = tile
-         .map(|t| t.thumb.clone())
-         .filter(|u| !u.is_empty())
--        .map(|u| format!("{u}#blur"));
-+        .map(|u| format!("{u}#dither"));
-     let tex = url.as_deref().and_then(|u| v.pics.get(c, u));
-     let now = c.ctx.input(|i| i.time);
-     let shown: (Option<String>, Option<String>, f64) = c.remember("tube-bd", |old| {
-@@ -290,12 +290,8 @@ fn backdrop(c: &C, v: &View, tile: Option<&Tile>) {
-         c.image(full, t, Color32::from_white_alpha(150));
-     }
-     if let Some(t) = shown.0.as_deref().and_then(|p| v.pics.get(c, p)) {
--        let drift = ((now * 0.08).sin() * 6.0) as f32;
--        c.image(
--            c.r(-20.0 + drift, -12.0, 1320.0, 744.0),
--            t,
--            Color32::from_white_alpha((150.0 * k) as u8),
--        );
-+        // Still: a moving dither pattern would shimmer.
-+        c.image(full, t, Color32::from_white_alpha((150.0 * k) as u8));
-     }
-     // Dark on the left where the text is, clearing towards the right. It
-     // runs to the screen's edge and ends fully clear (it stopped at 900
-@@ -480,12 +476,12 @@ fn card(c: &C, v: &View, t: &Tile, x: f32, y: f32, w: f32, h: f32, focus: f32) {
-                 None => c.circle(cx, cy, d / 2.0, theme::rgba(theme::WHITE, 30)),
-             }
-         }
--        // Shorts are upright: the picture stands in the middle, its blurred
-+        // Shorts are upright: the picture stands in the middle, its dithered
+@@ -484,8 +493,11 @@ fn card(c: &C, v: &View, t: &Tile, x: f32, y: f32, w: f32, h: f32, focus: f32) {
          // copy fills the sides (squeezed into the card it looked wrong).
          (Kind::Short, Some(tex)) => {
              let k = c.appear(("tube-pic", &t.thumb), 0.3);
-             let tint = Color32::from_white_alpha((255.0 * k) as u8);
+-            let tint = Color32::from_white_alpha((255.0 * k) as u8);
 -            match v.pics.get(c, &format!("{}#blur", t.thumb)) {
-+            match v.pics.get(c, &format!("{}#dither", t.thumb)) {
++            let tint = Color32::from_gray((255.0 * k) as u8);
++            let soft = (!theme::FLAT)
++                .then(|| v.pics.get(c, &format!("{}#blur", t.thumb)))
++                .flatten();
++            match soft {
                  Some(soft) => c.image_rounded(rect, RADIUS, soft, tint),
                  None => c.fill(rect, RADIUS, theme::rgba(theme::BLACK, 200)),
              }
-diff --git a/src/yt.rs b/src/yt.rs
-index 1693f42..1cf88aa 100644
---- a/src/yt.rs
-+++ b/src/yt.rs
-@@ -747,24 +747,63 @@ fn image_path(cache: &Path, url: &str) -> PathBuf {
-     cache.join("images").join(format!("{h:016x}.{ext}"))
- }
- 
--/// A softened copy of a picture (backdrops): scaled down and blurred.
--fn blur_into(src: &Path, out: &Path) -> Option<()> {
-+/// Bayer 4×4 threshold matrix for the backdrop's ordered dither.
-+const BAYER4: [[i32; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
-+/// Backdrop size: drawn at exactly 4× over its 1320×744 design rectangle.
-+const DITHER_SIZE: (u32, u32) = (330, 186);
-+/// Steps between colour levels (6 levels per channel).
-+const DITHER_STEP: i32 = 51;
-+/// Share of the original colour kept; the rest becomes grey.
-+const DITHER_SATURATION: i32 = 55;
-+
-+/// Lower the saturation of an RGB image, then reduce it to a few levels
-+/// with an ordered dither.
-+fn dither_pixels(img: &mut image::RgbImage) {
-+    for (x, y, p) in img.enumerate_pixels_mut() {
-+        let [r, g, b] = p.0.map(i32::from);
-+        let luma = (r * 77 + g * 150 + b * 29) >> 8;
-+        let limit = (BAYER4[y as usize % 4][x as usize % 4] * 2 + 1 - 16) * DITHER_STEP / 32;
-+        p.0 = [r, g, b].map(|c| {
-+            let grey = luma + (c - luma) * DITHER_SATURATION / 100;
-+            let level = (grey + limit + DITHER_STEP / 2).div_euclid(DITHER_STEP);
-+            (level * DITHER_STEP).clamp(0, 255) as u8
-+        });
-+    }
-+}
-+
-+/// A dithered, less saturated copy of a picture (backdrops). PNG, because
-+/// JPEG would smear the pattern; written whole, then renamed, because the
-+/// card and the backdrop can ask for the same picture at once.
-+fn dither_into(src: &Path, out: &Path) -> Option<()> {
-+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-     let img = image::load_from_memory(&std::fs::read(src).ok()?).ok()?;
--    let small = img.resize(480, 270, image::imageops::FilterType::Triangle);
--    let soft = image::imageops::blur(&small.to_rgb8(), 7.0);
--    soft.save_with_format(out, image::ImageFormat::Jpeg).ok()
-+    let (w, h) = DITHER_SIZE;
-+    let mut small = img
-+        .resize_to_fill(w, h, image::imageops::FilterType::Triangle)
-+        .to_rgb8();
-+    dither_pixels(&mut small);
-+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-+    let tmp = out.with_extension(format!("{}-{n}.part", std::process::id()));
-+    if small.save_with_format(&tmp, image::ImageFormat::Png).is_err()
-+        || std::fs::rename(&tmp, out).is_err()
-+    {
-+        let _ = std::fs::remove_file(&tmp);
-+        return None;
-+    }
-+    Some(())
- }
- 
- /// Download a picture into the cache; returns its path. An address ending
--/// in `#blur` gives the blurred copy (the picture behind a focused video).
-+/// in `#dither` gives the dithered copy (the picture behind a focused video).
- pub fn fetch_image(cache: &Path, url: &str) -> Option<String> {
--    if let Some(base) = url.strip_suffix("#blur") {
--        let path = image_path(cache, url);
-+    if let Some(base) = url.strip_suffix("#dither") {
-+        // `.dither.png` also tells the texture loader to keep hard pixels.
-+        let path = image_path(cache, url).with_extension("dither.png");
-         if path.is_file() {
-             return Some(path.to_string_lossy().into_owned());
+@@ -499,7 +511,7 @@ fn card(c: &C, v: &View, t: &Tile, x: f32, y: f32, w: f32, h: f32, focus: f32) {
+                 RADIUS,
+                 tex,
+                 crop_16_9(v.pics.size(&t.thumb)),
+-                Color32::from_white_alpha((255.0 * k) as u8),
++                Color32::from_gray((255.0 * k) as u8),
+             );
          }
-         let src = fetch_image(cache, base)?;
--        blur_into(Path::new(&src), &path)?;
-+        dither_into(Path::new(&src), &path)?;
-         return Some(path.to_string_lossy().into_owned());
+         (_, None) => c.fill(rect, RADIUS, theme::glass()),
+diff --git a/src/widgets.rs b/src/widgets.rs
+index 2b79de0..3824fa4 100644
+--- a/src/widgets.rs
++++ b/src/widgets.rs
+@@ -47,6 +47,9 @@ pub fn focus_pill<H: Copy>(c: &Canvas<H>, rect: Rect, radius: f32, t: f32) {
+     if t <= 0.01 {
+         return;
      }
-     if !cattube_core::mpv::is_playable_url(url) {
-@@ -775,7 +814,7 @@ pub fn fetch_image(cache: &Path, url: &str) -> Option<String> {
-         return Some(path.to_string_lossy().into_owned());
-     }
-     let _ = std::fs::create_dir_all(path.parent()?);
--    // Each download its own partial file: the card and the blurred
-+    // Each download its own partial file: the card and the dithered
-     // backdrop can ask for the same picture at once.
-     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-     let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++    if theme::FLAT {
++        c.fill(rect, radius, theme::rgba(theme::WHITE, (34.0 * t) as u8));
++    }
+     c.rounded_gradient(
+         rect,
+         radius,
+@@ -191,6 +194,9 @@ pub fn button<H: Copy>(c: &Canvas<H>, rect: Rect, label: &str, style: ButtonStyl
+             focus_pill(c, rect, radius, t);
+         }
+         _ if t > 0.01 => {
++            if theme::FLAT {
++                c.outline(rect, radius, 2.0, theme::rgba(theme::WHITE, (255.0 * t) as u8));
++            }
+             c.rounded_gradient(rect, radius, theme::WHITE, (34.0 * t) as u8, 0);
+             c.top_highlight(rect, radius, theme::rgba(theme::WHITE, (150.0 * t) as u8));
+         }

@@ -43,14 +43,18 @@ O Widevine é instalado pelo **InputStream Helper** (≥ 0.8.6, que suporta ARM 
 `inputstream.adaptive` ≥ 20.3.5 — o Debian 13 traz o 21.5). Ele baixa o módulo do Google e pede que você aceite
 a licença. Complementos não oficiais podem parar de funcionar quando o serviço muda algo.
 
-## CatTube (YouTube sem o Kodi)
+## YouTube sem o Kodi (CatTubeLite)
 
-O sistema **TV e mídia** também abre o [CatTubeLite](https://github.com/victorgmbraga/CatTubeLite), fork do
+O sistema **TV e mídia** também abre, como **YouTube**, o [CatTubeLite](https://github.com/victorgmbraga/CatTubeLite), fork do
 [CatTube](https://github.com/coderastic/CatTube) (Rust, licença MIT) para aparelhos fracos, um app de YouTube para TV. Compile e instale com `BTV9_HOST=root@IP build/build-cattube.sh --deploy`. Sem isso, o instalador
 não mostra a entrada no menu. Na primeira abertura, o app baixa o `yt-dlp` e o Deno para `~/.local/share/cattube`
 (~90 MB) e mantém o `yt-dlp` atualizado.
 
-- **Tela:** o app só abre em Wayland ou X11, então `midia/CatTube.sh` usa o compositor `cage` com o `seatd` e força
+O nome e o logotipo do YouTube no app e no menu são só desta instalação: o logotipo é de outra empresa e não vai para o
+repositório. Coloque-os em `local/cattube/` (`nome.txt`, `logo.png` e `menu.png`, ver `build/build-cattube.sh`) antes de
+compilar. Sem eles, o app compila com o nome e a marca do CatTube.
+
+- **Tela:** o app só abre em Wayland ou X11, então `midia/YouTube.sh` usa o compositor `cage` com o `seatd` e força
   1280x720 (sem isso, a TV vai para 4K).
 - **Vídeo:** H.264 até 720p e 30 quadros/s, com o decodificador do S905X (`/opt/btv9/cattube-mpv/mpv.conf`). Medido: sem
   quadros perdidos depois do início e ~20% de CPU. VP9 em 4K, o padrão do app, não acompanha.

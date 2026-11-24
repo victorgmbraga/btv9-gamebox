@@ -282,8 +282,10 @@ for s in bluetooth.service rpcbind.service rpcbind.socket; do systemctl mask --n
 for s in nfs-blkmap.service vnstat.service rsyslog.service; do systemctl disable --now "$s" >/dev/null 2>&1 || true; done
 systemctl enable emulationstation.service btv9-hold-exit.service btv9-cattube-watchdog.service btv9-es-update.timer
 systemctl enable --now seatd.service >/dev/null 2>&1 || true
-# CatTube só aparece no menu depois de compilado (build/build-cattube.sh --deploy)
-[ -x /opt/btv9/cattube/cattube ] || rm -f /opt/btv9/midia/CatTube.sh
+# YouTube (CatTube) só aparece no menu depois de compilado (build/build-cattube.sh --deploy). Sobras de versões
+# anteriores: o nome antigo no menu e o script que forçava o decodificador (o CatTubeLite já lê o mpv.conf).
+rm -f /opt/btv9/midia/CatTube.sh /opt/btv9/cattube-mpv/scripts/btv9-hwdec.lua
+[ -x /opt/btv9/cattube/cattube ] || rm -f /opt/btv9/midia/YouTube.sh
 systemctl restart btv9-hold-exit.service btv9-cattube-watchdog.service
 # controle 2.4 GHz original (docs/09-controle-remoto.md); a unidade só roda se houver /dev/lirc0.
 # O Power só desliga segurado 5 s (logind lê o drop-in no próximo boot ou com o reload abaixo).

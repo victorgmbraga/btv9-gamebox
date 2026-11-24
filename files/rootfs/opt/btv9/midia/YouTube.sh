@@ -1,5 +1,5 @@
 #!/bin/sh
-# CatTube (YouTube para TV) direto na tela (build/build-cattube.sh). O app só abre em Wayland ou X11: o cage é um
+# YouTube (app CatTubeLite) direto na tela (build/build-cattube.sh). O app só abre em Wayland ou X11: o cage é um
 # compositor mínimo de uma janela, com acesso à tela e aos controles pelo seatd. Renderizador OpenGL: a Mali-450 não
 # tem Vulkan. Sair: Voltar na tela inicial do app ou segurar o botão Xbox 5 s.
 export LIBSEAT_BACKEND=seatd WLR_RENDERER=gles2

@@ -54,6 +54,11 @@ não mostra a entrada no menu. Na primeira abertura, o app baixa o `yt-dlp` e o 
   1280x720 (sem isso, a TV vai para 4K).
 - **Vídeo:** H.264 até 720p e 30 quadros/s, com o decodificador do S905X (`/opt/btv9/cattube-mpv/mpv.conf`). Medido: sem
   quadros perdidos depois do início e ~20% de CPU. VP9 em 4K, o padrão do app, não acompanha.
+- **Tela preta ao abrir:** o driver do decodificador (`meson-vdec`) tem uma corrida. Quando o aviso de formato do vídeo
+  chega entre a reserva dos quadros e o início da captura, ele não religa o decodificador e o vídeo fica sem imagem.
+  Medido em uma transmissão ao vivo: 16 de 24 aberturas sem imagem. `build/build-meson-vdec.sh --deploy` compila o
+  módulo corrigido (`build/patches/meson-vdec-corrida-src-change.patch`) e o instala em `updates/`, sem apagar o
+  original. Depois disso, 24 de 24 aberturas deram imagem. O H.264 que trava no FFmpeg acima pode ser a mesma falha.
 - **Controles:** setas, OK e Voltar do remoto ou de um teclado. O app não lê controle de jogo: o Xbox só serve para
   fechar (segurar o botão 5 s).
 - **Falha ocasional:** o YouTube às vezes recusa o endereço do vídeo (HTTP 403). Abrir o vídeo de novo costuma resolver.

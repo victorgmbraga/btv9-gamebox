@@ -1,0 +1,18 @@
+--- a/drivers/staging/media/meson/vdec/vdec_helpers.c
++++ b/drivers/staging/media/meson/vdec/vdec_helpers.c
+@@ -475,7 +475,14 @@ void amvdec_src_change(struct amvdec_session *sess, u32 width,
+ 		sess->fmt_out->codec_ops->resume(sess);
+ 	} else {
+ 		sess->status = STATUS_NEEDS_RESUME;
+-		sess->changed_format = 0;
++		/*
++		 * BTV9: o aviso pode chegar entre o REQBUFS e o STREAMON da
++		 * captura. Se os buffers já servem, o cliente não vai refazê-los
++		 * e o STREAMON precisa retomar o decodificador.
++		 */
++		if (sess->width != width || sess->height != height ||
++		    dpb_size > sess->num_dst_bufs)
++			sess->changed_format = 0;
+ 	}
+ 
+ 	sess->width = width;

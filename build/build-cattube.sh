@@ -6,7 +6,7 @@
 # Compilação cruzada x86_64 → aarch64 num Debian 13: o Rust sob qemu levaria horas. Usa o fork CatTubeLite, feito para
 # aparelhos fracos, fixado no commit abaixo: para atualizar o app, troque o COMMIT.
 . "$(dirname "$0")/common.sh"
-COMMIT=06f452ddb821ab7f5d7862e85ef2a8015619aeed
+COMMIT=70db64e4d69d69dbfd53ba15a08d520dafee858a
 SRC="$WORK/src/CatTube"
 DEST=/opt/btv9/cattube
 [ -d "$SRC/.git" ] || git init -q "$SRC"
@@ -26,7 +26,7 @@ docker run --platform linux/amd64 --rm -v "$WORK:/work" -e CARGO_HOME=/work/cach
   cd /work/src/CatTube
   export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc
   export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C target-cpu=cortex-a53"
-  cargo +stable build --release --locked --target aarch64-unknown-linux-gnu
+  cargo +stable build --release --locked --no-default-features --target aarch64-unknown-linux-gnu
 '
 BIN="$SRC/target/aarch64-unknown-linux-gnu/release/cattube"
 echo "OK: $BIN"

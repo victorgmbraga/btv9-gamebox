@@ -12,6 +12,7 @@ instalados; depois de instalar algo novo, rode `sudo ./install.sh` outra vez.
 | OpenTTD | OpenTTD (SDL software, 1280x720) | OpenGFX/OpenSFX/OpenMSX (Debian) | ok; controle vira mouse |
 | **Super Mario 64** | sm64ex (OpenGL 2.1) | **seu cartucho** | 30 fps |
 | **Banjo-Kazooie** | Lighthouse (renderizador adaptado para OpenGL 2.1) | **seu cartucho** | 30 fps em 640x360 |
+| **GTA 2** | gta2_re nativo (SDL2 + OpenGL ES 2) | freeware (Rockstar Classics, 2004), baixado | 30 ticks/s, ~58 fps |
 
 Quake no QuakeSpasm (OpenGL) dava 8–20 fps na Mali-450; por isso o TyrQuake em software.
 
@@ -95,3 +96,35 @@ O jogo grava esse arquivo ao sair: edite só com ele fechado. O instalador não 
 tem o jogo configurado; para pegar estes valores, mude as opções no menu do jogo ou no arquivo.
 
 Depois de instalar qualquer um dos dois: `sudo ./install.sh` para o lançador aparecer.
+
+## GTA 2
+
+O [port nativo](https://github.com/cdeletre/gta2-browser/tree/native-multiplayer) do
+[gta2-browser](https://github.com/M1sterMo/gta2) (MIT) roda o motor da decompilação
+[gta2_re](https://github.com/CriminalRETeam/gta2_re) com SDL2 e OpenGL ES 2, como nos consoles portáteis do PortMaster.
+O jogo é o freeware que a Rockstar liberou em 2004.
+
+```bash
+build/build-gta2.sh --deploy                           # compila (~20 min) e instala em /opt/btv9/gta2
+```
+
+Os dados (411 MB) vão para o cartão, em `nativos/gta2/data`. Eles saem do instalador da Rockstar, com as ferramentas
+do pacote (instaladas em `/opt/btv9/gta2/tools`):
+
+```bash
+curl -LO https://archive.org/download/gta2_rockstar-classics/GTA2INSTALLER.exe   # 346 MB, MD5 764848b25aed87b69da472f18c19580d
+scp GTA2INSTALLER.exe root@IP:/media/JOGOS/nativos/gta2/
+# no aparelho:
+cd /media/JOGOS/nativos/gta2 && T=/opt/btv9/gta2/tools
+LD_LIBRARY_PATH=$T $T/iss_extract x GTA2INSTALLER.exe data1.cab data1.hdr data2.cab
+LD_LIBRARY_PATH=$T $T/unshield x data1.cab
+mv App_Executables/data . && rm -rf App_Executables _* data1.cab data1.hdr data2.cab GTA2INSTALLER.exe
+```
+
+Depois rode o instalador de novo para o jogo aparecer no menu. Salvamentos e opções ficam em `~/.local/share/gta2`
+(`conf/controls.ini` tem o mapa dos botões). Medido em Downtown: 30,3 ticks/s (a velocidade original), ~58 quadros/s
+interpolados, 74% de um núcleo, 123 MB de RAM e 68 °C.
+
+- **Botões:** o lançador força o padrão Xbox (`GTA2_FACE_BUTTONS=xbox`, A embaixo e B à direita). O resto segue a
+  versão de PlayStation: R2 atira, R1 pula ou freia de mão, L1 e L2 trocam a arma. Dá para mudar em `conf/controls.ini`.
+- **Sair:** Start, depois A duas vezes. Segurar o botão Xbox também fecha.

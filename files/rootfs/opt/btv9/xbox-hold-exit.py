@@ -10,7 +10,7 @@ BTN_MODE = 316
 EV_KEY = 1
 EVENT_FMT = "llHHi"
 EVENT_SIZE = struct.calcsize(EVENT_FMT)
-GAMES = ["cage", "retroarch", "dsda-doom", "scummvm", "quakespasm", "openttd", "sm64", "Lighthouse", "mupen64plus", "kodi.bin"]
+GAMES = ["cage", "retroarch", "dsda-doom", "scummvm", "quakespasm", "openttd", "sm64", "Lighthouse", "mupen64plus", "kodi.bin", "gta2.aarch64"]
 
 def hold_secs(path):
     # tempo do fabricante do controle (/sys/class/input/eventN/device/id/vendor)

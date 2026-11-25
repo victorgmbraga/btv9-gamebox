@@ -263,6 +263,7 @@ nativo_ok() {
     "OpenTTD.sh") [ -x /usr/games/openttd ];;
     "Cave Story.sh") [ -f "$CARD/nativos/cavestory/Doukutsu.exe" ];;
     "Quake (LibreQuake).sh") [ -f "$CARD/nativos/quake/id1/pak0.pak" ];;
+    "GTA 2.sh") [ -x /opt/btv9/gta2/gta2.aarch64 ] && [ -d "$CARD/nativos/gta2/data" ];;
     *) true;;
   esac
 }

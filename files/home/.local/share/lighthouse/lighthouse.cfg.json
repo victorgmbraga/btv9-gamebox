@@ -100,12 +100,6 @@
                         "ButtonMappingClass": "KeyboardKeyToButtonMapping",
                         "KeyboardScancode": 333
                     },
-                    "P0-B1-SDLA2-ADP": {
-                        "AxisDirection": 1,
-                        "Bitmask": 1,
-                        "ButtonMappingClass": "SDLAxisDirectionToButtonMapping",
-                        "SDLControllerAxis": 2
-                    },
                     "P0-B1024-KB34": {
                         "Bitmask": 1024,
                         "ButtonMappingClass": "KeyboardKeyToButtonMapping",
@@ -121,32 +115,15 @@
                         "ButtonMappingClass": "KeyboardKeyToButtonMapping",
                         "KeyboardScancode": 19
                     },
-                    "P0-B16-SDLA5-ADP": {
-                        "AxisDirection": 1,
-                        "Bitmask": 16,
-                        "ButtonMappingClass": "SDLAxisDirectionToButtonMapping",
-                        "SDLControllerAxis": 5
-                    },
                     "P0-B16384-KB46": {
                         "Bitmask": 16384,
                         "ButtonMappingClass": "KeyboardKeyToButtonMapping",
                         "KeyboardScancode": 46
                     },
-                    "P0-B16384-SDLB1": {
-                        "Bitmask": 16384,
-                        "ButtonMappingClass": "SDLButtonToButtonMapping",
-                        "SDLControllerButton": 1
-                    },
                     "P0-B2-KB331": {
                         "Bitmask": 2,
                         "ButtonMappingClass": "KeyboardKeyToButtonMapping",
                         "KeyboardScancode": 331
-                    },
-                    "P0-B2-SDLA2-ADN": {
-                        "AxisDirection": -1,
-                        "Bitmask": 2,
-                        "ButtonMappingClass": "SDLAxisDirectionToButtonMapping",
-                        "SDLControllerAxis": 2
                     },
                     "P0-B2048-KB20": {
                         "Bitmask": 2048,
@@ -173,41 +150,20 @@
                         "ButtonMappingClass": "KeyboardKeyToButtonMapping",
                         "KeyboardScancode": 18
                     },
-                    "P0-B32-SDLB9": {
-                        "Bitmask": 32,
-                        "ButtonMappingClass": "SDLButtonToButtonMapping",
-                        "SDLControllerButton": 9
-                    },
                     "P0-B32768-KB45": {
                         "Bitmask": 32768,
                         "ButtonMappingClass": "KeyboardKeyToButtonMapping",
                         "KeyboardScancode": 45
-                    },
-                    "P0-B32768-SDLB0": {
-                        "Bitmask": 32768,
-                        "ButtonMappingClass": "SDLButtonToButtonMapping",
-                        "SDLControllerButton": 0
                     },
                     "P0-B4-KB336": {
                         "Bitmask": 4,
                         "ButtonMappingClass": "KeyboardKeyToButtonMapping",
                         "KeyboardScancode": 336
                     },
-                    "P0-B4-SDLA3-ADP": {
-                        "AxisDirection": 1,
-                        "Bitmask": 4,
-                        "ButtonMappingClass": "SDLAxisDirectionToButtonMapping",
-                        "SDLControllerAxis": 3
-                    },
                     "P0-B4096-KB57": {
                         "Bitmask": 4096,
                         "ButtonMappingClass": "KeyboardKeyToButtonMapping",
                         "KeyboardScancode": 57
-                    },
-                    "P0-B4096-SDLB6": {
-                        "Bitmask": 4096,
-                        "ButtonMappingClass": "SDLButtonToButtonMapping",
-                        "SDLControllerButton": 6
                     },
                     "P0-B512-KB33": {
                         "Bitmask": 512,
@@ -224,29 +180,76 @@
                         "ButtonMappingClass": "KeyboardKeyToButtonMapping",
                         "KeyboardScancode": 328
                     },
-                    "P0-B8-SDLA3-ADN": {
-                        "AxisDirection": -1,
-                        "Bitmask": 8,
-                        "ButtonMappingClass": "SDLAxisDirectionToButtonMapping",
-                        "SDLControllerAxis": 3
-                    },
                     "P0-B8192-KB44": {
                         "Bitmask": 8192,
                         "ButtonMappingClass": "KeyboardKeyToButtonMapping",
                         "KeyboardScancode": 44
+                    },
+                    "P0-B32768-SDLB0": {
+                        "Bitmask": 32768,
+                        "ButtonMappingClass": "SDLButtonToButtonMapping",
+                        "SDLControllerButton": 0
+                    },
+                    "P0-B16384-SDLB2": {
+                        "Bitmask": 16384,
+                        "ButtonMappingClass": "SDLButtonToButtonMapping",
+                        "SDLControllerButton": 2
                     },
                     "P0-B8192-SDLA4-ADP": {
                         "AxisDirection": 1,
                         "Bitmask": 8192,
                         "ButtonMappingClass": "SDLAxisDirectionToButtonMapping",
                         "SDLControllerAxis": 4
+                    },
+                    "P0-B8192-SDLA5-ADP": {
+                        "AxisDirection": 1,
+                        "Bitmask": 8192,
+                        "ButtonMappingClass": "SDLAxisDirectionToButtonMapping",
+                        "SDLControllerAxis": 5
+                    },
+                    "P0-B16-SDLB10": {
+                        "Bitmask": 16,
+                        "ButtonMappingClass": "SDLButtonToButtonMapping",
+                        "SDLControllerButton": 10
+                    },
+                    "P0-B32-SDLB9": {
+                        "Bitmask": 32,
+                        "ButtonMappingClass": "SDLButtonToButtonMapping",
+                        "SDLControllerButton": 9
+                    },
+                    "P0-B4096-SDLB6": {
+                        "Bitmask": 4096,
+                        "ButtonMappingClass": "SDLButtonToButtonMapping",
+                        "SDLControllerButton": 6
+                    },
+                    "P0-B8-SDLB3": {
+                        "Bitmask": 8,
+                        "ButtonMappingClass": "SDLButtonToButtonMapping",
+                        "SDLControllerButton": 3
+                    },
+                    "P0-B4-SDLB1": {
+                        "Bitmask": 4,
+                        "ButtonMappingClass": "SDLButtonToButtonMapping",
+                        "SDLControllerButton": 1
+                    },
+                    "P0-B2-SDLA2-ADN": {
+                        "AxisDirection": -1,
+                        "Bitmask": 2,
+                        "ButtonMappingClass": "SDLAxisDirectionToButtonMapping",
+                        "SDLControllerAxis": 2
+                    },
+                    "P0-B1-SDLA2-ADP": {
+                        "AxisDirection": 1,
+                        "Bitmask": 1,
+                        "ButtonMappingClass": "SDLAxisDirectionToButtonMapping",
+                        "SDLControllerAxis": 2
                     }
                 },
                 "Port1": {
                     "Buttons": {
                         "1024ButtonMappingIds": "P0-B1024-SDLB12,P0-B1024-KB34,",
-                        "16384ButtonMappingIds": "P0-B16384-SDLB1,P0-B16384-KB46,",
-                        "16ButtonMappingIds": "P0-B16-SDLA5-ADP,P0-B16-KB19,",
+                        "16384ButtonMappingIds": "P0-B16384-SDLB2,P0-B16384-KB46,",
+                        "16ButtonMappingIds": "P0-B16-SDLB10,P0-B16-KB19,",
                         "1ButtonMappingIds": "P0-B1-SDLA2-ADP,P0-B1-KB333,",
                         "2048ButtonMappingIds": "P0-B2048-SDLB11,P0-B2048-KB20,",
                         "256ButtonMappingIds": "P0-B256-SDLB14,P0-B256-KB35,",
@@ -254,10 +257,10 @@
                         "32768ButtonMappingIds": "P0-B32768-SDLB0,P0-B32768-KB45,",
                         "32ButtonMappingIds": "P0-B32-SDLB9,P0-B32-KB18,",
                         "4096ButtonMappingIds": "P0-B4096-SDLB6,P0-B4096-KB57,",
-                        "4ButtonMappingIds": "P0-B4-SDLA3-ADP,P0-B4-KB336,",
+                        "4ButtonMappingIds": "P0-B4-SDLB1,P0-B4-KB336,",
                         "512ButtonMappingIds": "P0-B512-SDLB13,P0-B512-KB33,",
-                        "8192ButtonMappingIds": "P0-B8192-SDLA4-ADP,P0-B8192-KB44,",
-                        "8ButtonMappingIds": "P0-B8-SDLA3-ADN,P0-B8-KB328,"
+                        "8192ButtonMappingIds": "P0-B8192-SDLA4-ADP,P0-B8192-SDLA5-ADP,P0-B8192-KB44,",
+                        "8ButtonMappingIds": "P0-B8-SDLB3,P0-B8-KB328,"
                     },
                     "HasConfig": 1,
                     "LeftStick": {
@@ -292,7 +295,18 @@
             "InternalResolution": 0.5,
             "TextureFilter": 1,
             "InterpolationFPS": 30,
-            "MSAAValue": 4
+            "MSAAValue": 4,
+            "Controls": {
+                "Scheme": 1
+            }
+        },
+        "gEnhancements": {
+            "Gameplay": {
+                "NoteRetention": 1
+            },
+            "Camera": {
+                "InvertX": 1
+            }
         }
     },
     "Window": {

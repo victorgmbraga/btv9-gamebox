@@ -86,6 +86,11 @@ Opções gráficas no `lighthouse.cfg.json` instalado (`CVars.gSettings`), escol
 | `InterpolationFPS` | `30` | a velocidade original; 60 dobra o trabalho da CPU e da GPU sem chegar a 60 |
 | `MSAAValue` | `4` | antisserrilhado 4x, o modo que a Mali-450 tem; com 30 fps cabe com folga |
 
+Controles como na versão do Xbox 360 (esquema "Modern" do Lighthouse, `gSettings.Controls.Scheme = 1`): A pula,
+X ataca, Y e B são o C-cima e o C-baixo (agachado: ovo para a frente e para trás), LT ou RT agacha, RB centraliza a
+câmera e o direcional direito gira a câmera (invertida na horizontal, `gEnhancements.Camera.InvertX`). Como no Xbox
+360, as notas já pegas não voltam ao reentrar na fase (`gEnhancements.Gameplay.NoteRetention`).
+
 O jogo grava esse arquivo ao sair: edite só com ele fechado. O instalador não substitui o arquivo de quem já
 tem o jogo configurado; para pegar estes valores, mude as opções no menu do jogo ou no arquivo.
 

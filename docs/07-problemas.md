@@ -90,6 +90,13 @@ São ~790 MB utilizáveis. O Armbian já usa zram (swap comprimida na RAM).
 O menu WI-FI do EmulationStation usa o NetworkManager. Redes configuradas antes pelo netplan do Armbian
 (`/etc/netplan/*.yaml`) não aparecem como "salvas" no menu; conecte de novo pelo menu e apague a do netplan.
 
+Quedas em sequência (`CTRL-EVENT-DISCONNECTED ... reason=0 locally_generated=1` a cada poucos segundos e
+`ASSOC-REJECT ... status_code=16`) são o chip deixando de ouvir o roteador, não o roteador expulsando a caixa.
+Numa dessas, a troca de ponto de acesso feita pelo próprio firmware gerou avisos `WARNING ... net/wireless/sme.c`
+e o NetworkManager terminou em `no-secrets`, bloqueando a reconexão automática até alguém reconectar pelo menu.
+Por isso o instalador desliga essa troca (`roamoff=1`, vale após reiniciar) e o `btv9-wifi-watchdog` reativa a
+rede salva depois de 90 s desconectado. Ver o que ele fez: `journalctl -t btv9-wifi`.
+
 ## "mmc_erase: erase error -110" / "I/O error ... (DISCARD)" no cartão
 
 Vem do `fstrim` semanal: o cartão não termina o apagamento de blocos livres no tempo que o kernel espera. Não

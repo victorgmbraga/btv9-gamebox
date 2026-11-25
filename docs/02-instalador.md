@@ -35,7 +35,7 @@ falta, então controles configurados e opções dos jogos não se perdem.
    | Onde | O quê |
    |---|---|
    | `/opt/btv9/ra.sh` | abre um jogo no RetroArch (procura o núcleo compilado antes do do Debian; troca MAME 2003 → 2003-Plus para os jogos de `mame2003plus.txt`) |
-   | `/opt/btv9/xbox-hold-exit.py` + `btv9-hold-exit.service` | segurar o botão Xbox 5 s fecha qualquer jogo |
+   | `/opt/btv9/xbox-hold-exit.py` + `btv9-hold-exit.service` | segurar o botão Xbox 5 s (Home do 8BitDo: 1,5 s) fecha qualquer jogo |
    | `/opt/btv9/wifi.sh` | backend do menu WI-FI do EmulationStation (nmcli) |
    | `/opt/btv9/es-update.sh` + `btv9-es-update.timer` | baixa versões novas do EmulationStation do GitHub (instala no próximo início; volta sozinho se a nova cair) e atualiza o Debian pelo menu |
    | `/opt/btv9/nativos/*.sh` | lançadores do sistema "Jogos nativos" |

@@ -19,25 +19,28 @@
     <image name="minui_bg" extra="true">
       <pos>0 0</pos><size>1 1</size><path>./_inc/bg.svg</path><zIndex>0</zIndex>
     </image>
-    <image name="minui_selector" extra="true">
-      <origin>0 0.5</origin><pos>0.0375 0.4417</pos><size>0.5 0.0556</size>
-      <path>./_inc/sel-sistemas.png</path><zIndex>5</zIndex>
-    </image>
+    <!-- BTV9: carrossel horizontal (tela de 640x360). Ícone = arte do sistema (tools/consoles-sprites.py, sprites
+         CC0): folha de 8x4 quadros de 96x96 com a rotação do objeto. O selecionado fica no centro, em 2x (192x192)
+         e girando a 12 quadros/s; os outros ficam em 1x, parados no quadro 30 (o quadro 0 em preto e branco).
+         Espaço de 160 px entre os centros (16 px livres ao lado do selecionado): 3 ícones inteiros e meio de cada lado. -->
     <carousel name="systemcarousel">
-      <type>vertical</type>
-      <pos>0.0539 0.1917</pos><size>0.48 0.5</size>
+      <type>horizontal</type>
+      <pos>-0.125 0.1778</pos><size>1.25 0.5333</size>
       <color>00000000</color>
-      <logoScale>1</logoScale><logoSize>0.86 0.0556</logoSize>
-      <logoAlignment>left</logoAlignment><maxLogoCount>9</maxLogoCount>
+      <logoScale>2</logoScale><logoSize>0.15 0.2667</logoSize>
+      <logoAlignment>center</logoAlignment><maxLogoCount>5</maxLogoCount>
       <zIndex>40</zIndex>
     </carousel>
-    <!-- BTV9: arte do sistema (tools/consoles-sprites.py, sprites CC0): folha de 8x4 quadros de 96x96 com a
-         rotação do objeto, girando a 12 quadros/s; cada quadro ampliado 2x: 192x192 em x=400, y=63 -->
-    <image name="minui_console" extra="true">
-      <pos>0.625 0.175</pos><size>0.3 0.5333</size>
-      <frameGrid>8 4</frameGrid><frameCount>30</frameCount><frameRate>12</frameRate>
-      <path>./${system.theme}/console.png</path><zIndex>10</zIndex>
+    <image name="logo">
+      <path>./${system.theme}/console.png</path>
+      <frameGrid>8 4</frameGrid><frameCount>30</frameCount><frameRate>12</frameRate><frameIdle>30</frameIdle>
     </image>
+    <!-- nome do sistema selecionado, centralizado embaixo do ícone (o texto vem do theme.xml de cada sistema) -->
+    <text name="minui_nome" extra="true">
+      <pos>0 0.7444</pos><size>1 0.05</size>
+      <fontPath>${minuiFont}</fontPath><fontSize>0.045</fontSize>
+      <color>${minuiText}</color><alignment>center</alignment><zIndex>45</zIndex>
+    </text>
     <text name="logoText">
       <fontPath>${minuiFont}</fontPath><fontSize>0.0222</fontSize>
       <color>${minuiText}</color><alignment>left</alignment>

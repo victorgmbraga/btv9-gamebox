@@ -2,6 +2,6 @@
   <formatVersion>6</formatVersion>
   <include>../minui.xml</include>
   <view name="system">
-    <text name="logoText"><text>Game Boy Color</text></text>
+    <text name="minui_nome" extra="true"><text>Game Boy Color</text></text>
   </view>
 </theme>

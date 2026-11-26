@@ -2,6 +2,6 @@
   <formatVersion>6</formatVersion>
   <include>../minui.xml</include>
   <view name="system">
-    <text name="logoText"><text>Mega Drive</text></text>
+    <text name="minui_nome" extra="true"><text>Mega Drive</text></text>
   </view>
 </theme>

@@ -2,6 +2,6 @@
   <formatVersion>6</formatVersion>
   <include>../minui.xml</include>
   <view name="system">
-    <text name="logoText"><text>Nintendo 64</text></text>
+    <text name="minui_nome" extra="true"><text>Nintendo 64</text></text>
   </view>
 </theme>

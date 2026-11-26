@@ -37,6 +37,7 @@ falta, então controles configurados e opções dos jogos não se perdem.
    | `/opt/btv9/ra.sh` | abre um jogo no RetroArch (procura o núcleo compilado antes do do Debian; troca MAME 2003 → 2003-Plus para os jogos de `mame2003plus.txt`) |
    | `/opt/btv9/xbox-hold-exit.py` + `btv9-hold-exit.service` | segurar o botão Xbox 5 s (Home do 8BitDo: 1,5 s) fecha qualquer jogo |
    | `/opt/btv9/wifi.sh` | backend do menu WI-FI do EmulationStation (nmcli) |
+   | `/opt/btv9/wifi-watchdog.sh` + `btv9-wifi-watchdog.service` | reativa a rede salva quando o NetworkManager desiste de reconectar |
    | `/opt/btv9/es-update.sh` + `btv9-es-update.timer` | baixa versões novas do EmulationStation do GitHub (instala no próximo início; volta sozinho se a nova cair) e atualiza o Debian pelo menu |
    | `/opt/btv9/nativos/*.sh` | lançadores do sistema "Jogos nativos" |
    | `emulationstation.service` (+ `.d/`) | liga direto no ES no tty1, como o usuário; espera o cartão; cria o volume "Master" |
@@ -44,6 +45,7 @@ falta, então controles configurados e opções dos jogos não se perdem.
    | `/etc/sudoers.d/btv9-*` | o ES pode desligar, reiniciar, mexer no Wi-Fi e atualizar — só esses comandos |
    | `journald.conf.d`, `apt-daily*.d`, `man-db*.d` | log só na RAM; tarefas do apt com prioridade mínima e 40 min depois de ligar |
    | `modprobe.d/btv9-no-bluetooth.conf` | o Bluetooth desta placa não funciona (timeout); fica desligado |
+   | `modprobe.d/btv9-brcmfmac.conf` | o firmware do Wi-Fi não troca de ponto de acesso sozinho (`roamoff=1`) |
    | `/usr/share/plymouth/themes/btv` | imagem de abertura |
    | `~/.emulationstation`, `~/.config/retroarch` | sistemas, controles, menu RGUI com as cores do tema, opções de cada núcleo |
 

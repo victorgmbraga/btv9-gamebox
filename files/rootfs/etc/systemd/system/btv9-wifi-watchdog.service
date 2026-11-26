@@ -1,0 +1,14 @@
+[Unit]
+Description=BTV9: reativa a rede Wi-Fi salva quando a reconexão automática desiste
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=simple
+ExecStart=/opt/btv9/wifi-watchdog.sh
+Restart=always
+RestartSec=10
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

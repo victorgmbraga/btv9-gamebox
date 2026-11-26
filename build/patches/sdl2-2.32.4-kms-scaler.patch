@@ -1,0 +1,205 @@
+--- a/src/video/kmsdrm/SDL_kmsdrmopengles.c
++++ b/src/video/kmsdrm/SDL_kmsdrmopengles.c
+@@ -86,6 +86,119 @@
+     return 0;
+ }
+ 
++struct KMSDRM_PlaneProperty {
++    const char *name;
++    uint64_t value;
++};
++
++static int KMSDRM_SetProperties(int fd, drmModeAtomicReq *req, uint32_t id, uint32_t type,
++                                const struct KMSDRM_PlaneProperty *values, size_t count)
++{
++    size_t matched = 0;
++    drmModeObjectProperties *props = drmModeObjectGetProperties(fd, id, type);
++    if (!props) {
++        return -1;
++    }
++    for (uint32_t i = 0; i < props->count_props; ++i) {
++        drmModePropertyRes *prop = drmModeGetProperty(fd, props->props[i]);
++        if (prop) {
++            for (size_t j = 0; j < count; ++j) {
++                if (SDL_strcmp(prop->name, values[j].name) == 0 &&
++                    drmModeAtomicAddProperty(req, id, prop->prop_id, values[j].value) >= 0) {
++                    ++matched;
++                    break;
++                }
++            }
++            drmModeFreeProperty(prop);
++        }
++    }
++    drmModeFreeObjectProperties(props);
++    return matched == count ? 0 : -1;
++}
++
++static uint32_t KMSDRM_FindPrimaryPlane(int fd, uint32_t crtc)
++{
++    int crtc_index = -1;
++    uint32_t primary = 0;
++    drmModeRes *resources = drmModeGetResources(fd);
++    if (!resources) {
++        return 0;
++    }
++    for (int i = 0; i < resources->count_crtcs; ++i) {
++        if (resources->crtcs[i] == crtc) {
++            crtc_index = i;
++            break;
++        }
++    }
++    drmModeFreeResources(resources);
++    if (crtc_index < 0 || crtc_index >= 32) {
++        return 0;
++    }
++    drmModePlaneRes *planes = drmModeGetPlaneResources(fd);
++    if (!planes) {
++        return 0;
++    }
++    for (uint32_t i = 0; i < planes->count_planes && !primary; ++i) {
++        drmModePlane *plane = drmModeGetPlane(fd, planes->planes[i]);
++        if (plane && (plane->possible_crtcs & (1u << crtc_index))) {
++            drmModeObjectProperties *props = drmModeObjectGetProperties(fd, plane->plane_id, DRM_MODE_OBJECT_PLANE);
++            if (props) {
++                for (uint32_t j = 0; j < props->count_props; ++j) {
++                    drmModePropertyRes *prop = drmModeGetProperty(fd, props->props[j]);
++                    if (prop && SDL_strcmp(prop->name, "type") == 0 && props->prop_values[j] == DRM_PLANE_TYPE_PRIMARY) {
++                        primary = plane->plane_id;
++                    }
++                    drmModeFreeProperty(prop);
++                }
++                drmModeFreeObjectProperties(props);
++            }
++        }
++        drmModeFreePlane(plane);
++    }
++    drmModeFreePlaneResources(planes);
++    return primary;
++}
++
++static int KMSDRM_StartScaledScanout(int fd, const SDL_DisplayData *dispdata, const SDL_WindowData *windata, uint32_t fb)
++{
++    int result = -1;
++    uint32_t mode = 0;
++    const uint32_t crtc = dispdata->crtc->crtc_id;
++    if (drmSetClientCap(fd, DRM_CLIENT_CAP_ATOMIC, 1) != 0) {
++        return -1;
++    }
++    const uint32_t plane = KMSDRM_FindPrimaryPlane(fd, crtc);
++    if (!plane || drmModeCreatePropertyBlob(fd, &dispdata->mode, sizeof(dispdata->mode), &mode) != 0) {
++        return -1;
++    }
++    drmModeAtomicReq *req = drmModeAtomicAlloc();
++    if (req) {
++        const struct KMSDRM_PlaneProperty connector_props[] = {{"CRTC_ID", crtc}};
++        const struct KMSDRM_PlaneProperty crtc_props[] = {{"MODE_ID", mode}, {"ACTIVE", 1}};
++        const struct KMSDRM_PlaneProperty plane_props[] = {
++            {"FB_ID", fb}, {"CRTC_ID", crtc},
++            {"SRC_X", 0}, {"SRC_Y", 0},
++            {"SRC_W", (uint64_t)windata->drawable_width << 16},
++            {"SRC_H", (uint64_t)windata->drawable_height << 16},
++            {"CRTC_X", 0}, {"CRTC_Y", 0},
++            {"CRTC_W", dispdata->mode.hdisplay}, {"CRTC_H", dispdata->mode.vdisplay},
++        };
++        if (!KMSDRM_SetProperties(fd, req, dispdata->connector->connector_id, DRM_MODE_OBJECT_CONNECTOR,
++                                   connector_props, SDL_arraysize(connector_props)) &&
++            !KMSDRM_SetProperties(fd, req, crtc, DRM_MODE_OBJECT_CRTC, crtc_props, SDL_arraysize(crtc_props)) &&
++            !KMSDRM_SetProperties(fd, req, plane, DRM_MODE_OBJECT_PLANE, plane_props, SDL_arraysize(plane_props))) {
++            result = drmModeAtomicCommit(fd, req, DRM_MODE_ATOMIC_ALLOW_MODESET, NULL);
++        }
++        drmModeAtomicFree(req);
++    }
++    drmModeDestroyPropertyBlob(fd, mode);
++    if (result == 0) {
++        SDL_Log("BTV9: plano DRM %dx%d -> HDMI %dx%d", windata->drawable_width, windata->drawable_height,
++                dispdata->mode.hdisplay, dispdata->mode.vdisplay);
++    }
++    return result;
++}
++
+ int KMSDRM_GLES_SwapWindow(_THIS, SDL_Window *window)
+ {
+     SDL_WindowData *windata = ((SDL_WindowData *)window->driverdata);
+@@ -153,12 +266,18 @@
+         /* On the first swap, immediately present the new front buffer. Before
+            drmModePageFlip can be used the CRTC has to be configured to use
+            the current connector and mode with drmModeSetCrtc */
+-        ret = KMSDRM_drmModeSetCrtc(viddata->drm_fd,
+-                                    dispdata->crtc->crtc_id, fb_info->fb_id, 0, 0,
+-                                    &dispdata->connector->connector_id, 1, &dispdata->mode);
++        if (windata->drawable_height != dispdata->mode.vdisplay) {
++            ret = KMSDRM_StartScaledScanout(viddata->drm_fd, dispdata, windata, fb_info->fb_id);
++        } else {
++            ret = KMSDRM_drmModeSetCrtc(viddata->drm_fd,
++                                        dispdata->crtc->crtc_id, fb_info->fb_id, 0, 0,
++                                        &dispdata->connector->connector_id, 1, &dispdata->mode);
++        }
+ 
+         if (ret) {
+-            SDL_LogError(SDL_LOG_CATEGORY_VIDEO, "Could not set videomode on CRTC.");
++            SDL_LogError(SDL_LOG_CATEGORY_VIDEO, "Could not set videomode on CRTC (%d).", errno);
++            KMSDRM_gbm_surface_release_buffer(windata->gs, windata->next_bo);
++            windata->next_bo = NULL;
+             return 0;
+         }
+     } else {
+--- a/src/video/kmsdrm/SDL_kmsdrmvideo.c
++++ b/src/video/kmsdrm/SDL_kmsdrmvideo.c
+@@ -57,6 +57,18 @@
+ #else
+ static SDL_bool moderndri = SDL_TRUE;
+ #endif
++
++/* BTV9: the GBM buffer can be smaller than the HDMI mode. */
++static void KMSDRM_GLES_GetDrawableSize(_THIS, SDL_Window *window, int *w, int *h)
++{
++    SDL_WindowData *windata = (SDL_WindowData *)window->driverdata;
++    if (w) {
++        *w = windata && windata->drawable_width ? windata->drawable_width : window->w;
++    }
++    if (h) {
++        *h = windata && windata->drawable_height ? windata->drawable_height : window->h;
++    }
++}
+ 
+ static char kmsdrm_dri_path[16];
+ static int kmsdrm_dri_pathsize = 0;
+@@ -288,6 +300,7 @@
+     device->GL_SetSwapInterval = KMSDRM_GLES_SetSwapInterval;
+     device->GL_GetSwapInterval = KMSDRM_GLES_GetSwapInterval;
+     device->GL_SwapWindow = KMSDRM_GLES_SwapWindow;
++    device->GL_GetDrawableSize = KMSDRM_GLES_GetDrawableSize;
+     device->GL_DeleteContext = KMSDRM_GLES_DeleteContext;
+     device->GL_DefaultProfileConfig = KMSDRM_GLES_DefaultProfileConfig;
+ 
+@@ -1221,8 +1234,19 @@
+     display->current_mode.refresh_rate = dispdata->mode.vrefresh;
+     display->current_mode.format = SDL_PIXELFORMAT_ARGB8888;
+ 
++    windata->drawable_width = dispdata->mode.hdisplay;
++    windata->drawable_height = dispdata->mode.vdisplay;
++    const char *scale = SDL_getenv("BTV9_KMS_HEIGHT");
++    const int height = scale ? SDL_atoi(scale) : 0;
++    if (height > 0 && height < dispdata->mode.vdisplay) {
++        if (height * 5 < dispdata->mode.vdisplay) {
++            return SDL_SetError("BTV9: requested scanout exceeds the plane's 5x scale limit");
++        }
++        windata->drawable_height = height;
++        windata->drawable_width = (dispdata->mode.hdisplay * height + dispdata->mode.vdisplay - 1) / dispdata->mode.vdisplay;
++    }
+     windata->gs = KMSDRM_gbm_surface_create(viddata->gbm_dev,
+-                                            dispdata->mode.hdisplay, dispdata->mode.vdisplay,
++                                            windata->drawable_width, windata->drawable_height,
+                                             surface_fmt, surface_flags);
+ 
+     if (!windata->gs) {
+--- a/src/video/kmsdrm/SDL_kmsdrmvideo.h
++++ b/src/video/kmsdrm/SDL_kmsdrmvideo.h
+@@ -129,6 +129,7 @@
+        are expected to be here, in the struct pointed by SDL_Window driverdata pointer:
+        this one. So don't try to move these to dispdata!  */
+     struct gbm_surface *gs;
++    int drawable_width, drawable_height;
+     struct gbm_bo *bo;
+     struct gbm_bo *next_bo;
+ 

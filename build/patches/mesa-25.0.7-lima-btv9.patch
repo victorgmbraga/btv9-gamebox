@@ -1,0 +1,762 @@
+--- a/src/gallium/drivers/lima/lima_blit.c
++++ b/src/gallium/drivers/lima/lima_blit.c
+@@ -277,6 +277,8 @@
+    lima_flush_job_accessing_bo(ctx, dst_res->bo, true);
+ 
+    lima_job_add_bo(job, LIMA_PIPE_PP, src_res->bo, LIMA_SUBMIT_BO_READ);
++   dst_res->ever_written_by_job = true;
++   ctx->tex_desc_job = NULL;
+    _mesa_hash_table_insert(ctx->write_jobs, &dst_res->base, job);
+    lima_job_add_bo(job, LIMA_PIPE_PP, dst_res->bo, LIMA_SUBMIT_BO_WRITE);
+ 
+--- a/src/gallium/drivers/lima/lima_bo.h
++++ b/src/gallium/drivers/lima/lima_bo.h
+@@ -30,6 +30,8 @@
+ #include "util/u_atomic.h"
+ #include "util/list.h"
+ 
++struct lima_job;
++
+ struct lima_bo {
+    struct lima_screen *screen;
+    struct list_head time_list;
+@@ -46,6 +48,12 @@
+ 
+    void *map;
+    uint32_t va;
++
++   /* BTV9: cache O(1) do último job em que este BO foi inserido (por pipe GP/PP) */
++   struct lima_job *last_job[2];
++   uint64_t last_job_id[2];
++   uint32_t last_job_idx[2];
++   uint32_t last_job_flags[2];
+ };
+ 
+ bool lima_bo_table_init(struct lima_screen *screen);
+--- a/src/gallium/drivers/lima/lima_context.h
++++ b/src/gallium/drivers/lima/lima_context.h
+@@ -47,6 +47,7 @@
+ struct lima_fs_compiled_shader {
+    struct lima_bo *bo;
+    void *shader;
++   uint32_t shader_address;
+    struct {
+       int shader_size;
+       int stack_size;
+@@ -81,6 +82,7 @@
+    struct lima_bo *bo;
+    void *shader;
+    void *constant;
++   bool varying_layout_ready;
+    struct {
+       int shader_size;
+       int prefetch;
+@@ -252,9 +254,15 @@
+    uint32_t gp_tile_heap_size;
+    struct lima_bo *plb_gp_stream;
+    struct lima_bo *gp_output;
++   uint32_t gp_output_va;
+    uint32_t gp_output_varyings_offt;
+    uint32_t gp_output_point_size_offt;
+ 
++   uint32_t tex_desc_va;
++   struct lima_job *tex_desc_job;
++   uint64_t tex_desc_job_id;
++   struct hash_table *bo_index_cache[2];
++
+    struct hash_table *plb_pp_stream;
+    struct list_head plb_pp_stream_lru_list;
+    uint32_t plb_index;
+@@ -303,6 +311,16 @@
+ struct lima_sampler_view {
+    struct pipe_sampler_view base;
+    uint8_t swizzle[4];
++   /* BTV9: cache do descritor empacotado em RAM (entre frames) + VA no job atual */
++   struct lima_job *cached_job;
++   uint64_t cached_job_id;
++   struct pipe_sampler_state *cached_sampler;
++   struct lima_bo *cached_rsc_bo;
++   uint32_t cached_rsc_va;
++   uint32_t cached_tex_seq;
++   uint32_t cached_desc_va;
++   uint16_t cached_desc_size;
++   uint32_t cached_desc[32];
+ };
+ 
+ static inline struct lima_sampler_view *
+--- a/src/gallium/drivers/lima/lima_draw.c
++++ b/src/gallium/drivers/lima/lima_draw.c
+@@ -130,6 +130,8 @@
+        !(job->resolve & PIPE_CLEAR_COLOR0)) {
+       struct lima_resource *res = lima_resource(fb->base.cbufs[0]->texture);
+       lima_flush_job_accessing_bo(ctx, res->bo, true);
++      res->ever_written_by_job = true;
++      ctx->tex_desc_job = NULL;
+       _mesa_hash_table_insert(ctx->write_jobs, &res->base, job);
+       lima_job_add_bo(job, LIMA_PIPE_PP, res->bo, LIMA_SUBMIT_BO_WRITE);
+    }
+@@ -139,6 +141,8 @@
+        !(job->resolve & (PIPE_CLEAR_DEPTH | PIPE_CLEAR_STENCIL))) {
+       struct lima_resource *res = lima_resource(fb->base.zsbuf->texture);
+       lima_flush_job_accessing_bo(ctx, res->bo, true);
++      res->ever_written_by_job = true;
++      ctx->tex_desc_job = NULL;
+       _mesa_hash_table_insert(ctx->write_jobs, &res->base, job);
+       lima_job_add_bo(job, LIMA_PIPE_PP, res->bo, LIMA_SUBMIT_BO_WRITE);
+    }
+@@ -374,7 +378,7 @@
+ 
+    PLBU_CMD_RSW_VERTEX_ARRAY(
+       lima_ctx_buff_va(ctx, lima_ctx_buff_pp_plb_rsw),
+-      ctx->gp_output->va);
++      ctx->gp_output_va);
+ 
+    /* TODO
+     * - we should set it only for the first draw that enabled the scissor and for
+@@ -401,9 +405,9 @@
+    }
+ 
+    if (info->index_size) {
+-      PLBU_CMD_INDEXED_DEST(ctx->gp_output->va);
++      PLBU_CMD_INDEXED_DEST(ctx->gp_output_va);
+       if (vs->state.point_size_idx != -1)
+-         PLBU_CMD_INDEXED_PT_SIZE(ctx->gp_output->va + ctx->gp_output_point_size_offt);
++         PLBU_CMD_INDEXED_PT_SIZE(ctx->gp_output_va + ctx->gp_output_point_size_offt);
+ 
+       PLBU_CMD_INDICES(ctx->index_res->bo->va + draw->start * info->index_size + ctx->index_offset);
+    }
+@@ -581,9 +585,12 @@
+ lima_pack_render_state(struct lima_context *ctx, const struct pipe_draw_info *info)
+ {
+    struct lima_fs_compiled_shader *fs = ctx->fs;
+-   struct lima_render_state *render =
++   struct lima_render_state *render_dst =
+       lima_ctx_buff_alloc(ctx, lima_ctx_buff_pp_plb_rsw,
+-                          sizeof(*render));
++                          sizeof(*render_dst));
++   /* BTV9: monta render_state em RAM cacheável (stack) e grava 1x na memória DMA WC */
++   struct lima_render_state render_local;
++   struct lima_render_state *render = &render_local;
+    bool early_z = true;
+    bool pixel_kill = true;
+ 
+@@ -703,8 +710,7 @@
+       render->multi_sample |= 0x7;
+    }
+ 
+-   render->shader_address =
+-      ctx->fs->bo->va | (((uint32_t *)ctx->fs->bo->map)[0] & 0x1F);
++   render->shader_address = fs->shader_address;
+ 
+    /* seems not needed */
+    render->uniforms_address = 0x00000000;
+@@ -741,6 +747,7 @@
+ 
+    if (ctx->tex_stateobj.num_samplers) {
+       render->textures_address =
++         ctx->tex_desc_va ? ctx->tex_desc_va :
+          lima_ctx_buff_va(ctx, lima_ctx_buff_pp_tex_desc);
+       render->aux0 |= ctx->tex_stateobj.num_samplers << 14;
+       render->aux0 |= 0x20;
+@@ -767,7 +774,7 @@
+ 
+    if (ctx->vs->state.num_varyings) {
+       render->varying_types = 0x00000000;
+-      render->varyings_address = ctx->gp_output->va +
++      render->varyings_address = ctx->gp_output_va +
+                                  ctx->gp_output_varyings_offt;
+       for (int i = 0, index = 0; i < ctx->vs->state.num_outputs; i++) {
+          int val;
+@@ -799,6 +806,8 @@
+       render->varyings_address = 0x00000000;
+    }
+ 
++   *render_dst = render_local;
++
+    struct lima_job *job = lima_job_get(ctx);
+ 
+    lima_dump_command_stream_print(
+@@ -942,26 +951,29 @@
+                           vs->state.num_outputs * 8);
+    int n = 0;
+ 
+-   int offset = 0;
++   if (!vs->varying_layout_ready) {
++      int offset = 0;
+ 
+-   for (int i = 0; i < vs->state.num_outputs; i++) {
+-      struct lima_varying_info *v = vs->state.varying + i;
++      for (int i = 0; i < vs->state.num_outputs; i++) {
++         struct lima_varying_info *v = vs->state.varying + i;
+ 
+-      if (i == vs->state.gl_pos_idx ||
+-          i == vs->state.point_size_idx)
+-         continue;
++         if (i == vs->state.gl_pos_idx ||
++             i == vs->state.point_size_idx)
++            continue;
+ 
+-      int size = v->component_size * 4;
++         int size = v->component_size * 4;
+ 
+-      /* does component_size == 2 need to be 16 aligned? */
+-      if (v->component_size == 4)
+-         offset = align(offset, 16);
++         /* does component_size == 2 need to be 16 aligned? */
++         if (v->component_size == 4)
++            offset = align(offset, 16);
+ 
+-      v->offset = offset;
+-      offset += size;
+-   }
++         v->offset = offset;
++         offset += size;
++      }
+ 
+-   vs->state.varying_stride = align(offset, 16);
++      vs->state.varying_stride = align(offset, 16);
++      vs->varying_layout_ready = true;
++   }
+ 
+    /* gl_Position is always present, allocate space for it */
+    gp_output_size = align(4 * 4 * num, 0x40);
+@@ -975,31 +987,48 @@
+    /* Allocate space for gl_PointSize if it's there */
+    if (vs->state.point_size_idx != -1) {
+       ctx->gp_output_point_size_offt = gp_output_size;
+-      gp_output_size += 4 * num;
++      gp_output_size += align(4 * num, 0x40);
+    }
+ 
+-   /* gp_output can be too large for the suballocator, so create a
+-    * separate bo for it. The bo cache should prevent performance hit.
+-    */
+-   ctx->gp_output = lima_bo_create(screen, gp_output_size, 0);
+-   assert(ctx->gp_output);
+-   lima_job_add_bo(job, LIMA_PIPE_GP, ctx->gp_output, LIMA_SUBMIT_BO_WRITE);
+-   lima_job_add_bo(job, LIMA_PIPE_PP, ctx->gp_output, LIMA_SUBMIT_BO_READ);
++   /* BTV9: subaloca gp_output num BO de 2 MB por job em vez de criar 1 GEM BO por desenho.
++    * Isso derruba de ~1500 para 1-2 BOs extras por envio GP/PP no kernel. */
++   static const uint32_t gp_chunk_size = 2u * 1024u * 1024u;
++   if (gp_output_size <= gp_chunk_size) {
++      if (!job->gp_output_bo ||
++          job->gp_output_offset + gp_output_size > job->gp_output_bo->size) {
++         if (job->gp_output_bo)
++            lima_bo_unreference(job->gp_output_bo);
++         job->gp_output_bo = lima_bo_create(screen, gp_chunk_size, 0);
++         assert(job->gp_output_bo);
++         job->gp_output_offset = 0;
++         lima_job_add_bo(job, LIMA_PIPE_GP, job->gp_output_bo, LIMA_SUBMIT_BO_WRITE);
++         lima_job_add_bo(job, LIMA_PIPE_PP, job->gp_output_bo, LIMA_SUBMIT_BO_READ);
++      }
++      ctx->gp_output_va = job->gp_output_bo->va + job->gp_output_offset;
++      job->gp_output_offset += gp_output_size;
++      ctx->gp_output = NULL;
++   } else {
++      ctx->gp_output = lima_bo_create(screen, gp_output_size, 0);
++      assert(ctx->gp_output);
++      ctx->gp_output_va = ctx->gp_output->va;
++      lima_job_add_bo(job, LIMA_PIPE_GP, ctx->gp_output, LIMA_SUBMIT_BO_WRITE);
++      lima_job_add_bo(job, LIMA_PIPE_PP, ctx->gp_output, LIMA_SUBMIT_BO_READ);
++   }
+ 
+    for (int i = 0; i < vs->state.num_outputs; i++) {
+       struct lima_varying_info *v = vs->state.varying + i;
+ 
+       if (i == vs->state.gl_pos_idx) {
+          /* gl_Position */
+-         varying[n++] = ctx->gp_output->va;
++         varying[n++] = ctx->gp_output_va;
+          varying[n++] = 0x8020;
+       } else if (i == vs->state.point_size_idx) {
+          /* gl_PointSize */
+-         varying[n++] = ctx->gp_output->va + ctx->gp_output_point_size_offt;
++         varying[n++] = ctx->gp_output_va + ctx->gp_output_point_size_offt;
+          varying[n++] = 0x2021;
+       } else {
+          /* Varying */
+-         varying[n++] = ctx->gp_output->va + ctx->gp_output_varyings_offt +
++         varying[n++] = ctx->gp_output_va + ctx->gp_output_varyings_offt +
+                         v->offset;
+          varying[n++] = (vs->state.varying_stride << 11) | (v->components - 1) |
+             (v->component_size == 2 ? 0x0C : 0);
+@@ -1091,17 +1120,52 @@
+    else {
+       ctx->index_res = lima_resource(info->index.resource);
+       ctx->index_offset = 0;
+-      needs_indices = !panfrost_minmax_cache_get(ctx->index_res->index_cache, info->index_size,
+-                                                 draw->start, draw->count,
+-                                                 &ctx->min_index, &ctx->max_index);
++      if (needs_indices) {
++         if (ctx->index_res->base.width0 >= 32768 || !ctx->index_res->index_cache) {
++            if (!ctx->index_res->big_index_cache)
++               ctx->index_res->big_index_cache = CALLOC(LIMA_BIG_INDEX_CACHE_SIZE,
++                                                        sizeof(struct lima_minmax_entry));
++            if (ctx->index_res->big_index_cache && draw->count > 0) {
++               uint64_t key = ((uint64_t)draw->start << 32) |
++                              ((uint64_t)draw->count << 3) | (uint64_t)info->index_size;
++               uint32_t slot = (uint32_t)((key * 11400714819323198485ull) >>
++                                          (64 - LIMA_BIG_INDEX_CACHE_BITS));
++               struct lima_minmax_entry *e = &ctx->index_res->big_index_cache[slot];
++               if (e->key == key) {
++                  ctx->min_index = e->min_index;
++                  ctx->max_index = e->max_index;
++                  needs_indices = false;
++               }
++            }
++         } else {
++            needs_indices = !panfrost_minmax_cache_get(ctx->index_res->index_cache, info->index_size,
++                                                       draw->start, draw->count,
++                                                       &ctx->min_index, &ctx->max_index);
++         }
++      }
+    }
+ 
+    if (needs_indices) {
+       u_vbuf_get_minmax_index(pctx, info, draw, &ctx->min_index, &ctx->max_index);
+-      if (!info->has_user_indices)
+-         panfrost_minmax_cache_add(ctx->index_res->index_cache, info->index_size,
+-                                   draw->start, draw->count,
+-                                   ctx->min_index, ctx->max_index);
++      if (!info->has_user_indices) {
++         if (ctx->index_res->big_index_cache && draw->count > 0) {
++            uint64_t key = ((uint64_t)draw->start << 32) |
++                           ((uint64_t)draw->count << 3) | (uint64_t)info->index_size;
++            uint32_t slot = (uint32_t)((key * 11400714819323198485ull) >>
++                                       (64 - LIMA_BIG_INDEX_CACHE_BITS));
++            struct lima_minmax_entry *e = &ctx->index_res->big_index_cache[slot];
++            e->key = key;
++            e->min_index = ctx->min_index;
++            e->max_index = ctx->max_index;
++            uint32_t end_byte = (draw->start + draw->count) * info->index_size;
++            if (end_byte > ctx->index_res->big_index_max_byte)
++               ctx->index_res->big_index_max_byte = end_byte;
++         } else {
++            panfrost_minmax_cache_add(ctx->index_res->index_cache, info->index_size,
++                                      draw->start, draw->count,
++                                      ctx->min_index, ctx->max_index);
++         }
++      }
+    }
+ 
+    lima_job_add_bo(job, LIMA_PIPE_GP, ctx->index_res->bo, LIMA_SUBMIT_BO_READ);
+--- a/src/gallium/drivers/lima/lima_job.c
++++ b/src/gallium/drivers/lima/lima_job.c
+@@ -98,6 +98,8 @@
+    fb->shift_min = MIN3(fb->shift_w, fb->shift_h, 2);
+ }
+ 
++static uint64_t lima_next_job_id;
++
+ static struct lima_job *
+ lima_job_create(struct lima_context *ctx,
+                 struct pipe_surface *cbuf,
+@@ -111,6 +113,7 @@
+ 
+    s->fd = lima_screen(ctx->base.screen)->fd;
+    s->ctx = ctx;
++   s->id = p_atomic_inc_return(&lima_next_job_id);
+ 
+    s->damage_rect.minx = s->damage_rect.miny = 0xffff;
+    s->damage_rect.maxx = s->damage_rect.maxy = 0;
+@@ -118,9 +121,21 @@
+ 
+    s->clear.depth = 0x00ffffff;
+ 
+-   for (int i = 0; i < 2; i++) {
+-      util_dynarray_init(s->gem_bos + i, s);
+-      util_dynarray_init(s->bos + i, s);
++   if (ctx->bo_index_cache[0] && ctx->bo_index_cache[1]) {
++      s->bo_index_pooled = true;
++      for (int i = 0; i < 2; i++) {
++         util_dynarray_init(s->gem_bos + i, s);
++         util_dynarray_init(s->bos + i, s);
++         s->bo_index[i] = ctx->bo_index_cache[i];
++         ctx->bo_index_cache[i] = NULL;
++      }
++   } else {
++      s->bo_index_pooled = false;
++      for (int i = 0; i < 2; i++) {
++         util_dynarray_init(s->gem_bos + i, s);
++         util_dynarray_init(s->bos + i, s);
++         s->bo_index[i] = _mesa_pointer_hash_table_create(s);
++      }
+    }
+ 
+    util_dynarray_init(&s->vs_cmd_array, s);
+@@ -152,6 +167,19 @@
+    pipe_surface_reference(&job->key.cbuf, NULL);
+    pipe_surface_reference(&job->key.zsbuf, NULL);
+ 
++   if (job->gp_output_bo) {
++      lima_bo_unreference(job->gp_output_bo);
++      job->gp_output_bo = NULL;
++   }
++
++   if (job->bo_index_pooled) {
++      for (int i = 0; i < 2; i++) {
++         _mesa_hash_table_clear(job->bo_index[i], NULL);
++         ctx->bo_index_cache[i] = job->bo_index[i];
++         job->bo_index[i] = NULL;
++      }
++   }
++
+    lima_dump_free(job->dump);
+    job->dump = NULL;
+ 
+@@ -204,20 +232,32 @@
+    return ctx->job;
+ }
+ 
+-bool lima_job_add_bo(struct lima_job *job, int pipe,
+-                     struct lima_bo *bo, uint32_t flags)
++bool lima_job_add_bo_slow(struct lima_job *job, int pipe,
++                          struct lima_bo *bo, uint32_t flags)
+ {
+-   util_dynarray_foreach(job->gem_bos + pipe, struct drm_lima_gem_submit_bo, gem_bo) {
+-      if (bo->handle == gem_bo->handle) {
+-         gem_bo->flags |= flags;
+-         return true;
+-      }
++   struct hash_entry *entry = _mesa_hash_table_search(job->bo_index[pipe], bo);
++   if (entry) {
++      uint32_t idx = (uint32_t)((uintptr_t)entry->data - 1);
++      struct drm_lima_gem_submit_bo *gem_bo =
++         util_dynarray_element(job->gem_bos + pipe, struct drm_lima_gem_submit_bo, idx);
++      gem_bo->flags |= flags;
++      bo->last_job[pipe] = job;
++      bo->last_job_id[pipe] = job->id;
++      bo->last_job_idx[pipe] = idx;
++      bo->last_job_flags[pipe] = gem_bo->flags;
++      return true;
+    }
+ 
++   uintptr_t index = util_dynarray_num_elements(job->gem_bos + pipe, struct drm_lima_gem_submit_bo);
+    struct drm_lima_gem_submit_bo *job_bo =
+       util_dynarray_grow(job->gem_bos + pipe, struct drm_lima_gem_submit_bo, 1);
+    job_bo->handle = bo->handle;
+    job_bo->flags = flags;
++   _mesa_hash_table_insert(job->bo_index[pipe], bo, (void *)(index + 1));
++   bo->last_job[pipe] = job;
++   bo->last_job_id[pipe] = job->id;
++   bo->last_job_idx[pipe] = (uint32_t)index;
++   bo->last_job_flags[pipe] = flags;
+ 
+    struct lima_bo **jbo = util_dynarray_grow(job->bos + pipe, struct lima_bo *, 1);
+    *jbo = bo;
+@@ -277,13 +317,21 @@
+ lima_job_has_bo(struct lima_job *job, struct lima_bo *bo, bool all)
+ {
+    for (int i = 0; i < 2; i++) {
+-      util_dynarray_foreach(job->gem_bos + i, struct drm_lima_gem_submit_bo, gem_bo) {
+-         if (bo->handle == gem_bo->handle) {
+-            if (all || gem_bo->flags & LIMA_SUBMIT_BO_WRITE)
+-               return true;
+-            else
+-               break;
+-         }
++      if (bo->last_job[i] == job && bo->last_job_id[i] == job->id) {
++         struct drm_lima_gem_submit_bo *gem_bo =
++            util_dynarray_element(job->gem_bos + i, struct drm_lima_gem_submit_bo,
++                                  bo->last_job_idx[i]);
++         if (all || gem_bo->flags & LIMA_SUBMIT_BO_WRITE)
++            return true;
++         continue;
++      }
++      struct hash_entry *entry = _mesa_hash_table_search(job->bo_index[i], bo);
++      if (entry) {
++         struct drm_lima_gem_submit_bo *gem_bo =
++            util_dynarray_element(job->gem_bos + i, struct drm_lima_gem_submit_bo,
++                                  (uintptr_t)entry->data - 1);
++         if (all || gem_bo->flags & LIMA_SUBMIT_BO_WRITE)
++            return true;
+       }
+    }
+ 
+@@ -1046,6 +1094,9 @@
+ lima_flush_previous_job_writing_resource(
+    struct lima_context *ctx, struct pipe_resource *prsc)
+ {
++   if (!lima_resource(prsc)->ever_written_by_job)
++      return;
++
+    struct hash_entry *entry = _mesa_hash_table_search(ctx->write_jobs, prsc);
+ 
+    if (entry) {
+@@ -1107,6 +1158,12 @@
+    if (!ctx->write_jobs)
+       return false;
+ 
++   for (int i = 0; i < 2; i++) {
++      ctx->bo_index_cache[i] = _mesa_pointer_hash_table_create(ctx);
++      if (!ctx->bo_index_cache[i])
++         return false;
++   }
++
+    ctx->in_sync_fd = -1;
+ 
+    for (int i = 0; i < 2; i++) {
+--- a/src/gallium/drivers/lima/lima_job.h
++++ b/src/gallium/drivers/lima/lima_job.h
+@@ -28,6 +28,11 @@
+ #include <stdint.h>
+ 
+ #include <util/u_dynarray.h>
++#include <drm-uapi/lima_drm.h>
++
++#include "lima_bo.h"
++
++struct hash_table;
+ 
+ #include <pipe/p_state.h>
+ 
+@@ -62,9 +67,18 @@
+ struct lima_job {
+    int fd;
+    struct lima_context *ctx;
++   uint64_t id;
+ 
+    struct util_dynarray gem_bos[2];
+    struct util_dynarray bos[2];
++   /* BTV9: lima_bo -> índice+1 em gem_bos; a busca linear por desenho custava ~16% da CPU com
++    * milhares de buffers por quadro */
++   struct hash_table *bo_index[2];
++   bool bo_index_pooled;
++
++   /* BTV9: subalocação de gp_output num BO de 2 MB por job em vez de 1 BO por desenho */
++   struct lima_bo *gp_output_bo;
++   uint32_t gp_output_offset;
+ 
+    struct lima_job_key key;
+ 
+@@ -99,8 +113,26 @@
+                                        struct pipe_surface *cbuf,
+                                        struct pipe_surface *zsbuf);
+ 
+-bool lima_job_add_bo(struct lima_job *job, int pipe,
+-                     struct lima_bo *bo, uint32_t flags);
++bool lima_job_add_bo_slow(struct lima_job *job, int pipe,
++                          struct lima_bo *bo, uint32_t flags);
++
++static inline bool
++lima_job_add_bo(struct lima_job *job, int pipe,
++                struct lima_bo *bo, uint32_t flags)
++{
++   if (likely(bo->last_job[pipe] == job && bo->last_job_id[pipe] == job->id)) {
++      if (unlikely((bo->last_job_flags[pipe] & flags) != flags)) {
++         struct drm_lima_gem_submit_bo *gem_bo =
++            util_dynarray_element(job->gem_bos + pipe,
++                                  struct drm_lima_gem_submit_bo,
++                                  bo->last_job_idx[pipe]);
++         gem_bo->flags |= flags;
++         bo->last_job_flags[pipe] = gem_bo->flags;
++      }
++      return true;
++   }
++   return lima_job_add_bo_slow(job, pipe, bo, flags);
++}
+ void *lima_job_create_stream_bo(struct lima_job *job, int pipe,
+                                 unsigned size, uint32_t *va);
+ 
+--- a/src/gallium/drivers/lima/lima_program.c
++++ b/src/gallium/drivers/lima/lima_program.c
+@@ -346,6 +346,7 @@
+    }
+ 
+    memcpy(lima_bo_map(fs->bo), shader, shader_size);
++   fs->shader_address = fs->bo->va | (((const uint32_t *)shader)[0] & 0x1F);
+ 
+    return true;
+ }
+--- a/src/gallium/drivers/lima/lima_resource.c
++++ b/src/gallium/drivers/lima/lima_resource.c
+@@ -302,6 +302,9 @@
+    if (res->index_cache)
+       FREE(res->index_cache);
+ 
++   if (res->big_index_cache)
++      FREE(res->big_index_cache);
++
+    FREE(res);
+ }
+ 
+@@ -709,10 +712,18 @@
+       ptrans->stride = res->levels[level].stride;
+       ptrans->layer_stride = res->levels[level].layer_stride;
+ 
+-      if ((usage & PIPE_MAP_WRITE) && (usage & PIPE_MAP_DIRECTLY))
++      if ((usage & PIPE_MAP_WRITE) && (usage & PIPE_MAP_DIRECTLY)) {
+          panfrost_minmax_cache_invalidate(res->index_cache,
+                                           util_format_get_blocksize(pres->format),
+                                           ptrans->box.x, ptrans->box.width);
++         if (res->big_index_cache && (uint32_t)ptrans->box.x < res->big_index_max_byte) {
++            memset(res->big_index_cache, 0,
++                   LIMA_BIG_INDEX_CACHE_SIZE * sizeof(*res->big_index_cache));
++            res->big_index_max_byte = 0;
++         }
++         res->tex_seq++;
++         lima_context(pctx)->dirty |= LIMA_CONTEXT_DIRTY_TEXTURES;
++      }
+ 
+       return bo->map + res->levels[level].offset +
+          box->z * res->levels[level].layer_stride +
+@@ -786,6 +797,7 @@
+             }
+             res->tiled = false;
+             res->modifier_constant = true;
++            res->tex_seq++;
+             /* Update texture descriptor */
+             ctx->dirty |= LIMA_CONTEXT_DIRTY_TEXTURES;
+          } else {
+@@ -824,6 +836,13 @@
+       panfrost_minmax_cache_invalidate(res->index_cache,
+                                        util_format_get_blocksize(res->base.format),
+                                        ptrans->box.x, ptrans->box.width);
++      if (res->big_index_cache && (uint32_t)ptrans->box.x < res->big_index_max_byte) {
++         memset(res->big_index_cache, 0,
++                LIMA_BIG_INDEX_CACHE_SIZE * sizeof(*res->big_index_cache));
++         res->big_index_max_byte = 0;
++      }
++      res->tex_seq++;
++      ctx->dirty |= LIMA_CONTEXT_DIRTY_TEXTURES;
+    }
+ 
+    pipe_resource_reference(&ptrans->resource, NULL);
+--- a/src/gallium/drivers/lima/lima_resource.h
++++ b/src/gallium/drivers/lima/lima_resource.h
+@@ -47,6 +47,15 @@
+    bool aligned;
+ };
+ 
++#define LIMA_BIG_INDEX_CACHE_BITS 11
++#define LIMA_BIG_INDEX_CACHE_SIZE (1u << LIMA_BIG_INDEX_CACHE_BITS)
++
++struct lima_minmax_entry {
++   uint64_t key;
++   uint32_t min_index;
++   uint32_t max_index;
++};
++
+ struct lima_resource {
+    struct pipe_resource base;
+ 
+@@ -54,9 +63,13 @@
+    struct renderonly_scanout *scanout;
+    struct lima_bo *bo;
+    struct panfrost_minmax_cache *index_cache;
++   struct lima_minmax_entry *big_index_cache;
++   uint32_t big_index_max_byte;
+    uint32_t mrt_pitch;
+    bool tiled;
+    bool modifier_constant;
++   bool ever_written_by_job;
++   uint32_t tex_seq;
+    unsigned full_updates;
+ 
+    struct lima_resource_level levels[LIMA_MAX_MIP_LEVELS];
+--- a/src/gallium/drivers/lima/lima_texture.c
++++ b/src/gallium/drivers/lima/lima_texture.c
+@@ -295,19 +295,38 @@
+    if (!lima_tex->num_samplers || !lima_tex->num_textures)
+       return;
+ 
++   /* do not regenerate texture desc if no change and still in same job */
++   bool same_job = (ctx->tex_desc_job == job && ctx->tex_desc_job_id == job->id);
++   if (!(ctx->dirty & LIMA_CONTEXT_DIRTY_TEXTURES) && same_job)
++      return;
++
+    /* we always need to add texture bo to job */
+    for (int i = 0; i < lima_tex->num_samplers; i++) {
+       struct lima_sampler_view *texture = lima_sampler_view(lima_tex->textures[i]);
+       if (!texture)
+          continue;
+       struct lima_resource *rsc = lima_resource(texture->base.texture);
+-      lima_flush_previous_job_writing_resource(ctx, texture->base.texture);
++      if (unlikely(rsc->ever_written_by_job))
++         lima_flush_previous_job_writing_resource(ctx, texture->base.texture);
+       lima_job_add_bo(job, LIMA_PIPE_PP, rsc->bo, LIMA_SUBMIT_BO_READ);
+    }
+ 
+-   /* do not regenerate texture desc if no change */
+-   if (!(ctx->dirty & LIMA_CONTEXT_DIRTY_TEXTURES))
+-      return;
++   /* BTV9: fast-path para 1 textura já empacotada neste mesmo job */
++   if (lima_tex->num_samplers == 1) {
++      struct lima_sampler_view *sv = lima_sampler_view(lima_tex->textures[0]);
++      struct pipe_sampler_state *smp = lima_tex->samplers[0];
++      if (sv && smp) {
++         struct lima_resource *rsc = lima_resource(sv->base.texture);
++         if (sv->cached_job == job && sv->cached_job_id == job->id &&
++             sv->cached_sampler == smp && sv->cached_rsc_bo == rsc->bo &&
++             sv->cached_rsc_va == rsc->bo->va && sv->cached_tex_seq == rsc->tex_seq) {
++            ctx->tex_desc_va = sv->cached_desc_va;
++            ctx->tex_desc_job = job;
++            ctx->tex_desc_job_id = job->id;
++            return;
++         }
++      }
++   }
+ 
+    unsigned size = lima_tex_list_size;
+    for (int i = 0; i < lima_tex->num_samplers; i++) {
+@@ -318,17 +337,58 @@
+    uint32_t *descs =
+       lima_ctx_buff_alloc(ctx, lima_ctx_buff_pp_tex_desc, size);
+ 
++   uint32_t base_va = lima_ctx_buff_va(ctx, lima_ctx_buff_pp_tex_desc);
+    off_t offset = lima_tex_list_size;
+    for (int i = 0; i < lima_tex->num_samplers; i++) {
+       struct lima_sampler_state *sampler = lima_sampler_state(lima_tex->samplers[i]);
+       struct lima_sampler_view *texture = lima_sampler_view(lima_tex->textures[i]);
+       unsigned desc_size = lima_calc_tex_desc_size(texture);
+ 
+-      descs[i] = lima_ctx_buff_va(ctx, lima_ctx_buff_pp_tex_desc) + offset;
+-      lima_update_tex_desc(ctx, sampler, texture, (void *)descs + offset, desc_size);
++      descs[i] = base_va + offset;
++      if (texture && sampler && desc_size <= sizeof(texture->cached_desc)) {
++         struct lima_resource *rsc = lima_resource(texture->base.texture);
++         if (texture->cached_desc_size != desc_size ||
++             texture->cached_sampler != lima_tex->samplers[i] ||
++             texture->cached_rsc_bo != rsc->bo ||
++             texture->cached_rsc_va != rsc->bo->va ||
++             texture->cached_tex_seq != rsc->tex_seq) {
++            /* Empacota em RAM cacheável (zero leituras em memória DMA WC) */
++            lima_update_tex_desc(ctx, sampler, texture, texture->cached_desc, desc_size);
++            texture->cached_sampler = lima_tex->samplers[i];
++            texture->cached_rsc_bo = rsc->bo;
++            texture->cached_rsc_va = rsc->bo->va;
++            texture->cached_tex_seq = rsc->tex_seq;
++            texture->cached_desc_size = (uint16_t)desc_size;
++         }
++         memcpy((uint8_t *)descs + offset, texture->cached_desc, desc_size);
++      } else {
++         uint32_t tmp_desc[64];
++         void *dst = (desc_size <= sizeof(tmp_desc)) ? (void *)tmp_desc : ((uint8_t *)descs + offset);
++         lima_update_tex_desc(ctx, sampler, texture, dst, desc_size);
++         if (dst == (void *)tmp_desc)
++            memcpy((uint8_t *)descs + offset, tmp_desc, desc_size);
++      }
+       offset += desc_size;
+    }
+ 
++   ctx->tex_desc_va = base_va;
++   ctx->tex_desc_job = job;
++   ctx->tex_desc_job_id = job->id;
++
++   if (lima_tex->num_samplers == 1) {
++      struct lima_sampler_view *sv = lima_sampler_view(lima_tex->textures[0]);
++      if (sv && lima_tex->samplers[0]) {
++         struct lima_resource *rsc = lima_resource(sv->base.texture);
++         sv->cached_job = job;
++         sv->cached_job_id = job->id;
++         sv->cached_sampler = lima_tex->samplers[0];
++         sv->cached_rsc_bo = rsc->bo;
++         sv->cached_rsc_va = rsc->bo->va;
++         sv->cached_tex_seq = rsc->tex_seq;
++         sv->cached_desc_va = base_va;
++      }
++   }
++
+    lima_dump_command_stream_print(
+       job->dump, descs, size, false, "add textures_desc at va %x\n",
+       lima_ctx_buff_va(ctx, lima_ctx_buff_pp_tex_desc));

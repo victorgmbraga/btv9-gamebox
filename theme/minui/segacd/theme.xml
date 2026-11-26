@@ -2,6 +2,6 @@
   <formatVersion>6</formatVersion>
   <include>../minui.xml</include>
   <view name="system">
-    <text name="logoText"><text>Sega CD</text></text>
+    <text name="minui_nome" extra="true"><text>Sega CD</text></text>
   </view>
 </theme>

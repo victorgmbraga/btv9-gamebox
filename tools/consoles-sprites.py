@@ -5,7 +5,9 @@
 # "16-bit", luz "studio". O console.png é a folha inteira: o tema a anima (frameGrid/frameCount/frameRate, fork
 # do ES). "TV e mídia" e Doom vêm do "3D Retro Tech Pack" (Polyy.AI, https://polyyai.itch.io/3d-retro-tech-pack,
 # CC0 1.0): os 30 quadros do GIF giratório do objeto, reduzidos a 96 px e a uma paleta única de 32 cores.
+# A célula 30 (livre) recebe o quadro 0 em preto e branco: é o ícone parado do carrossel (frameIdle no tema).
 #   consoles-sprites.py PACOTE.zip PACOTE_3D.zip PASTA_DO_TEMA [folha.png]
+#   consoles-sprites.py --parado PASTA_DO_TEMA     só refaz a célula 30 das folhas que já estão no tema
 import colorsys, io, os, sys, zipfile
 from PIL import Image
 
@@ -75,6 +77,32 @@ MAPA = {
 }
 
 
+PARADO = 30   # célula do quadro parado (preto e branco)
+# Folhas cujo quadro 0 mostra o objeto de lado: a rotação começa neste quadro (o da frente).
+FRENTE = {"custom-collections": 8, "gb": 8, "nes": 22, "mastersystem": 22, "pcengine": 22, "pcenginecd": 22}
+
+
+def comecar_em(im, inicio):
+    """Reordena os 30 quadros da rotação para começar no quadro inicio"""
+    quadros = [im.crop(((i % 8) * 96, (i // 8) * 96, (i % 8 + 1) * 96, (i // 8 + 1) * 96)) for i in range(30)]
+    nova = im.copy()
+    for i in range(30):
+        x, y = (i % 8) * 96, (i // 8) * 96
+        nova.paste(quadros[(i + inicio) % 30], (x, y))
+    return nova
+
+
+def com_parado(im):
+    """Copia o quadro 0 para a célula PARADO, em tons de cinza (luminância), com o mesmo alfa"""
+    q = im.crop((0, 0, 96, 96))
+    cinza = q.convert("L").convert("RGBA")
+    cinza.putalpha(q.getchannel("A"))
+    x, y = (PARADO % 8) * 96, (PARADO // 8) * 96
+    im.paste((0, 0, 0, 0), (x, y, x + 96, y + 96))
+    im.paste(cinza, (x, y))
+    return im
+
+
 def gif_3d(pacote, nome):
     """Folha 8x4 de 96 px com a rotação do objeto, alfa binário e paleta comum a todos os quadros"""
     gif = Image.open(io.BytesIO(zipfile.ZipFile(pacote).read(f"3D_Retro_Tech_Pack/previews/{nome}.gif")))
@@ -96,6 +124,12 @@ def gif_3d(pacote, nome):
 
 
 def main():
+    if sys.argv[1] == "--parado":
+        for sistema in sorted(os.listdir(sys.argv[2])):
+            arq = os.path.join(sys.argv[2], sistema, "console.png")
+            if os.path.isfile(arq):
+                com_parado(Image.open(arq).convert("RGBA")).save(arq, optimize=True)
+        return
     pacote, pacote_3d, tema = sys.argv[1:4]
     z = zipfile.ZipFile(pacote)
     feitas = []
@@ -115,7 +149,9 @@ def main():
         else:
             print("sem arte:", sistema)
             continue
-        im.save(os.path.join(pasta, "console.png"), optimize=True)
+        if sistema in FRENTE:
+            im = comecar_em(im, FRENTE[sistema])
+        com_parado(im).save(os.path.join(pasta, "console.png"), optimize=True)
         feitas.append(im.crop(((QUADRO % 8) * 96, (QUADRO // 8) * 96, (QUADRO % 8 + 1) * 96, (QUADRO // 8 + 1) * 96))
                       if im.size == (768, 384) else im)
     print(len(feitas), "artes")

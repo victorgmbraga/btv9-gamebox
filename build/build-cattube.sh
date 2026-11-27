@@ -10,7 +10,7 @@
 #   local/cattube/logo.png   logotipo no app: PNG transparente com 256 px de altura ou mais (ou CATTUBE_LOGO)
 #   local/cattube/menu.png   imagem à direita da lista do EmulationStation (até 640x576), instalada pelo --deploy
 . "$(dirname "$0")/common.sh"
-COMMIT=09f89c392ae54c9ee91576acd9dc439084f8fea0
+COMMIT=fb5928205aa1cab804ab3f013416156b44476861
 SRC="$WORK/src/CatTube"
 DEST=/opt/btv9/cattube
 MARCA="$(cd "$HERE/.." && pwd)/local/cattube"

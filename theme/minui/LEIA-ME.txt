@@ -16,5 +16,8 @@ preparadas por tools/consoles-sprites.py. A TV de "TV e mídia" vem do "3D Retro
 (Polyy.AI, https://polyyai.itch.io/3d-retro-tech-pack), licença CC0 1.0.
 Os controles de Mega Drive, Sega CD, Master System, PC Engine e PC Engine CD vêm do pacote
 "controles_prerender_360_v2", fornecido pelo autor do projeto.
+O monitor do Doom (ports/console.png) vem do pacote "crt_doom_estavel", fornecido pelo autor do projeto: o monitor
+bege do 3D Retro Tech Pack (CC0 1.0) com uma captura de DOOM (1993) na tela. A captura é © id Software
+(fonte: Computer History Museum, objeto 500004151) e não faz parte da licença CC0 do modelo.
 
 Fonte: Press Start 2P (CodeMan38), SIL Open Font License 1.1 - ver _inc/PressStart2P-OFL.txt.

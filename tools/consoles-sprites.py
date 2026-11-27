@@ -5,20 +5,22 @@
 # "16-bit", luz "studio". O console.png é a folha inteira: o tema a anima (frameGrid/frameCount/frameRate, fork
 # do ES). "TV e mídia" e Doom vêm do "3D Retro Tech Pack" (Polyy.AI, https://polyyai.itch.io/3d-retro-tech-pack,
 # CC0 1.0): os 30 quadros do GIF giratório do objeto, reduzidos a 96 px e a uma paleta única de 32 cores.
+# O monitor do Doom vem do pacote "crt_doom_estavel" (fornecido pelo autor do projeto): o mesmo monitor bege do
+# 3D Retro Tech Pack com uma tela de DOOM (1993, © id Software), já numa folha 8x4 de 30 quadros de 96 px.
 # Os controles de Mega Drive, Sega CD, Master System, PC Engine e PC Engine CD vêm do pacote
 # "controles_prerender_360_v2" (fornecido pelo autor do projeto): 16 quadros de 96 px numa grade 4x4, 150 ms cada.
 # Vão para as células 0 a 15 da folha 8x4; o theme.xml desses sistemas usa frameCount 16 e frameRate 6.6667.
 # A célula 30 (livre) recebe o quadro 0 em preto e branco: é o ícone parado do carrossel (frameIdle no tema).
-#   consoles-sprites.py PACOTE.zip PACOTE_3D.zip PACOTE_CONTROLES.zip PASTA_DO_TEMA [folha.png]
+#   consoles-sprites.py PACOTE.zip PACOTE_3D.zip PACOTE_CONTROLES.zip PACOTE_DOOM.zip PASTA_DO_TEMA [folha.png]
 #   consoles-sprites.py --parado PASTA_DO_TEMA     só refaz a célula 30 das folhas que já estão no tema
 #   consoles-sprites.py --controles PACOTE_CONTROLES.zip PASTA_DO_TEMA     só refaz os cinco controles do pacote
+#   consoles-sprites.py --doom PACOTE_DOOM.zip PASTA_DO_TEMA     só refaz o monitor do Doom
 import colorsys, io, os, sys, zipfile
 from PIL import Image
 
 QUADRO = 2   # só para a folha de revisão
 MAPA_3D = {
     "midia": "02_crt_tv_portable_cream",
-    "ports": "03_crt_monitor_beige",   # tema do sistema Doom
 }
 
 
@@ -104,6 +106,16 @@ def com_parado(im):
     return im
 
 
+def doom(pacote):
+    """Monitor do Doom (tema ports): folha 8x4 de 30 quadros de 96 px, com alfa binário"""
+    im = Image.open(io.BytesIO(zipfile.ZipFile(pacote).read(
+        "crt_doom_estavel/atlases/crt_doom_atlas_96.png"))).convert("RGBA")
+    if im.size != (768, 384):
+        sys.exit(f"crt_doom: folha de tamanho inesperado {im.size}")
+    im.putalpha(im.getchannel("A").point(lambda v: 255 if v >= 128 else 0))
+    return im
+
+
 def gif_3d(pacote, nome):
     """Folha 8x4 de 96 px com a rotação do objeto, alfa binário e paleta comum a todos os quadros"""
     gif = Image.open(io.BytesIO(zipfile.ZipFile(pacote).read(f"3D_Retro_Tech_Pack/previews/{nome}.gif")))
@@ -135,14 +147,19 @@ def main():
         for sistema, nome in MAPA_CONTROLES.items():
             com_parado(controle(sys.argv[2], nome)).save(os.path.join(sys.argv[3], sistema, "console.png"), optimize=True)
         return
-    pacote, pacote_3d, pacote_controles, tema = sys.argv[1:5]
+    if sys.argv[1] == "--doom":
+        com_parado(doom(sys.argv[2])).save(os.path.join(sys.argv[3], "ports", "console.png"), optimize=True)
+        return
+    pacote, pacote_3d, pacote_controles, pacote_doom, tema = sys.argv[1:6]
     z = zipfile.ZipFile(pacote)
     feitas = []
     for sistema in sorted(os.listdir(tema)):
         pasta = os.path.join(tema, sistema)
         if not os.path.isdir(pasta) or sistema.startswith("_"):
             continue
-        if sistema in MAPA_3D:
+        if sistema == "ports":
+            im = doom(pacote_doom)
+        elif sistema in MAPA_3D:
             im = gif_3d(pacote_3d, MAPA_3D[sistema])
         elif sistema in MAPA_CONTROLES:
             im = controle(pacote_controles, MAPA_CONTROLES[sistema])
@@ -162,12 +179,12 @@ def main():
         feitas.append(im.crop(((QUADRO % 8) * 96, (QUADRO // 8) * 96, (QUADRO % 8 + 1) * 96, (QUADRO // 8 + 1) * 96))
                       if im.size == (768, 384) else im)
     print(len(feitas), "artes")
-    if len(sys.argv) > 5:
+    if len(sys.argv) > 6:
         col = 6
         f = Image.new("RGBA", (col * 192, ((len(feitas) + col - 1) // col) * 192), (0, 0, 0, 255))
         for i, im in enumerate(feitas):
             f.alpha_composite(im.resize((192, 192), Image.NEAREST), ((i % col) * 192, (i // col) * 192))
-        f.save(sys.argv[5])
+        f.save(sys.argv[6])
 
 
 if __name__ == "__main__":

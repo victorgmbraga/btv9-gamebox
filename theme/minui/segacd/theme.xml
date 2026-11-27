@@ -3,5 +3,7 @@
   <include>../minui.xml</include>
   <view name="system">
     <text name="minui_nome" extra="true"><text>Sega CD</text></text>
+    <!-- controle do pacote controles_prerender_360_v2: 16 quadros de 150 ms -->
+    <image name="logo"><frameCount>16</frameCount><frameRate>6.6667</frameRate></image>
   </view>
 </theme>

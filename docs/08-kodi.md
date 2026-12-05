@@ -60,12 +60,29 @@ compilar. Sem eles, o app compila com o nome e a marca do CatTube.
   app, não acompanha. Com a tela em 1080p, a GPU só dá conta de até 30 quadros/s: nos vídeos de 60 quadros/s, um
   perfil do `mpv.conf` descarta um quadro sim, outro não, logo depois do decodificador, e o vídeo segue em 720p a
   30 quadros/s. Medido em 720p60: 268 quadros perdidos em 12 s sem o perfil e nenhum em 30 s com ele. Em 1080p, mesmo
-  a 30 quadros/s, perde ~12% dos quadros: deixe a qualidade do app em 720p.
+  a 30 quadros/s, perde ~12% dos quadros; na prática ficou aceitável, e o app fica em 1080p (o CatTube é compilado sem
+  `CATTUBE_MAX_HEIGHT`). Em 720p não perde nenhum.
 - **Tela preta ao abrir:** o driver do decodificador (`meson-vdec`) tem uma corrida. Quando o aviso de formato do vídeo
   chega entre a reserva dos quadros e o início da captura, ele não religa o decodificador e o vídeo fica sem imagem.
   Medido em uma transmissão ao vivo: 16 de 24 aberturas sem imagem. `build/build-meson-vdec.sh --deploy` compila o
   módulo corrigido (`build/patches/meson-vdec-corrida-src-change.patch`) e o instala em `updates/`, sem apagar o
   original. Depois disso, 24 de 24 aberturas deram imagem. O H.264 que trava no FFmpeg acima pode ser a mesma falha.
-- **Controles:** setas, OK e Voltar do remoto ou de um teclado. O app não lê controle de jogo: o Xbox só serve para
-  fechar (segurar o botão 5 s).
+- **Controles:** setas, OK e Voltar do remoto ou de um teclado. O app não lê controle de jogo: enquanto ele está
+  aberto, o `padteclas.py` (uinput) faz o controle mandar as mesmas teclas do remoto, no app e no player:
+
+  | Controle | Tecla | No app | No player |
+  |---|---|---|---|
+  | direcional / analógico esquerdo | setas | navegar (segurar repete) | ←/→ voltam/avançam 10 s; ↑ controles; ↓ vídeos relacionados |
+  | A | Enter | OK; segurar 0,6 s abre as opções do vídeo | mostra os controles; de novo, pausa |
+  | B | Esc | voltar | fecha o vídeo |
+  | X | Backspace | apaga uma letra na busca (fora dela, volta) | fecha o vídeo |
+  | Y | F2 | opções do vídeo (reproduzir, ir para o canal) | — |
+  | LB / RB | Rewind / Forward | — | −30 s / +30 s |
+  | LT / RT | Previous / Next | — | −90 s / +90 s |
+
+  Para fechar o app: Voltar na tela inicial dele, o botão Xbox segurado (5 s; Home do 8BitDo: 1,5 s) ou o Home do
+  remoto segurado 3 s.
+- **Avançar 10 s às vezes não anda:** o player faz seeks por keyframe, e dentro do trecho já baixado o mpv pode voltar
+  ao keyframe anterior ao destino (medido: um +10 s ficou no lugar e o seguinte andou 12 s). Vale para a seta → do
+  remoto e do controle; os saltos de 30 e 90 s e os recuos funcionam.
 - **Falha ocasional:** o YouTube às vezes recusa o endereço do vídeo (HTTP 403). Abrir o vídeo de novo costuma resolver.

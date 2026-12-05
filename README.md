@@ -13,7 +13,7 @@ numa interface de jogos, controlada só pelo controle:
 - **TV e mídia**: Kodi em português direto na tela, com YouTube, Netflix e Prime Video pelos complementos
   (ver [docs/08-kodi.md](docs/08-kodi.md));
 - **controle remoto original** (2.4 GHz → infravermelho) funcionando como teclado, com Power só
-  desligando se segurado 5 s (ver [docs/09-controle-remoto.md](docs/09-controle-remoto.md));
+  desligando se segurado 5 s e Home segurado 3 s voltando ao menu de jogos (ver [docs/09-controle-remoto.md](docs/09-controle-remoto.md));
 - imagem de abertura no boot; menu, Kodi e YouTube em 1920x1080 (o menu em pixel art 640x360 ampliado 3x) e jogos
   em 1280x720; sem interface gráfica pesada (direto em KMS), log só na RAM e serviços desnecessários desligados:
   ~100 MB de RAM com o menu aberto.

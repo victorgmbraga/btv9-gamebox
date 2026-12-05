@@ -34,7 +34,7 @@ cabo ou a energia da porta USB: use um cabo curto ou um hub com fonte.
 | Botão | Ação |
 |---|---|
 | **Xbox** (aperto curto) | abre o menu do RetroArch: continuar, reiniciar, salvar/carregar estado, controles, fechar |
-| **Xbox segurado 5 s** (Home do 8BitDo: 1,5 s) | fecha o jogo e volta ao EmulationStation (vale também para os jogos nativos). O 8BitDo desliga com o Home segurado por ~3 s, por isso o tempo menor |
+| **Xbox segurado 5 s** (Home do 8BitDo: 1,5 s) | fecha o jogo e volta ao EmulationStation (vale também para os jogos nativos, o Kodi e o YouTube). O 8BitDo desliga com o Home segurado por ~3 s, por isso o tempo menor. No controle remoto, o mesmo vale para o **Home segurado 3 s** |
 
 - No menu do RetroArch também vale o padrão Xbox: A (baixo) confirma, B (direita) volta
   (`menu_swap_ok_cancel_buttons`).
@@ -48,4 +48,7 @@ cabo ou a energia da porta USB: use um cabo curto ou um hub com fonte.
 
 - **OpenTTD** usa mouse: enquanto ele está aberto, o controle vira mouse (`padmouse.py`): analógico
   esquerdo move, A/B clicam, LB/RB roda, direcional/analógico direito rolam o mapa.
+- **YouTube** (CatTube) só entende teclado: enquanto ele está aberto, o controle manda as teclas do controle remoto
+  (`padteclas.py`): direcional/analógico navegam, A = OK, B = Voltar, X apaga na busca, Y abre as opções do vídeo e,
+  no player, LB/RB e LT/RT voltam/avançam 30 s e 90 s (ver [docs/08-kodi.md](08-kodi.md)).
 - **Super Mario 64** e **Banjo-Kazooie** usam o controle direto (layout do N64 adaptado pelos próprios jogos).

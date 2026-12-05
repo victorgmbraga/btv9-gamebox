@@ -1,7 +1,8 @@
 #!/bin/sh
 # YouTube (app CatTubeLite) direto na tela (build/build-cattube.sh). O app só abre em Wayland ou X11: o cage é um
 # compositor mínimo de uma janela, com acesso à tela e aos controles pelo seatd. Renderizador OpenGL: a Mali-450 não
-# tem Vulkan. Sair: Voltar na tela inicial do app ou segurar o botão Xbox 5 s.
+# tem Vulkan. Sair: Voltar na tela inicial do app, segurar o botão Xbox 5 s (8BitDo: 1,5 s) ou o Home do controle
+# remoto 3 s. O app só entende teclado: o padteclas.py faz o controle mandar as teclas do controle remoto.
 export LIBSEAT_BACKEND=seatd WLR_RENDERER=gles2
 export CATTUBE_RENDERER=glow CATTUBE_DATA=/opt/btv9/cattube/assets MPV_HOME=/opt/btv9/cattube-mpv
 # padrão para este aparelho: H.264 até 720p (acima disso, a tela em 1080p perde quadros) e pouca memória de vídeo
@@ -12,6 +13,7 @@ if [ ! -f "$C" ]; then
 fi
 XDG_RUNTIME_DIR=$(mktemp -d /tmp/cattube.XXXXXX)
 export XDG_RUNTIME_DIR
-trap 'rm -rf "$XDG_RUNTIME_DIR"' EXIT
+/usr/bin/python3 /opt/btv9/padteclas.py & PADTECLAS=$!
+trap 'kill $PADTECLAS 2>/dev/null; rm -rf "$XDG_RUNTIME_DIR"' EXIT
 # o cage abre no modo preferido da TV (4K): passa para o 1080p do menu antes de abrir o app (que desenha a 1,5x)
 cd "$HOME" && /usr/bin/cage -- /bin/sh -c 'wlr-randr --output HDMI-A-1 --mode 1920x1080@60 || true; exec /opt/btv9/cattube/cattube'

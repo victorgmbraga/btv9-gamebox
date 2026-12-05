@@ -1,5 +1,5 @@
 [Unit]
-Description=BTV9: segurar botao Xbox 5s fecha o jogo
+Description=BTV9: segurar o botao Xbox 5s (8BitDo 1,5s) ou o Home do controle remoto 3s fecha o jogo
 After=systemd-udev-settle.service
 
 [Service]

@@ -45,7 +45,7 @@ Endereço NEC `0x4040`; todas confirmadas com `evtest` em 2026-11-18.
 | Tecla no controle | Comando | Tecla Linux | Observação |
 |---|---|---|---|
 | Power | `0x4d` | `KEY_POWER` | toque curto ignorado; segurar 5 s desliga (logind) |
-| Home | `0x1a` | `KEY_HOMEPAGE` | |
+| Home | `0x1a` | `KEY_HOMEPAGE` | segurar 3 s fecha o jogo ou app aberto e volta ao EmulationStation |
 | Voltar | `0x42` | `KEY_BACK` | |
 | Menu | `0x45` | `KEY_MENU` | |
 | ↑ ↓ ← → | `0x0b` `0x0e` `0x10` `0x11` | `KEY_UP` `KEY_DOWN` `KEY_LEFT` `KEY_RIGHT` | |
@@ -106,6 +106,14 @@ sem enviar nada (provavelmente "dormindo" ou longe) e voltou ao normal sozinho.
   meson-ir pelo nome, mas o programa usa `/dev/lirc0`; se mudar, ajuste `NEC_LIRC` na unidade.
 - **Um toque no Power longe do aparelho** pode chegar sem as repetições: isso só impede o desligamento, nunca
   o provoca.
+
+## Home segurado: voltar ao EmulationStation
+
+Segurar o **Home por 3 s** fecha o que estiver aberto (Kodi, YouTube, RetroArch ou jogo nativo) e volta ao
+EmulationStation, como o botão Xbox segurado no controle. Quem faz isso é o mesmo `xbox-hold-exit.py`
+(`btv9-hold-exit.service`), que lê o teclado virtual `nec-2g4-remote` além dos controles: o `KEY_HOMEPAGE` tem de
+ficar pressionado por `REMOTE_HOLD_SECS` (3 s). O toque curto continua chegando aos programas (no Kodi, vai para a
+tela inicial dele). Como no Power, se as repetições se perderem a tecla é solta e nada fecha.
 
 ## EmulationStation
 

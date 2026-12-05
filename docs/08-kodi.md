@@ -56,12 +56,13 @@ compilar. Sem eles, o app compila com o nome e a marca do CatTube.
 
 - **Tela:** o app só abre em Wayland ou X11, então `midia/YouTube.sh` usa o compositor `cage` com o `seatd` e força
   1920x1080 (sem isso, a TV vai para 4K). O app desenha numa tela de 1280x720 ampliada 1,5x.
-- **Vídeo:** H.264 até 720p, com o decodificador do S905X (`/opt/btv9/cattube-mpv/mpv.conf`). VP9 em 4K, o padrão do
+- **Vídeo:** H.264 até 1080p, com o decodificador do S905X (`/opt/btv9/cattube-mpv/mpv.conf`). VP9 em 4K, o padrão do
   app, não acompanha. Com a tela em 1080p, a GPU só dá conta de até 30 quadros/s: nos vídeos de 60 quadros/s, um
-  perfil do `mpv.conf` descarta um quadro sim, outro não, logo depois do decodificador, e o vídeo segue em 720p a
-  30 quadros/s. Medido em 720p60: 268 quadros perdidos em 12 s sem o perfil e nenhum em 30 s com ele. Em 1080p, mesmo
-  a 30 quadros/s, perde ~12% dos quadros; na prática ficou aceitável, e o app fica em 1080p (o CatTube é compilado sem
-  `CATTUBE_MAX_HEIGHT`). Em 720p não perde nenhum.
+  perfil do `mpv.conf` descarta um quadro sim, outro não, logo depois do decodificador, e o vídeo segue na mesma
+  resolução a 30 quadros/s. Medido em 720p60: 268 quadros perdidos em 12 s sem o perfil e nenhum em 30 s com ele. Em 1080p, mesmo
+  a 30 quadros/s, perde ~12% dos quadros; na prática ficou aceitável, e o app abre em 1080p. Em 720p não perde nenhum. O
+  `build-cattube.sh` compila com `CATTUBE_MAX_HEIGHT=1080`: o app não oferece nem toca nada acima disso (sem
+  "Melhor"), e uma configuração salva acima vira 1080p.
 - **Tela preta ao abrir:** o driver do decodificador (`meson-vdec`) tem uma corrida. Quando o aviso de formato do vídeo
   chega entre a reserva dos quadros e o início da captura, ele não religa o decodificador e o vídeo fica sem imagem.
   Medido em uma transmissão ao vivo: 16 de 24 aberturas sem imagem. `build/build-meson-vdec.sh --deploy` compila o

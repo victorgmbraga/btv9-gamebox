@@ -5,11 +5,12 @@
 # remoto 3 s. O app só entende teclado: o padteclas.py faz o controle mandar as teclas do controle remoto.
 export LIBSEAT_BACKEND=seatd WLR_RENDERER=gles2
 export CATTUBE_RENDERER=glow CATTUBE_DATA=/opt/btv9/cattube/assets MPV_HOME=/opt/btv9/cattube-mpv
-# padrão para este aparelho: H.264 até 720p (acima disso, a tela em 1080p perde quadros) e pouca memória de vídeo
+# padrão para este aparelho: H.264 em 1080p (o máximo da compilação; perde ~12% dos quadros, 720p não perde nenhum) e
+# pouca memória de vídeo
 C="$HOME/.config/cattube/settings.conf"
 if [ ! -f "$C" ]; then
   mkdir -p "${C%/*}"
-  printf 'max_height=720\ncodec=avc\nhdr=false\nbuffer=64\nregion=BR\n' > "$C"
+  printf 'max_height=1080\ncodec=avc\nhdr=false\nbuffer=64\nregion=BR\n' > "$C"
 fi
 XDG_RUNTIME_DIR=$(mktemp -d /tmp/cattube.XXXXXX)
 export XDG_RUNTIME_DIR

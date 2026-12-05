@@ -1,0 +1,837 @@
+Patch do BTV9 para o OpenMW 0.48.0 (tag openmw-0.48.0), usado pelo Morrowind. Aplicar com: git apply openmw-0.48.0-btv9.patch
+- controllermanager: o A do controle confirma o item destacado pelo direcional (antes só clicava no cursor
+  invisível, e "New" no menu principal não funcionava); mover o analógico esquerdo volta ao clique do cursor.
+- windowmanagerimp: teclado virtual na tela para caixas de texto (nome do personagem etc.), navegável pelo
+  controle: direcional escolhe a tecla, A digita, X apaga, Y espaço, LB/RB maiúsculas, Start OK, B fecha.
+- áudio de vídeo (ffmpeg_decoder, movieaudiofactory, osg-ffmpeg-videoplayer), bsa_file e myguirendermanager:
+  adaptações anteriores do BTV9 para o aparelho.
+
+diff --git a/apps/openmw/mwbase/windowmanager.hpp b/apps/openmw/mwbase/windowmanager.hpp
+index 49b7c87..fe8a7cd 100644
+--- a/apps/openmw/mwbase/windowmanager.hpp
++++ b/apps/openmw/mwbase/windowmanager.hpp
+@@ -346,6 +346,9 @@ namespace MWBase
+             virtual const MWGui::TextColours& getTextColours() = 0;
+ 
+             virtual bool injectKeyPress(MyGUI::KeyCode key, unsigned int text, bool repeat) = 0;
++
++            /// BTV9: controller button (SDL_GameControllerButton) for the on-screen keyboard; true if consumed
++            virtual bool injectOnScreenKeyboardButton(int button) = 0;
+             virtual bool injectKeyRelease(MyGUI::KeyCode key) = 0;
+ 
+             void windowVisibilityChange(bool visible) override = 0;
+diff --git a/apps/openmw/mwgui/windowmanagerimp.cpp b/apps/openmw/mwgui/windowmanagerimp.cpp
+index 17d082b..b15d6c9 100644
+--- a/apps/openmw/mwgui/windowmanagerimp.cpp
++++ b/apps/openmw/mwgui/windowmanagerimp.cpp
+@@ -1,6 +1,7 @@
+ #include "windowmanagerimp.hpp"
+ 
+ #include <algorithm>
++#include <limits>
+ #include <cassert>
+ #include <chrono>
+ #include <thread>
+@@ -14,6 +15,13 @@
+ #include <MyGUI_InputManager.h>
+ #include <MyGUI_Gui.h>
+ #include <MyGUI_ClipboardManager.h>
++#include <MyGUI_Window.h>
++#include <MyGUI_Button.h>
++#include <MyGUI_TextBox.h>
++#include <MyGUI_EditBox.h>
++#include <MyGUI_LayerManager.h>
++
++#include <SDL_gamecontroller.h>
+ 
+ // For BT_NO_PROFILE
+ #include <LinearMath/btQuickprof.h>
+@@ -191,6 +199,16 @@ namespace MWGui
+       , mEncoding(encoding)
+       , mVersionDescription(versionDescription)
+       , mWindowVisible(true)
++      , mOskWindow(nullptr)
++      , mOskPreview(nullptr)
++      , mOskTarget(nullptr)
++      , mOskShiftBtn(nullptr)
++      , mOskSelFrame(nullptr)
++      , mOskRow(1)
++      , mOskCol(0)
++      , mOskVisible(false)
++      , mOskUpper(true)
++      , mOskSuppress(false)
+     {
+         mScalingFactor = std::clamp(Settings::Manager::getFloat("scaling factor", "GUI"), 0.5f, 8.f);
+         mGuiPlatform = new osgMyGUI::Platform(viewer, guiRoot, resourceSystem->getImageManager(),
+@@ -1639,10 +1657,327 @@ namespace MWGui
+ 
+     void WindowManager::onKeyFocusChanged(MyGUI::Widget *widget)
+     {
+-        if (widget && widget->castType<MyGUI::EditBox>(false))
++        MyGUI::EditBox* edit = widget ? widget->castType<MyGUI::EditBox>(false) : nullptr;
++        if (edit)
++        {
+             SDL_StartTextInput();
++            if (!mOskSuppress && edit->getInheritedVisible() && !edit->getEditReadOnly() && !edit->getEditStatic())
++                showOnScreenKeyboard(edit);
++        }
+         else
++        {
+             SDL_StopTextInput();
++        }
++    }
++
++    void WindowManager::createOnScreenKeyboard()
++    {
++        if (mOskWindow)
++            return;
++
++        const int winW = 476;
++        const int winH = 216;
++        mOskWindow = MyGUI::Gui::getInstance().createWidget<MyGUI::Window>(
++            "MW_Dialog", 0, 0, winW, winH, MyGUI::Align::Default, "Popup", "BTV9_OSK");
++        mOskWindow->setVisible(false);
++        mOskWindow->setNeedKeyFocus(false);
++        mOskWindow->setMovable(false);
++
++        mOskPreview = mOskWindow->createWidget<MyGUI::TextBox>(
++            "ProgressText", 10, 8, winW - 56, 22, MyGUI::Align::Left | MyGUI::Align::Top);
++        mOskPreview->setTextAlign(MyGUI::Align::Left | MyGUI::Align::VCenter);
++        mOskPreview->setNeedMouseFocus(false);
++        mOskPreview->setNeedKeyFocus(false);
++
++        auto* closeBtn = mOskWindow->createWidget<MyGUI::Button>(
++            "MW_Button", winW - 42, 6, 32, 24, MyGUI::Align::Right | MyGUI::Align::Top);
++        closeBtn->setCaption("X");
++        closeBtn->setNeedKeyFocus(false);
++        closeBtn->setUserString("osk_action", "close");
++        closeBtn->eventMouseButtonClick += MyGUI::newDelegate(this, &WindowManager::onOskKeyClick);
++
++        const char* rows[4] = {
++            "1234567890",
++            "QWERTYUIOP",
++            "ASDFGHJKL-",
++            "ZXCVBNM'.,"
++        };
++
++        mOskLetterBtns.clear();
++        mOskGrid.assign(5, {});
++        for (int r = 0; r < 4; ++r)
++        {
++            const int y = 36 + r * 32;
++            for (int c = 0; c < 10; ++c)
++            {
++                char ch = rows[r][c];
++                std::string s(1, ch);
++                auto* btn = mOskWindow->createWidget<MyGUI::Button>(
++                    "MW_Button", 10 + c * 46, y, 42, 28, MyGUI::Align::Left | MyGUI::Align::Top);
++                btn->setCaption(s);
++                btn->setNeedKeyFocus(false);
++                btn->setUserString("osk_action", "char");
++                btn->setUserString("osk_char", s);
++                btn->eventMouseButtonClick += MyGUI::newDelegate(this, &WindowManager::onOskKeyClick);
++                mOskGrid[r].push_back(btn);
++                if (ch >= 'A' && ch <= 'Z')
++                    mOskLetterBtns.push_back(btn);
++            }
++        }
++
++        const int y5 = 36 + 4 * 32;
++        auto addSpecial = [&](int x, int w, const char* label, const char* action) -> MyGUI::Button*
++        {
++            auto* btn = mOskWindow->createWidget<MyGUI::Button>(
++                "MW_Button", x, y5, w, 30, MyGUI::Align::Left | MyGUI::Align::Top);
++            btn->setCaption(label);
++            btn->setNeedKeyFocus(false);
++            btn->setUserString("osk_action", action);
++            btn->eventMouseButtonClick += MyGUI::newDelegate(this, &WindowManager::onOskKeyClick);
++            mOskGrid[4].push_back(btn);
++            return btn;
++        };
++
++        mOskShiftBtn = addSpecial(10, 74, "MAI", "shift");
++        addSpecial(88, 126, "ESPACO", "space");
++        addSpecial(218, 86, "APAGAR", "back");
++        addSpecial(308, 76, "LIMPAR", "clear");
++        addSpecial(388, 78, "OK", "ok");
++
++        // Moldura da tecla escolhida pelo direcional do controle (criada por último para ficar por cima)
++        mOskSelFrame = mOskWindow->createWidget<MyGUI::Widget>(
++            "MW_Box", 0, 0, 1, 1, MyGUI::Align::Left | MyGUI::Align::Top);
++        mOskSelFrame->setNeedMouseFocus(false);
++        mOskSelFrame->setNeedKeyFocus(false);
++        selectOnScreenKey(1, 0);
++    }
++
++    void WindowManager::updateOnScreenKeyboardLabels()
++    {
++        for (MyGUI::Button* btn : mOskLetterBtns)
++        {
++            std::string s = btn->getUserString("osk_char");
++            if (!s.empty())
++            {
++                char c = s[0];
++                if (!mOskUpper && c >= 'A' && c <= 'Z')
++                    c = static_cast<char>(c - 'A' + 'a');
++                btn->setCaption(std::string(1, c));
++            }
++        }
++        if (mOskShiftBtn)
++            mOskShiftBtn->setCaption(mOskUpper ? "MAI" : "min");
++        if (mOskPreview && mOskTarget)
++        {
++            mOskPreview->setCaption("Texto: " + mOskTarget->getOnlyText() + "_");
++        }
++    }
++
++    void WindowManager::showOnScreenKeyboard(MyGUI::EditBox* target)
++    {
++        if (!target)
++            return;
++        createOnScreenKeyboard();
++
++        mOskTarget = target;
++        mOskUpper = target->getOnlyText().empty();
++
++        MyGUI::IntSize view = MyGUI::RenderManager::getInstance().getViewSize();
++        MyGUI::IntSize sz = mOskWindow->getSize();
++        int left = std::max(0, (view.width - sz.width) / 2);
++        int top = std::max(0, view.height - sz.height - 10);
++        mOskWindow->setPosition(left, top);
++
++        updateOnScreenKeyboardLabels();
++
++        if (!mOskVisible)
++        {
++            selectOnScreenKey(1, 0); // começa no Q
++            mOskVisible = true;
++            mOskWindow->setVisible(true);
++            MyGUI::InputManager::getInstance().addWidgetModal(mOskWindow);
++        }
++        MyGUI::LayerManager::getInstance().upLayerItem(mOskWindow);
++    }
++
++    void WindowManager::hideOnScreenKeyboard(bool clearFocus)
++    {
++        if (!mOskVisible || !mOskWindow)
++            return;
++        mOskVisible = false;
++        mOskWindow->setVisible(false);
++        MyGUI::InputManager::getInstance().removeWidgetModal(mOskWindow);
++        if (clearFocus)
++        {
++            mOskTarget = nullptr;
++            MyGUI::InputManager::getInstance().setKeyFocusWidget(nullptr);
++        }
++    }
++
++    void WindowManager::onOskKeyClick(MyGUI::Widget* sender)
++    {
++        if (!sender)
++            return;
++        playSound("Menu Click");
++
++        const std::string action = sender->getUserString("osk_action");
++        if (action == "close")
++        {
++            hideOnScreenKeyboard(true);
++            return;
++        }
++        if (!mOskTarget)
++        {
++            hideOnScreenKeyboard(true);
++            return;
++        }
++
++        if (action == "shift")
++        {
++            mOskUpper = !mOskUpper;
++            updateOnScreenKeyboardLabels();
++            return;
++        }
++
++        MyGUI::UString cur = mOskTarget->getOnlyText();
++        if (action == "char")
++        {
++            std::string s = sender->getUserString("osk_char");
++            if (!s.empty())
++            {
++                char c = s[0];
++                if (!mOskUpper && c >= 'A' && c <= 'Z')
++                    c = static_cast<char>(c - 'A' + 'a');
++                cur.push_back(static_cast<MyGUI::UString::value_type>(c));
++                mOskTarget->setOnlyText(cur);
++                mOskTarget->setTextCursor(cur.size());
++                mOskTarget->eventEditTextChange(mOskTarget);
++                if (mOskUpper && s[0] >= 'A' && s[0] <= 'Z')
++                    mOskUpper = false;
++            }
++            updateOnScreenKeyboardLabels();
++        }
++        else if (action == "space")
++        {
++            cur.push_back(' ');
++            mOskTarget->setOnlyText(cur);
++            mOskTarget->setTextCursor(cur.size());
++            mOskTarget->eventEditTextChange(mOskTarget);
++            updateOnScreenKeyboardLabels();
++        }
++        else if (action == "back")
++        {
++            if (!cur.empty())
++            {
++                cur.erase(cur.size() - 1, 1);
++                mOskTarget->setOnlyText(cur);
++                mOskTarget->setTextCursor(cur.size());
++                mOskTarget->eventEditTextChange(mOskTarget);
++                if (cur.empty())
++                    mOskUpper = true;
++            }
++            updateOnScreenKeyboardLabels();
++        }
++        else if (action == "clear")
++        {
++            mOskTarget->setOnlyText("");
++            mOskTarget->setTextCursor(0);
++            mOskTarget->eventEditTextChange(mOskTarget);
++            mOskUpper = true;
++            updateOnScreenKeyboardLabels();
++        }
++        else if (action == "ok")
++        {
++            MyGUI::EditBox* target = mOskTarget;
++            hideOnScreenKeyboard(false);
++            mOskTarget = nullptr;
++            if (target)
++            {
++                mOskSuppress = true;
++                MyGUI::InputManager::getInstance().setKeyFocusWidget(target);
++                target->eventEditSelectAccept(target);
++                mOskSuppress = false;
++            }
++        }
++    }
++
++    void WindowManager::selectOnScreenKey(int row, int col)
++    {
++        if (mOskGrid.empty())
++            return;
++        row = std::clamp(row, 0, static_cast<int>(mOskGrid.size()) - 1);
++        col = std::clamp(col, 0, static_cast<int>(mOskGrid[row].size()) - 1);
++        if (mOskRow < static_cast<int>(mOskGrid.size()) && mOskCol < static_cast<int>(mOskGrid[mOskRow].size()))
++            mOskGrid[mOskRow][mOskCol]->setStateSelected(false);
++        mOskRow = row;
++        mOskCol = col;
++        MyGUI::Button* btn = mOskGrid[row][col];
++        btn->setStateSelected(true);
++        if (mOskSelFrame)
++            mOskSelFrame->setCoord(btn->getCoord().left - 2, btn->getCoord().top - 2,
++                btn->getCoord().width + 4, btn->getCoord().height + 4);
++    }
++
++    bool WindowManager::injectOnScreenKeyboardButton(int button)
++    {
++        if (!mOskVisible || mOskGrid.empty())
++            return false;
++
++        // Ao trocar de linha, vai para a tecla mais próxima na horizontal (a última linha tem teclas largas)
++        auto moveRow = [this](int dr) {
++            int row = std::clamp(mOskRow + dr, 0, static_cast<int>(mOskGrid.size()) - 1);
++            const MyGUI::IntCoord cur = mOskGrid[mOskRow][mOskCol]->getCoord();
++            const int cx = cur.left + cur.width / 2;
++            int best = 0;
++            int bestDist = std::numeric_limits<int>::max();
++            for (size_t i = 0; i < mOskGrid[row].size(); ++i)
++            {
++                const MyGUI::IntCoord c = mOskGrid[row][i]->getCoord();
++                const int d = std::abs(c.left + c.width / 2 - cx);
++                if (d < bestDist)
++                {
++                    bestDist = d;
++                    best = static_cast<int>(i);
++                }
++            }
++            selectOnScreenKey(row, best);
++        };
++        auto pressAction = [this](const std::string& action) {
++            for (MyGUI::Button* btn : mOskGrid.back())
++                if (btn->getUserString("osk_action") == action)
++                {
++                    onOskKeyClick(btn);
++                    return;
++                }
++        };
++
++        switch (button)
++        {
++            case SDL_CONTROLLER_BUTTON_DPAD_UP: moveRow(-1); return true;
++            case SDL_CONTROLLER_BUTTON_DPAD_DOWN: moveRow(1); return true;
++            case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
++            {
++                const int n = static_cast<int>(mOskGrid[mOskRow].size());
++                selectOnScreenKey(mOskRow, (mOskCol + n - 1) % n);
++                return true;
++            }
++            case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
++            {
++                const int n = static_cast<int>(mOskGrid[mOskRow].size());
++                selectOnScreenKey(mOskRow, (mOskCol + 1) % n);
++                return true;
++            }
++            case SDL_CONTROLLER_BUTTON_A:
++                onOskKeyClick(mOskGrid[mOskRow][mOskCol]);
++                return true;
++            case SDL_CONTROLLER_BUTTON_X: pressAction("back"); return true;
++            case SDL_CONTROLLER_BUTTON_Y: pressAction("space"); return true;
++            case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
++            case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: pressAction("shift"); return true;
++            case SDL_CONTROLLER_BUTTON_START: pressAction("ok"); return true;
++            default:
++                return false; // B fecha o teclado (exitCurrentModal); analógico continua movendo o cursor
++        }
+     }
+ 
+     void WindowManager::setEnemy(const MWWorld::Ptr &enemy)
+@@ -1892,6 +2227,11 @@ namespace MWGui
+ 
+     void WindowManager::exitCurrentModal()
+     {
++        if (mOskVisible)
++        {
++            hideOnScreenKeyboard(true);
++            return;
++        }
+         if (!mCurrentModals.empty())
+         {
+             WindowModal* window = mCurrentModals.back();
+diff --git a/apps/openmw/mwgui/windowmanagerimp.hpp b/apps/openmw/mwgui/windowmanagerimp.hpp
+index fed9bd7..2763a81 100644
+--- a/apps/openmw/mwgui/windowmanagerimp.hpp
++++ b/apps/openmw/mwgui/windowmanagerimp.hpp
+@@ -385,6 +385,7 @@ namespace MWGui
+     const MWGui::TextColours& getTextColours() override;
+ 
+     bool injectKeyPress(MyGUI::KeyCode key, unsigned int text, bool repeat=false) override;
++    bool injectOnScreenKeyboardButton(int button) override;
+     bool injectKeyRelease(MyGUI::KeyCode key) override;
+ 
+     const std::string& getVersionDescription() const override;
+@@ -445,6 +446,18 @@ namespace MWGui
+     SoulgemDialog* mSoulgemDialog;
+     MyGUI::ImageBox* mVideoBackground;
+     VideoWidget* mVideoWidget;
++    MyGUI::Window* mOskWindow;
++    MyGUI::TextBox* mOskPreview;
++    MyGUI::EditBox* mOskTarget;
++    MyGUI::Button* mOskShiftBtn;
++    std::vector<MyGUI::Button*> mOskLetterBtns;
++    std::vector<std::vector<MyGUI::Button*>> mOskGrid; // linhas de teclas para o direcional
++    MyGUI::Widget* mOskSelFrame;
++    int mOskRow;
++    int mOskCol;
++    bool mOskVisible;
++    bool mOskUpper;
++    bool mOskSuppress;
+     ScreenFader* mWerewolfFader;
+     ScreenFader* mBlindnessFader;
+     ScreenFader* mHitFader;
+@@ -562,6 +575,13 @@ namespace MWGui
+     void onCursorChange(const std::string& name);
+     void onKeyFocusChanged(MyGUI::Widget* widget);
+ 
++    void createOnScreenKeyboard();
++    void showOnScreenKeyboard(MyGUI::EditBox* target);
++    void hideOnScreenKeyboard(bool clearFocus);
++    void updateOnScreenKeyboardLabels();
++    void onOskKeyClick(MyGUI::Widget* sender);
++    void selectOnScreenKey(int row, int col);
++
+     // Key pressed while playing a video
+     void onVideoKeyPressed(MyGUI::Widget *_sender, MyGUI::KeyCode _key, MyGUI::Char _char);
+ 
+diff --git a/apps/openmw/mwinput/controllermanager.cpp b/apps/openmw/mwinput/controllermanager.cpp
+index adc62a8..41f7081 100644
+--- a/apps/openmw/mwinput/controllermanager.cpp
++++ b/apps/openmw/mwinput/controllermanager.cpp
+@@ -37,6 +37,7 @@ namespace MWInput
+         , mGamepadCursorSpeed(Settings::Manager::getFloat("gamepad cursor speed", "Input"))
+         , mSneakToggleShortcutTimer(0.f)
+         , mGamepadGuiCursorEnabled(true)
++        , mGamepadKeyNavUsed(true)
+         , mGuiCursorEnabled(true)
+         , mJoystickLastUsed(false)
+         , mSneakGamepadShortcut(false)
+@@ -105,6 +106,8 @@ namespace MWInput
+             {
+                 mMouseManager->injectMouseMove(xMove, yMove, mouseWheelMove);
+                 mMouseManager->warpMouse();
++                if (xMove != 0 || yMove != 0)
++                    mGamepadKeyNavUsed = false;
+                 MWBase::Environment::get().getWindowManager()->setCursorActive(true);
+             }
+         }
+@@ -193,6 +196,9 @@ namespace MWInput
+         mJoystickLastUsed = true;
+         if (MWBase::Environment::get().getWindowManager()->isGuiMode())
+         {
++            // BTV9: o teclado virtual (nome do personagem etc.) é navegado pelo direcional
++            if (MWBase::Environment::get().getWindowManager()->injectOnScreenKeyboardButton(arg.button))
++                return;
+             if (gamepadToGuiControl(arg))
+                 return;
+ 
+@@ -305,21 +311,32 @@ namespace MWInput
+         switch (arg.button)
+         {
+             case SDL_CONTROLLER_BUTTON_DPAD_UP:
++                mGamepadKeyNavUsed = true;
+                 key = MyGUI::KeyCode::ArrowUp;
+                 break;
+             case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
++                mGamepadKeyNavUsed = true;
+                 key = MyGUI::KeyCode::ArrowRight;
+                 break;
+             case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
++                mGamepadKeyNavUsed = true;
+                 key = MyGUI::KeyCode::ArrowDown;
+                 break;
+             case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
++                mGamepadKeyNavUsed = true;
+                 key = MyGUI::KeyCode::ArrowLeft;
+                 break;
+             case SDL_CONTROLLER_BUTTON_A:
+                 // If we are using the joystick as a GUI mouse, A must be handled via mouse.
++                // BTV9: unless the left stick has not moved the cursor since the last D-pad use (or ever):
++                // then A accepts the highlighted widget (keyboard navigation, e.g. "New" in the main menu),
++                // falling back to the mouse click when there is nothing to accept.
+                 if (mGamepadGuiCursorEnabled)
+-                    return false;
++                {
++                    if (!mGamepadKeyNavUsed || SDL_IsTextInputActive())
++                        return false;
++                    return MWBase::Environment::get().getWindowManager()->injectKeyPress(MyGUI::KeyCode::Space, 0, false);
++                }
+                 key = MyGUI::KeyCode::Space;
+                 break;
+             case SDL_CONTROLLER_BUTTON_B:
+diff --git a/apps/openmw/mwinput/controllermanager.hpp b/apps/openmw/mwinput/controllermanager.hpp
+index 2472128..14548ef 100644
+--- a/apps/openmw/mwinput/controllermanager.hpp
++++ b/apps/openmw/mwinput/controllermanager.hpp
+@@ -67,6 +67,8 @@ namespace MWInput
+         float mGamepadCursorSpeed;
+         float mSneakToggleShortcutTimer;
+         bool mGamepadGuiCursorEnabled;
++        // BTV9: D-pad (not the left-stick cursor) navigated the GUI last, so A accepts the highlighted widget
++        bool mGamepadKeyNavUsed;
+         bool mGuiCursorEnabled;
+         bool mJoystickLastUsed;
+         bool mSneakGamepadShortcut;
+diff --git a/apps/openmw/mwsound/ffmpeg_decoder.cpp b/apps/openmw/mwsound/ffmpeg_decoder.cpp
+index 997b4e3..a304b1c 100644
+--- a/apps/openmw/mwsound/ffmpeg_decoder.cpp
++++ b/apps/openmw/mwsound/ffmpeg_decoder.cpp
+@@ -8,6 +8,29 @@
+ #include <components/debug/debuglog.hpp>
+ #include <components/vfs/manager.hpp>
+ 
++namespace
++{
++    inline int nbChannelsFromMask(uint64_t mask)
++    {
++        AVChannelLayout ch = {};
++        av_channel_layout_from_mask(&ch, mask);
++        int nb = ch.nb_channels;
++        av_channel_layout_uninit(&ch);
++        return nb > 0 ? nb : 2;
++    }
++
++    inline uint64_t maskFromChannelLayout(const AVChannelLayout& layout)
++    {
++        if (layout.order == AV_CHANNEL_ORDER_NATIVE && layout.u.mask != 0)
++            return layout.u.mask;
++        AVChannelLayout def = {};
++        av_channel_layout_default(&def, layout.nb_channels > 0 ? layout.nb_channels : 2);
++        uint64_t mask = def.u.mask;
++        av_channel_layout_uninit(&def);
++        return mask;
++    }
++}
++
+ namespace MWSound
+ {
+ 
+@@ -124,7 +147,7 @@ bool FFmpeg_Decoder::getAVAudioData()
+             if(!mDataBuf || mDataBufLen < mFrame->nb_samples)
+             {
+                 av_freep(&mDataBuf);
+-                if(av_samples_alloc(&mDataBuf, nullptr, av_get_channel_layout_nb_channels(mOutputChannelLayout),
++                if(av_samples_alloc(&mDataBuf, nullptr, nbChannelsFromMask(mOutputChannelLayout),
+                                     mFrame->nb_samples, mOutputSampleFormat, 0) < 0)
+                     return false;
+                 else
+@@ -159,7 +182,7 @@ size_t FFmpeg_Decoder::readAVAudioData(void *data, size_t length)
+             if(!getAVAudioData())
+                 break;
+             mFramePos = 0;
+-            mFrameSize = mFrame->nb_samples * av_get_channel_layout_nb_channels(mOutputChannelLayout) *
++            mFrameSize = mFrame->nb_samples * nbChannelsFromMask(mOutputChannelLayout) *
+                          av_get_bytes_per_sample(mOutputSampleFormat);
+         }
+ 
+@@ -188,7 +211,7 @@ void FFmpeg_Decoder::open(const std::string &fname)
+ 
+     try
+     {
+-        mFormatCtx->pb = avio_alloc_context(nullptr, 0, 0, this, readPacket, writePacket, seek);
++        mFormatCtx->pb = avio_alloc_context(nullptr, 0, 0, this, readPacket, nullptr, seek);
+         if(!mFormatCtx->pb || avformat_open_input(&mFormatCtx, fname.c_str(), nullptr, nullptr) != 0)
+         {
+             // "Note that a user-supplied AVFormatContext will be freed on failure".
+@@ -256,11 +279,9 @@ void FFmpeg_Decoder::open(const std::string &fname)
+         else
+             mOutputSampleFormat = AV_SAMPLE_FMT_S16;
+ 
+-        mOutputChannelLayout = (*mStream)->codecpar->channel_layout;
+-        if(mOutputChannelLayout == 0)
+-            mOutputChannelLayout = av_get_default_channel_layout(mCodecCtx->channels);
+-
+-        mCodecCtx->channel_layout = mOutputChannelLayout;
++        mOutputChannelLayout = maskFromChannelLayout((*mStream)->codecpar->ch_layout);
++        if (mCodecCtx->ch_layout.nb_channels == 0)
++            av_channel_layout_from_mask(&mCodecCtx->ch_layout, mOutputChannelLayout);
+     }
+     catch(...)
+     {
+@@ -359,10 +380,10 @@ void FFmpeg_Decoder::getInfo(int *samplerate, ChannelConfig *chans, SampleType *
+     else
+     {
+         char str[1024];
+-        av_get_channel_layout_string(str, sizeof(str), mCodecCtx->channels, mCodecCtx->channel_layout);
++        av_channel_layout_describe(&mCodecCtx->ch_layout, str, sizeof(str));
+         Log(Debug::Error) << "Unsupported channel layout: "<< str;
+ 
+-        if(mCodecCtx->channels == 1)
++        if(mCodecCtx->ch_layout.nb_channels == 1)
+         {
+             mOutputChannelLayout = AV_CH_LAYOUT_MONO;
+             *chans = ChannelConfig_Mono;
+@@ -375,23 +396,27 @@ void FFmpeg_Decoder::getInfo(int *samplerate, ChannelConfig *chans, SampleType *
+     }
+ 
+     *samplerate = mCodecCtx->sample_rate;
+-    int64_t ch_layout = mCodecCtx->channel_layout;
+-    if(ch_layout == 0)
+-        ch_layout = av_get_default_channel_layout(mCodecCtx->channels);
++    uint64_t ch_layout = maskFromChannelLayout(mCodecCtx->ch_layout);
+ 
+     if(mOutputSampleFormat != mCodecCtx->sample_fmt ||
+-       mOutputChannelLayout != ch_layout)
++       static_cast<uint64_t>(mOutputChannelLayout) != ch_layout)
+     {
+-        mSwr = swr_alloc_set_opts(mSwr,                   // SwrContext
+-                          mOutputChannelLayout,           // output ch layout
++        AVChannelLayout outCh = {};
++        AVChannelLayout inCh = {};
++        av_channel_layout_from_mask(&outCh, mOutputChannelLayout);
++        av_channel_layout_from_mask(&inCh, ch_layout);
++        int swrRet = swr_alloc_set_opts2(&mSwr,          // SwrContext
++                          &outCh,                         // output ch layout
+                           mOutputSampleFormat,            // output sample format
+-                          mCodecCtx->sample_rate, // output sample rate
+-                          ch_layout,                      // input ch layout
+-                          mCodecCtx->sample_fmt,         // input sample format
+-                          mCodecCtx->sample_rate, // input sample rate
++                          mCodecCtx->sample_rate,         // output sample rate
++                          &inCh,                          // input ch layout
++                          mCodecCtx->sample_fmt,          // input sample format
++                          mCodecCtx->sample_rate,         // input sample rate
+                           0,                              // logging level offset
+-                          nullptr);                          // log context
+-        if(!mSwr)
++                          nullptr);                       // log context
++        av_channel_layout_uninit(&outCh);
++        av_channel_layout_uninit(&inCh);
++        if(swrRet < 0 || !mSwr)
+             throw std::runtime_error("Couldn't allocate SwrContext");
+         int init=swr_init(mSwr);
+         if(init < 0)
+@@ -419,7 +444,7 @@ void FFmpeg_Decoder::readAll(std::vector<char> &output)
+ 
+     while(getAVAudioData())
+     {
+-        size_t got = mFrame->nb_samples * av_get_channel_layout_nb_channels(mOutputChannelLayout) *
++        size_t got = mFrame->nb_samples * nbChannelsFromMask(mOutputChannelLayout) *
+                      av_get_bytes_per_sample(mOutputSampleFormat);
+         const char *inbuf = reinterpret_cast<char*>(mFrameData[0]);
+         output.insert(output.end(), inbuf, inbuf+got);
+@@ -428,7 +453,7 @@ void FFmpeg_Decoder::readAll(std::vector<char> &output)
+ 
+ size_t FFmpeg_Decoder::getSampleOffset()
+ {
+-    int delay = (mFrameSize-mFramePos) / av_get_channel_layout_nb_channels(mOutputChannelLayout) /
++    int delay = (mFrameSize-mFramePos) / nbChannelsFromMask(mOutputChannelLayout) /
+                 av_get_bytes_per_sample(mOutputSampleFormat);
+     return (int)(mNextPts*mCodecCtx->sample_rate) - delay;
+ }
+diff --git a/apps/openmw/mwsound/movieaudiofactory.cpp b/apps/openmw/mwsound/movieaudiofactory.cpp
+index aef8f7f..8b938f0 100644
+--- a/apps/openmw/mwsound/movieaudiofactory.cpp
++++ b/apps/openmw/mwsound/movieaudiofactory.cpp
+@@ -44,7 +44,11 @@ namespace MWSound
+ 
+         size_t getSampleOffset()
+         {
+-            ssize_t clock_delay = (mFrameSize-mFramePos) / av_get_channel_layout_nb_channels(mOutputChannelLayout) /
++            AVChannelLayout outCh = {};
++            av_channel_layout_from_mask(&outCh, mOutputChannelLayout);
++            int nbCh = outCh.nb_channels;
++            av_channel_layout_uninit(&outCh);
++            ssize_t clock_delay = (mFrameSize-mFramePos) / nbCh /
+                                   av_get_bytes_per_sample(mOutputSampleFormat);
+             return (size_t)(mAudioClock*mAudioContext->sample_rate) - clock_delay;
+         }
+diff --git a/components/bsa/bsa_file.cpp b/components/bsa/bsa_file.cpp
+index 4f795ec..22605c6 100644
+--- a/components/bsa/bsa_file.cpp
++++ b/components/bsa/bsa_file.cpp
+@@ -23,6 +23,8 @@
+ 
+ #include "bsa_file.hpp"
+ 
++#include <algorithm>
++
+ #include <components/files/constrainedfilestream.hpp>
+ 
+ #include <cassert>
+diff --git a/components/myguiplatform/myguirendermanager.hpp b/components/myguiplatform/myguirendermanager.hpp
+index b6723db..b44c765 100644
+--- a/components/myguiplatform/myguirendermanager.hpp
++++ b/components/myguiplatform/myguirendermanager.hpp
+@@ -110,7 +110,7 @@ public:
+     /** @see IRenderTarget::getInfo */
+     const MyGUI::RenderTargetInfo& getInfo() const override { return mInfo; }
+ 
+-    bool checkTexture(MyGUI::ITexture* _texture);
++    bool checkTexture(MyGUI::ITexture* _texture) override;
+ 
+     void setViewSize(int width, int height) override;
+ 
+diff --git a/extern/osg-ffmpeg-videoplayer/audiodecoder.cpp b/extern/osg-ffmpeg-videoplayer/audiodecoder.cpp
+index decf57e..6113725 100644
+--- a/extern/osg-ffmpeg-videoplayer/audiodecoder.cpp
++++ b/extern/osg-ffmpeg-videoplayer/audiodecoder.cpp
+@@ -28,6 +28,26 @@ namespace
+     }
+ 
+     const double AUDIO_DIFF_AVG_NB = 20;
++
++    inline int nbChannelsFromMask(uint64_t mask)
++    {
++        AVChannelLayout ch = {};
++        av_channel_layout_from_mask(&ch, mask);
++        int nb = ch.nb_channels;
++        av_channel_layout_uninit(&ch);
++        return nb > 0 ? nb : 2;
++    }
++
++    inline uint64_t maskFromChannelLayout(const AVChannelLayout& layout)
++    {
++        if (layout.order == AV_CHANNEL_ORDER_NATIVE && layout.u.mask != 0)
++            return layout.u.mask;
++        AVChannelLayout def = {};
++        av_channel_layout_default(&def, layout.nb_channels > 0 ? layout.nb_channels : 2);
++        uint64_t mask = def.u.mask;
++        av_channel_layout_uninit(&def);
++        return mask;
++    }
+ }
+ 
+ namespace Video
+@@ -109,9 +129,7 @@ void MovieAudioDecoder::setupFormat()
+ 
+     AVSampleFormat inputSampleFormat = mAudioContext->sample_fmt;
+ 
+-    uint64_t inputChannelLayout = mAudioContext->channel_layout;
+-    if (inputChannelLayout == 0)
+-        inputChannelLayout = av_get_default_channel_layout(mAudioContext->channels);
++    uint64_t inputChannelLayout = maskFromChannelLayout(mAudioContext->ch_layout);
+ 
+     int inputSampleRate = mAudioContext->sample_rate;
+ 
+@@ -124,16 +142,22 @@ void MovieAudioDecoder::setupFormat()
+             || inputChannelLayout != mOutputChannelLayout
+             || inputSampleRate != mOutputSampleRate)
+     {
+-        mAudioResampler->mSwr = swr_alloc_set_opts(mAudioResampler->mSwr,
+-                          mOutputChannelLayout,
++        AVChannelLayout outCh = {};
++        AVChannelLayout inCh = {};
++        av_channel_layout_from_mask(&outCh, mOutputChannelLayout);
++        av_channel_layout_from_mask(&inCh, inputChannelLayout);
++        int swrRet = swr_alloc_set_opts2(&mAudioResampler->mSwr,
++                          &outCh,
+                           mOutputSampleFormat,
+                           mOutputSampleRate,
+-                          inputChannelLayout,
++                          &inCh,
+                           inputSampleFormat,
+                           inputSampleRate,
+                           0,                             // logging level offset
+                           nullptr);                      // log context
+-        if(!mAudioResampler->mSwr)
++        av_channel_layout_uninit(&outCh);
++        av_channel_layout_uninit(&inCh);
++        if(swrRet < 0 || !mAudioResampler->mSwr)
+             fail(std::string("Couldn't allocate SwrContext"));
+         if(swr_init(mAudioResampler->mSwr) < 0)
+             fail(std::string("Couldn't initialize SwrContext"));
+@@ -158,7 +182,7 @@ int MovieAudioDecoder::synchronize_audio()
+         if(fabs(avg_diff) >= mAudioDiffThreshold)
+         {
+             int n = av_get_bytes_per_sample(mOutputSampleFormat) *
+-                    av_get_channel_layout_nb_channels(mOutputChannelLayout);
++                    nbChannelsFromMask(mOutputChannelLayout);
+             sample_skip = ((int)(diff * mAudioContext->sample_rate) * n);
+         }
+     }
+@@ -204,7 +228,7 @@ int MovieAudioDecoder::audio_decode_frame(AVFrame *frame, int &sample_skip)
+                 if(!mDataBuf || mDataBufLen < frame->nb_samples)
+                 {
+                     av_freep(&mDataBuf);
+-                    if(av_samples_alloc(&mDataBuf, nullptr, av_get_channel_layout_nb_channels(mOutputChannelLayout),
++                    if(av_samples_alloc(&mDataBuf, nullptr, nbChannelsFromMask(mOutputChannelLayout),
+                                         frame->nb_samples, mOutputSampleFormat, 0) < 0)
+                         break;
+                     else
+@@ -221,7 +245,7 @@ int MovieAudioDecoder::audio_decode_frame(AVFrame *frame, int &sample_skip)
+             else
+                 mFrameData = &frame->data[0];
+ 
+-            int result = frame->nb_samples * av_get_channel_layout_nb_channels(mOutputChannelLayout) *
++            int result = frame->nb_samples * nbChannelsFromMask(mOutputChannelLayout) *
+                     av_get_bytes_per_sample(mOutputSampleFormat);
+ 
+             /* We have data, return it and come back for more later */
+@@ -298,7 +322,7 @@ size_t MovieAudioDecoder::read(char *stream, size_t len)
+             len1 = std::min<size_t>(len1, -mFramePos);
+ 
+             int n = av_get_bytes_per_sample(mOutputSampleFormat)
+-                    * av_get_channel_layout_nb_channels(mOutputChannelLayout);
++                    * nbChannelsFromMask(mOutputChannelLayout);
+ 
+             /* add samples by copying the first sample*/
+             if(n == 1)
+diff --git a/extern/osg-ffmpeg-videoplayer/videostate.cpp b/extern/osg-ffmpeg-videoplayer/videostate.cpp
+index 096651d..64cfb28 100644
+--- a/extern/osg-ffmpeg-videoplayer/videostate.cpp
++++ b/extern/osg-ffmpeg-videoplayer/videostate.cpp
+@@ -727,7 +727,7 @@ void VideoState::init(std::unique_ptr<std::istream>&& inputstream, const std::st
+     if(!this->stream)
+         throw std::runtime_error("Failed to open video resource");
+ 
+-    AVIOContext *ioCtx = avio_alloc_context(nullptr, 0, 0, this, istream_read, istream_write, istream_seek);
++    AVIOContext *ioCtx = avio_alloc_context(nullptr, 0, 0, this, istream_read, nullptr, istream_seek);
+     if(!ioCtx) throw std::runtime_error("Failed to allocate AVIOContext");
+ 
+     this->format_ctx = avformat_alloc_context();

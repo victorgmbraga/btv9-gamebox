@@ -302,7 +302,7 @@ systemctl reload systemd-logind 2>/dev/null || true
 
 # ---------------------------------------------------------------- boot: splash e 720p
 if [ $BOOT = 1 ]; then
-  etapa "Boot: imagem de abertura e saída fixa em 1280x720"
+  etapa "Boot: imagem de abertura e console em 1280x720 (os jogos também; o menu passa a 1080p)"
   if [ -f /boot/uEnv.txt ]; then
     B=/root/btv9-backup-boot; mkdir -p "$B"
     [ -f "$B/uEnv.txt" ] || cp -a /boot/uEnv.txt "$B/uEnv.txt"

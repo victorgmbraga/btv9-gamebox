@@ -147,6 +147,7 @@ cmd_verify() {
   fi
   [ "$(cat "$e/status" 2>/dev/null)" = connected ] && ok "HDMI conectado" || ruim "HDMI desconectado"
   grep -qx '1280x720' "$e/modes" 2>/dev/null && ok "modo 1280x720 disponível" || ruim "sem modo 1280x720"
+  grep -qx '1920x1080' "$e/modes" 2>/dev/null && ok "modo 1920x1080 disponível" || ruim "sem modo 1920x1080"
   if grep -q 'drm.edid_firmware=' /proc/cmdline; then
     [ "$(wc -c < "$e/edid" 2>/dev/null || echo 0)" = 256 ] && ok "EDID da TV (256 bytes)" || ruim "EDID da TV não carregou"
   fi

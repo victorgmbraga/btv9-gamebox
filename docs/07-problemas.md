@@ -38,6 +38,10 @@ sed -i -E '/^APPEND=/s#$# drm.edid_firmware=HDMI-A-1:edid/btv9-tv.bin#' /boot/uE
 update-initramfs -u                          # o arquivo precisa estar no initramfs (o vídeo sobe antes do disco)
 ```
 
+O script também tira da EDID o timing padrão 1920x1080@60, quando a TV declara o 1080p de TV (VIC 16). O kernel o
+transforma no 1080p de PC da VESA (sincronia negativa, sem VIC no aviso de vídeo), e o SDL e o Kodi usariam esse no
+lugar do 1080p de TV. Sem o arquivo de EDID, o menu fica nesse 1080p de PC; a imagem costuma sair igual.
+
 Depois de reiniciar, `/sys/class/drm/card0-HDMI-A-1/edid` deve ter 256 bytes. O arquivo vale só para aquela TV:
 ao trocar de TV, rode o script de novo (ou tire o `drm.edid_firmware=` do `uEnv.txt`). Para desfazer:
 `cp /boot/uEnv.txt.antes-edid.bak /boot/uEnv.txt && update-initramfs -u`. Se a TV não tiver HF-EEODB e a EDID

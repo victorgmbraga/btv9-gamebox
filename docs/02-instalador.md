@@ -61,7 +61,8 @@ falta, então controles configurados e opções dos jogos não se perdem.
 10. Só deixa em "Jogos nativos" o que está instalado.
 11. **Serviços**: liga ES, hold-exit e o timer de atualização; desliga Bluetooth, rpcbind, NFS, vnstat, rsyslog.
 12. **Boot**: tema do Plymouth, `video=HDMI-A-1:1280x720@60e` e `quiet splash` no `APPEND` do `uEnv.txt`
-    (backup em `/root/btv9-backup-boot`), e refaz o initramfs.
+    (backup em `/root/btv9-backup-boot`), e refaz o initramfs. O console e os jogos ficam nesse 720p; o menu, o Kodi
+    e o YouTube passam a 1080p ao abrir, e a TV troca de modo ao entrar e ao sair de um jogo.
 
 ## Desfazer
 

@@ -333,6 +333,26 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 
 - SuperTux, SuperTuxKart e Wolfenstein 3D saíram do aparelho e do instalador, junto com o núcleo ECWolf.
 
+## 2026-12-05 — Interface em 1080p
+
+- **Menu**: `--resolution 1920 1080` no serviço do ES. O modo pixel continua desenhando em 640x360 e passa a ampliar
+  3x, sem suavização, então a pixel art não muda.
+- **Jogos em 720p**: a linha do kernel continua em `video=HDMI-A-1:1280x720@60e`. Ao abrir um jogo, o ES fecha o SDL,
+  e o SDL devolve o modo do console (720p): os jogos ficam idênticos, no visual e no fps. Em troca, a TV troca de modo
+  ao entrar e ao sair de cada jogo. A outra opção, tudo em 1080p, faria os jogos desenharem 2,25x mais pixels e tiraria
+  os 240p do RetroArch da escala 3x exata.
+- **1080p de PC**: o SDL abria o menu num 1920x1080 com sincronia negativa. Era o modo DMT 0x52 da VESA, que o kernel
+  gera a partir do timing padrão `d1 c0` da EDID e lista antes do 1080p CEA (VIC 16). O SDL e o Kodi guardam só o
+  primeiro modo de cada tamanho e frequência. O `edid-tv.py` passou a tirar esse timing quando a TV declara o VIC 16;
+  testado antes pelo `edid_override` do debugfs.
+- **YouTube (CatTube)**: em 1080p. O app desenha numa tela de 1280x720 e amplia 1,5x, sem mudança no código. O mpv
+  perdia quadros em 1080p: 12% num 1080p30 e um terço num 720p60, contra zero em 720p, com o mesmo vídeo. O gargalo
+  é a GPU desenhando a tela inteira duas vezes por quadro (mpv e `cage`), e o `gpu-dumb-mode` não ajudou. A saída foi
+  um perfil condicional no `mpv.conf` (`vf=fps=30` quando `container-fps` > 31), mais a qualidade do app em 720p. Um
+  limite de quadros por segundo dentro do CatTube faria os vídeos de 60 quadros/s tocarem em 480p, porque o YouTube
+  só tem 30 quadros/s até 480p nesses vídeos.
+- **Kodi**: já estava em 1080p (`videoscreen.screenmode`). Agora usa o 1080p CEA, como o menu.
+
 ## Lições
 
 - Qualquer imagem fantasma ou "tela lavada" neste aparelho é alfa < 255 no framebuffer: confira primeiro o

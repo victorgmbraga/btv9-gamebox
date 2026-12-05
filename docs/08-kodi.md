@@ -25,7 +25,7 @@ O Kodi do Debian decodifica vídeo **na CPU** (o decodificador do S905X, `meson_
 | VP9 | ~160% | 71 °C |
 | HEVC | ~280% | 76 °C |
 
-Todos em tempo real; em 720p (a resolução da tela) sobra mais folga. O Kodi ocupa ~200–250 MB de RAM.
+Todos em tempo real. A interface do Kodi fica em 1080p, a mesma do menu. O Kodi ocupa ~200–250 MB de RAM.
 Com o FFmpeg do Debian, o decodificador do aparelho funciona para VP9 (`vp9_v4l2m2m`, ~290 qps) mas **trava** em
 H.264 e HEVC.
 
@@ -55,9 +55,12 @@ repositório. Coloque-os em `local/cattube/` (`nome.txt`, `logo.png` e `menu.png
 compilar. Sem eles, o app compila com o nome e a marca do CatTube.
 
 - **Tela:** o app só abre em Wayland ou X11, então `midia/YouTube.sh` usa o compositor `cage` com o `seatd` e força
-  1280x720 (sem isso, a TV vai para 4K).
-- **Vídeo:** H.264 até 720p e 30 quadros/s, com o decodificador do S905X (`/opt/btv9/cattube-mpv/mpv.conf`). Medido: sem
-  quadros perdidos depois do início e ~20% de CPU. VP9 em 4K, o padrão do app, não acompanha.
+  1920x1080 (sem isso, a TV vai para 4K). O app desenha numa tela de 1280x720 ampliada 1,5x.
+- **Vídeo:** H.264 até 720p, com o decodificador do S905X (`/opt/btv9/cattube-mpv/mpv.conf`). VP9 em 4K, o padrão do
+  app, não acompanha. Com a tela em 1080p, a GPU só dá conta de até 30 quadros/s: nos vídeos de 60 quadros/s, um
+  perfil do `mpv.conf` descarta um quadro sim, outro não, logo depois do decodificador, e o vídeo segue em 720p a
+  30 quadros/s. Medido em 720p60: 268 quadros perdidos em 12 s sem o perfil e nenhum em 30 s com ele. Em 1080p, mesmo
+  a 30 quadros/s, perde ~12% dos quadros: deixe a qualidade do app em 720p.
 - **Tela preta ao abrir:** o driver do decodificador (`meson-vdec`) tem uma corrida. Quando o aviso de formato do vídeo
   chega entre a reserva dos quadros e o início da captura, ele não religa o decodificador e o vídeo fica sem imagem.
   Medido em uma transmissão ao vivo: 16 de 24 aberturas sem imagem. `build/build-meson-vdec.sh --deploy` compila o

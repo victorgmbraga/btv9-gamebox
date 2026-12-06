@@ -1,0 +1,4 @@
+<advancedsettings version="1.0">
+    <!-- BTV9 (1 GB): fundos guardados em 720p em vez de 1080p; menos memória de textura -->
+    <fanartres>720</fanartres>
+</advancedsettings>

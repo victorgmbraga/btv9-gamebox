@@ -13,7 +13,8 @@ O instalador já deixa:
 - **CEC** (controle remoto da TV pelo HDMI) ligado, mas **sem desligar a TV** ao sair do Kodi
   (`~/.kodi/userdata/peripheral_data/cec_CEC_Adapter.xml`).
 
-As configurações só são copiadas se ainda não existirem (`--reconfigurar` volta ao padrão).
+As configurações só são copiadas se ainda não existirem (`--reconfigurar` volta ao padrão). Com `--kodi-filmes`, ele
+também instala a tela de filmes e séries descrita em [Filmes e séries](#filmes-e-séries-opcional).
 
 ## Desempenho (medido no BTV9, 1080p 30 qps)
 
@@ -42,6 +43,70 @@ Não há apps oficiais para Linux; os complementos do Kodi fazem esse papel:
 O Widevine é instalado pelo **InputStream Helper** (≥ 0.8.6, que suporta ARM 64 bits; exige
 `inputstream.adaptive` ≥ 20.3.5 — o Debian 13 traz o 21.5). Ele baixa o módulo do Google e pede que você aceite
 a licença. Complementos não oficiais podem parar de funcionar quando o serviço muda algo.
+
+## Filmes e séries (opcional)
+
+`sudo ./install.sh --kodi-filmes` deixa o Kodi parecido com o Stremio: a tela inicial mostra fileiras de capas
+(filmes e séries em alta, populares, nos cinemas...), cada título tem a sua página, e o Play abre a lista de fontes. O
+app do Stremio não serve aqui: a versão para Linux (GTK 4 + WebKit) não cabe em 788 MB nem roda bem na Mali-450.
+
+| Complemento | Papel |
+|---|---|
+| Arctic Fuse 2 (skin, repositório do jurialmunkey) | menu lateral Início, Filmes, Séries, Jacktook e Complementos. A Fuse 3 exige o Kodi 22 |
+| TMDb Helper | catálogo, capas e sinopses do TMDb, em português. O Play chama o Jacktook |
+| Jacktook | procura as fontes (complementos do Stremio ligados) e toca |
+
+O instalador baixa, de cada um e das dependências, a versão mais nova que roda no Kodi 21 (~270 MB, uns 5 min pelo
+Wi-Fi). Depois liga tudo no banco de complementos do Kodi (`files/scripts/kodi-filmes.py`) e troca a skin. Também
+instala o repositório oficial do Kodi (`kodi-repository-kodi`, que o Kodi do Debian não traz) e os de cada autor, para
+as atualizações. O banco só existe depois que o Kodi abre pela primeira vez: se ele nunca foi aberto, o instalador
+avisa. Nesse caso, abra o Kodi, saia e rode de novo. Se o Kodi estiver aberto, o instalador fecha ele.
+
+Ajustes para o BTV9 (`files/kodi-filmes`, copiados só se ainda não existirem):
+
+- o menu lateral (`addon_data/script.skinvariables/nodes/skin.arctic.fuse.2/skinvariables-shortcut-sidemenu.json`);
+- sem o desfoque das imagens, que pesa na GPU;
+- sem o destaque no topo da tela inicial: ele vem da biblioteca, que fica vazia ("Sem Resultados");
+- sem o assistente da primeira abertura;
+- no teclado, sem o pedido para instalar o `plugin.program.autocompletion`;
+- fundos guardados em 720p (`advancedsettings.xml`, `fanartres`).
+
+### Fonte dos vídeos
+
+O repositório não traz nenhuma fonte nem chave. Os complementos não oficiais e as fontes de torrent ficam por sua conta.
+Com uma conta de debrid (TorBox, Real-Debrid etc.), o Torrentio funciona como no Stremio:
+
+1. Monte o endereço em `torrentio.strem.fun/configure`, ou use este com a sua chave da TorBox no lugar de `CHAVE`.
+   Ele pede a melhor qualidade que cabe, sem 4K, HDR, remux nem gravação de cinema, e põe os dublados primeiro:
+
+   ```
+   https://torrentio.strem.fun/sort=qualitysize|qualityfilter=4k,brremux,hdrall,dolbyvision,dolbyvisionwithhdr,threed,cam,scr|language=portuguese|debridoptions=nodownloadlinks,nocatalog|torbox=CHAVE/manifest.json
+   ```
+
+2. No Kodi, abra as configurações do Jacktook e vá em **Pesquisar → Stremio: Gerenciamento de complementos →
+   Adicionar Addon Personalizado**. O teclado aparece.
+3. Em vez de digitar no controle, mande o endereço do PC, com ele salvo num arquivo:
+   `ssh root@IP_DO_BTV9 /opt/btv9/kodi-texto.py < torrentio.txt`. O texto não aparece no terminal. O
+   `kodi-texto.py` serve para qualquer teclado aberto no Kodi, como o das chaves de API do YouTube.
+
+### Desempenho (medido no BTV9)
+
+- **Memória:** com a Fuse 2 e os complementos em Python, o Kodi passava de 750 MB e ia quase todo para o swap (1
+  quadro/s). Com duas arenas do malloc (`MALLOC_ARENA_MAX=2` no `midia/Kodi.sh`, que vale para qualquer skin) e os fundos
+  em 720p, fica em ~500 MB.
+- **Navegação:** 28–30 quadros/s nas listas de filmes e 6–15 na tela inicial. A Arctic Horizon 2, testada como
+  alternativa mais leve, fez ~14 quadros/s nas mesmas listas. Parada, a Fuse 2 gasta 15–20% de cada núcleo.
+- **Vídeo:** H.264 1080p toca na CPU, mas o processador chega a 87–90 °C e baixa o clock para 0,67–1,2 GHz. HEVC pesa
+  mais.
+- **Rede:** pelo Wi-Fi de 2,4 GHz, o aparelho baixou ~390 KB/s (~3 Mbit/s) da TorBox e da Cloudflare. Um filme 1080p de
+  3,1 Mbit/s em média não acompanhou o tempo real. Use o cabo de rede e prefira arquivos menores (até uns 2 GB por
+  filme) e sem 60 quadros/s.
+
+### Desfazer
+
+- Voltar à skin padrão: **Configurações → Interface → Skin → Estuary**. Os complementos continuam instalados.
+- Cópias do estado anterior (com o Kodi fechado): `~/.kodi/userdata/guisettings.xml.antes-filmes` e
+  `~/.kodi/userdata/Database/Addons33.db.antes-filmes`.
 
 ## YouTube sem o Kodi (CatTubeLite)
 

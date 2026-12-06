@@ -19,6 +19,7 @@ Opções:
 | `--sem-boot` | não mexe no `/boot` (fica sem imagem de abertura e na resolução que a TV pedir) |
 | `--sem-baixar` | não baixa LibreQuake nem Cave Story |
 | `--reconfigurar` | volta as configurações da pasta do usuário (ES, RetroArch, jogos) ao padrão do repositório |
+| `--kodi-filmes` | Kodi com filmes e séries no estilo do Stremio: Arctic Fuse 2, TMDb Helper e Jacktook ([docs/08-kodi.md](08-kodi.md#filmes-e-séries-opcional)) |
 
 Pode rodar de novo a qualquer momento (`git pull && ./install.sh`): os arquivos do sistema são atualizados
 (o original de cada arquivo substituído fica como `*.antes-btv9`); na pasta do usuário ele só cria o que

@@ -1,0 +1,13 @@
+<settings version="2">
+    <!-- BTV9: assistente da skin e configuração inicial já feitos. A configuração inicial ligaria o desfoque
+         (TMDbHelper.EnableBlur), que pesa na Mali-450; ele fica desligado. -->
+    <setting id="wizard.firstrun" type="bool">true</setting>
+    <setting id="defaultconfig.initdone" type="bool">true</setting>
+    <setting id="tmdbhelper.enablecrop" type="bool">true</setting>
+    <setting id="hub.home.enabledetailedinformation" type="bool">true</setting>
+    <setting id="options.disablebottomtray" type="bool">true</setting>
+    <!-- o destaque do topo da tela inicial vem da biblioteca, que está vazia ("Sem Resultados") -->
+    <setting id="hub.home.disablespotlight" type="bool">true</setting>
+    <!-- o teclado pediria para instalar o plugin.program.autocompletion a cada busca -->
+    <setting id="keyboard.disableautocompletion" type="bool">true</setting>
+</settings>

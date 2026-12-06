@@ -1,0 +1,5 @@
+<settings version="2">
+    <setting id="language">48</setting>
+    <setting id="default_player_movies">jacktook.select.json play_movie</setting>
+    <setting id="default_player_episodes">jacktook.select.json play_episode</setting>
+</settings>

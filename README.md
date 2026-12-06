@@ -10,8 +10,8 @@ numa interface de jogos, controlada só pelo controle:
 - **jogos nativos**: Doom (Freedoom), Quake (LibreQuake), Cave Story, OpenTTD e aventuras do
   ScummVM — todos livres ou gratuitos — e, a partir do **seu** cartucho,
   Super Mario 64 e Banjo-Kazooie;
-- **TV e mídia**: Kodi em português direto na tela, com YouTube, Netflix e Prime Video pelos complementos
-  (ver [docs/08-kodi.md](docs/08-kodi.md));
+- **TV e mídia**: Kodi em português direto na tela, com YouTube, Netflix e Prime Video pelos complementos e,
+  opcionalmente, uma tela de filmes e séries no estilo do Stremio (ver [docs/08-kodi.md](docs/08-kodi.md));
 - **controle remoto original** (2.4 GHz → infravermelho) funcionando como teclado, com Power só
   desligando se segurado 5 s e Home segurado 3 s voltando ao menu de jogos (ver [docs/09-controle-remoto.md](docs/09-controle-remoto.md));
 - imagem de abertura no boot; menu, Kodi e YouTube em 1920x1080 (o menu em pixel art 640x360 ampliado 3x) e jogos

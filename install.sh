@@ -9,6 +9,7 @@
 #   sudo ./install.sh --sem-boot       não mexe no /boot (splash e 720p)
 #   sudo ./install.sh --sem-baixar     não baixa dados de jogos livres da internet (Quake, Cave Story)
 #   sudo ./install.sh --reconfigurar   volta as configurações do usuário (ES, RetroArch, jogos) ao padrão
+#   sudo ./install.sh --kodi-filmes    Kodi com filmes e séries no estilo do Stremio (docs/08-kodi.md)
 # Pode rodar de novo quantas vezes quiser (ex.: depois de instalar o Super Mario 64 ou de trocar o cartão).
 #
 # O que NÃO é feito: Device Tree, u-boot e GPIO ficam como estão; os pacotes do kernel ficam em hold.
@@ -19,7 +20,7 @@ FILES="$REPO_DIR/files"
 CORES_URL=https://buildbot.libretro.com/nightly/linux/aarch64/latest
 CARD=/media/JOGOS
 
-USUARIO="" MINIMO=0 BOOT=1 BAIXAR=1 RECONF=0
+USUARIO="" MINIMO=0 BOOT=1 BAIXAR=1 RECONF=0 KODI_FILMES=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --reconfigurar) RECONF=1; shift;;
@@ -27,7 +28,8 @@ while [ $# -gt 0 ]; do
     --minimo) MINIMO=1; shift;;
     --sem-boot) BOOT=0; shift;;
     --sem-baixar) BAIXAR=0; shift;;
-    -h|--help) sed -n '2,14p' "$0"; exit 0;;
+    --kodi-filmes) KODI_FILMES=1; shift;;
+    -h|--help) sed -n '2,15p' "$0"; exit 0;;
     *) echo "opção desconhecida: $1" >&2; exit 2;;
   esac
 done
@@ -196,6 +198,26 @@ elif [ $BAIXAR = 1 ]; then
     aviso "não foi possível baixar o idioma do Kodi (ele abre em inglês; escolha o idioma no menu dele)"
   fi
   rm -rf "$tmp"
+fi
+
+if [ $KODI_FILMES = 1 ]; then
+  etapa "Kodi: filmes e séries (Arctic Fuse 2, TMDb Helper e Jacktook)"
+  if [ $BAIXAR = 0 ]; then
+    aviso "--sem-baixar: os complementos de filmes e séries do Kodi não foram instalados"
+  else
+    # o Kodi do Debian não traz o repositório oficial (dependências e atualizações dos complementos)
+    apt-get install -y -q --no-install-recommends kodi-repository-kodi
+    # o script fecha o Kodi antes de tudo (ele grava as configurações ao sair); as daqui vêm depois
+    rc=0; python3 -I "$FILES/scripts/kodi-filmes.py" "$CASA" || rc=$?
+    if [ $RECONF = 1 ]; then copiar_arvore "$FILES/kodi-filmes" "$CASA" "$USUARIO"
+    else copiar_arvore "$FILES/kodi-filmes" "$CASA" "$USUARIO" manter; fi
+    chown -R "$USUARIO:$USUARIO" "$CASA/.kodi"
+    case $rc in
+      0) ;;
+      3) aviso "abra o Kodi uma vez (TV e mídia → Kodi), saia dele e rode de novo: sudo ./install.sh --kodi-filmes";;
+      *) aviso "os complementos de filmes e séries do Kodi não foram instalados (veja o erro acima)";;
+    esac
+  fi
 fi
 
 # ---------------------------------------------------------------- cartão de jogos

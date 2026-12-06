@@ -353,6 +353,26 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   só tem 30 quadros/s até 480p nesses vídeos.
 - **Kodi**: já estava em 1080p (`videoscreen.screenmode`). Agora usa o 1080p CEA, como o menu.
 
+## 2026-12-05/06 — Kodi com cara de Stremio
+
+- O Stremio para Linux (Flathub, aarch64) usa GTK 4 e WebKit: não cabe em 788 MB nem roda bem na Mali-450. A
+  alternativa foi Arctic Fuse 2 + TMDb Helper + Jacktook, com o Torrentio por uma conta de debrid. A Fuse 3 exige o
+  Kodi 22.
+- **Memória**: com a Fuse 2 e os complementos em Python, o Kodi passou de 750 MB, foi quase todo para o swap e caiu
+  para 1 quadro/s. O glibc cria até 8 arenas do malloc por núcleo, e cada complemento em Python roda numa thread própria, que pode
+  ganhar uma arena.
+  `MALLOC_ARENA_MAX=2` no `Kodi.sh` e `fanartres` 720 baixaram para ~500 MB e 6–19 quadros/s.
+- **Skins**: nas mesmas listas de filmes, a Fuse 2 fez 28–30 quadros/s e a Arctic Horizon 2, 14. Ficou a Fuse 2, sem o
+  desfoque e sem o destaque da tela inicial (que vinha da biblioteca vazia).
+- **Reprodução**: H.264 1080p na CPU, com o SoC a 87–90 °C e clock entre 0,67 e 1,2 GHz. O gargalo foi o Wi-Fi de
+  2,4 GHz, com ~390 KB/s.
+- **Instalador** (`--kodi-filmes`): o Kodi registra como desligado todo complemento que aparece na pasta sem ter
+  sido instalado por ele (`SyncInstalled`). Por isso o script liga cada um na tabela `installed` do `Addons33.db`, com a origem
+  (repositório), e só depois que o Kodi abriu uma vez e criou o banco. Testado num perfil novo, com `HOME` separado.
+- No teste, o Kodi caía (segfault) ~6 s depois de abrir, com qualquer skin. `PYTHONFAULTHANDLER=1` mostrou o serviço
+  do TMDb Helper lendo uma configuração (`getSettingBool`): o `settings.xml` dele tinha um comentário XML. Sem o
+  comentário, abriu.
+
 ## Lições
 
 - Qualquer imagem fantasma ou "tela lavada" neste aparelho é alfa < 255 no framebuffer: confira primeiro o
@@ -376,3 +396,6 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - Kodi: arquivos de configuração parciais (`guisettings.xml`, `peripheral_data/*.xml`) bastam; ele completa o
   resto. Edite com o Kodi fechado (ele grava tudo ao sair) e feche-o pelo JSON-RPC (`Application.Quit`), não com
   `kill`, para ele salvar as configurações.
+- Kodi 21: nada de comentário XML no `settings.xml` de um complemento em Python (`addon_data/plugin.*`): o Kodi cai
+  quando o complemento lê uma configuração. O da skin aceita comentário.
+- Kodi caindo sem rastro (o relatório pede o gdb): rode com `PYTHONFAULTHANDLER=1` para ver se foi código Python.

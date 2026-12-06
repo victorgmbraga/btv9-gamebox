@@ -12,7 +12,7 @@
 # Resolução máxima do app (CATTUBE_MAX_HEIGHT, padrão 1080): a tela do YouTube é 1080p e a Mali-450 não acompanha mais
 # que isso. O app só oferece essa e as menores (sem "Melhor"), e uma configuração salva acima dela vira 1080p.
 . "$(dirname "$0")/common.sh"
-COMMIT=08b104aa290b5fedb5041d9330cb2228bd7be0e9
+COMMIT=68355c81b48566f5ff8eb6dbd741e6144fb67321
 SRC="$WORK/src/CatTube"
 DEST=/opt/btv9/cattube
 MARCA="$(cd "$HERE/.." && pwd)/local/cattube"

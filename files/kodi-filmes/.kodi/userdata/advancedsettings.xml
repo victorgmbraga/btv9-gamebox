@@ -1,4 +1,11 @@
 <advancedsettings version="1.0">
-    <!-- BTV9 (1 GB): fundos guardados em 720p em vez de 1080p; menos memória de textura -->
+    <!-- BTV9 (1 GB, Mali-450): menos memória de textura e sem redesenhar 60 fps com a tela parada -->
     <fanartres>720</fanartres>
+    <imageres>540</imageres>
+    <splash>false</splash>
+    <gui>
+        <algorithmdirtyregions>3</algorithmdirtyregions>
+        <smartredraw>true</smartredraw>
+        <nofliptimeout>0</nofliptimeout>
+    </gui>
 </advancedsettings>

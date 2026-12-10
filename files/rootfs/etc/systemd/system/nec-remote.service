@@ -1,6 +1,6 @@
 [Unit]
 Description=Controle 2.4 GHz (NEC via meson-ir) -> teclado virtual
-After=systemd-udev-settle.service
+After=systemd-udev-trigger.service
 # BTV9: só em aparelhos com o receptor IR do SoC (meson-ir)
 ConditionPathExists=/dev/lirc0
 

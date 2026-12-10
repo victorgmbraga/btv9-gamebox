@@ -4,7 +4,7 @@ O controle que vem com o BTV9 funciona no Armbian como um **teclado comum**: as 
 testadas, e o **Power só desliga se ficar segurado por 5 s**. Quem faz isso é o serviço `nec-remote`, deste
 repositório, porque os decodificadores de infravermelho do kernel falham com o ruído da linha.
 
-O instalador já deixa tudo pronto (pacote `python3-evdev`, programa, mapa de teclas, serviço e ajuste do
+O instalador já deixa tudo pronto (binário C compilado em `/usr/local/sbin/nec-remote`, mapa de teclas, serviço, regra udev e ajuste do
 logind). A unidade só roda em aparelhos com o receptor IR do SoC (`/dev/lirc0`).
 
 ## Como o sinal chega
@@ -29,7 +29,7 @@ NEC com líder de 9000 µs + 4500 µs.
 
 | Arquivo (no aparelho) | No repositório | Função |
 |---|---|---|
-| `/usr/local/sbin/nec-remote` | `files/rootfs/usr/local/sbin/` | Python 3: lê `/dev/lirc0`, filtra, decodifica NEC, escreve no uinput |
+| `/usr/local/sbin/nec-remote` | `build/daemons/nec-remote.c` | C (sem dependências): lê `/dev/lirc0`, filtra, decodifica NEC, escreve no uinput |
 | `/etc/nec-remote.keymap` | `files/rootfs/etc/` | `address 0x4040` e linhas `<comando hex> KEY_*` |
 | `/etc/systemd/system/nec-remote.service` | `files/rootfs/etc/systemd/system/` | o `ExecStartPre` desliga os protocolos do `rc` do meson-ir |
 | `/etc/systemd/logind.conf.d/50-power-longpress.conf` | `files/rootfs/etc/systemd/logind.conf.d/` | `HandlePowerKey=ignore`, `HandlePowerKeyLongPress=poweroff` |
@@ -110,8 +110,8 @@ sem enviar nada (provavelmente "dormindo" ou longe) e voltou ao normal sozinho.
 ## Home segurado: voltar ao EmulationStation
 
 Segurar o **Home por 3 s** fecha o que estiver aberto (Kodi, YouTube, RetroArch ou jogo nativo) e volta ao
-EmulationStation, como o botão Xbox segurado no controle. Quem faz isso é o mesmo `xbox-hold-exit.py`
-(`btv9-hold-exit.service`), que lê o teclado virtual `nec-2g4-remote` além dos controles: o `KEY_HOMEPAGE` tem de
+EmulationStation, como o botão Xbox segurado no controle. Quem faz isso é o mesmo `btv9-hold-exit`
+(`btv9-hold-exit.service`, compilado de `build/daemons/btv9-hold-exit.c`), que monitora o teclado virtual `nec-2g4-remote` além dos controles via `inotify`: o `KEY_HOMEPAGE` tem de
 ficar pressionado por `REMOTE_HOLD_SECS` (3 s). O toque curto continua chegando aos programas (no Kodi, vai para a
 tela inicial dele). Como no Power, se as repetições se perderem a tecla é solta e nada fecha.
 

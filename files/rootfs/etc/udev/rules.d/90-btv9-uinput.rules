@@ -1,1 +1,3 @@
 KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"
+# Inicia o nec-remote assim que o /dev/lirc0 surgir (evita segurar o boot em systemd-udev-settle)
+KERNEL=="lirc0", SUBSYSTEM=="lirc", TAG+="systemd", ENV{SYSTEMD_WANTS}+="nec-remote.service"

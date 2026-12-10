@@ -1,6 +1,6 @@
 [Unit]
 Description=EmulationStation (BTV9, KMS)
-After=systemd-user-sessions.service sound.target systemd-udev-settle.service
+After=systemd-user-sessions.service sound.target
 Conflicts=getty@tty1.service
 
 [Service]
@@ -17,7 +17,7 @@ StandardError=journal
 ExecStartPre=-+/bin/chvt 1
 # Menu em 1080p: o modo pixel desenha em 640x360 e amplia 3x. O console fica em 720p (linha do kernel), e o SDL devolve
 # esse modo ao abrir um jogo, então os jogos continuam em 1280x720 (a TV troca de modo ao entrar e ao sair).
-ExecStart=/opt/emulationstation/emulationstation --resolution 1920 1080
+ExecStart=/opt/btv9/es-run.sh --resolution 1920 1080
 # BTV9: roda como user; os comandos com + rodam como root
 # ao sair pelo menu (Quit), devolve o console de login no tty1
 ExecStopPost=-+/opt/btv9/es-stoppost.sh

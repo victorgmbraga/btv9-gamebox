@@ -49,6 +49,13 @@ for c in "$@"; do
   echo "== compilando $c"
   run_build btv9-build bash -c "
     set -e
+    # injeta -mcpu=cortex-a53 na compilação sem sobrescrever CFLAGS dos Makefiles dos núcleos
+    mkdir -p /tmp/a53-bin
+    for b in gcc g++ cc c++; do
+      printf '#!/bin/sh\ncase \" \$* \" in *\" -c \"*|*\" -S \"*) exec /usr/bin/%s -mcpu=cortex-a53 \"\$@\";; *) exec /usr/bin/%s \"\$@\";; esac\n' \"\$b\" \"\$b\" > \"/tmp/a53-bin/\$b\"
+      chmod +x \"/tmp/a53-bin/\$b\"
+    done
+    export PATH=/tmp/a53-bin:\$PATH
     cd /work/src/cores/$c/$dir
     make $args -j\$(nproc)
     strip -o /work/build/cores/${c}_libretro.so ${c}_libretro.so

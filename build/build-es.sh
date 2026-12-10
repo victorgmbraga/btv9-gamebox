@@ -14,12 +14,18 @@ if [ "${1:-}" = "--rollback" ]; then
 fi
 
 [ -d "$SRC" ] || git clone --recurse-submodules -b btv9 https://github.com/victorgmbraga/EmulationStation.git "$SRC"
+# aplica o patch de repouso real (0/12 fps) e sem depth buffer se o fork ainda não o tiver
+if git -C "$SRC" apply --check "$HERE/patches/emulationstation-btv9-idle.patch" 2>/dev/null; then
+  git -C "$SRC" apply "$HERE/patches/emulationstation-btv9-idle.patch"
+fi
 need_docker
 mkdir -p "$WORK/build/es"
 run_build btv9-build bash -c '
   set -e
   cd /work/build/es
-  [ -f CMakeCache.txt ] || cmake /work/src/EmulationStation -DCMAKE_BUILD_TYPE=Release -DUSE_MESA_GLES=On -DGLSystem="Embedded OpenGL"
+  [ -f CMakeCache.txt ] || cmake /work/src/EmulationStation -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_C_FLAGS="-mcpu=cortex-a53" -DCMAKE_CXX_FLAGS="-mcpu=cortex-a53" \
+    -DUSE_MESA_GLES=On -DGLSystem="Embedded OpenGL"
   make -j"$(nproc)"
   # o CMake do ES grava o executável na pasta dos fontes
   mv /work/src/EmulationStation/emulationstation emulationstation

@@ -22,6 +22,11 @@ perfil() {      # rede Wi-Fi salva com conexão automática, a usada mais recent
 
 perdido=; desde=; espera=$ESPERA
 while sleep 20; do
+  # caminho rápido sem fork do nmcli nem D-Bus enquanto o Wi-Fi estiver conectado
+  if [ "$(cat "/sys/class/net/$IF/operstate" 2>/dev/null)" = up ]; then
+    perdido=; desde=; espera=$ESPERA
+    continue
+  fi
   if [ "$(estado)" != 30 ] ||
      [ "$(nmcli -g GENERAL.AUTOCONNECT device show "$IF" 2>/dev/null)" != yes ]; then
     perdido=; desde=; espera=$ESPERA

@@ -5,6 +5,7 @@ case "$1" in
   drascula) d=drascula/en;; lure) d=lure-of-the-temptress/en;;
   *) echo "jogo desconhecido: $1" >&2; exit 1;;
 esac
-# alfa 255 na tela (evita a imagem fantasma do OSD do Amlogic)
+# alfa opaco no scanout (XR24, custo zero por quadro; evita a imagem fantasma do OSD do Amlogic)
+. /opt/btv9/gpu-env.sh
 export LD_PRELOAD=/opt/btv9/btv9-opaque.so
 cd "$HOME" && exec /usr/games/scummvm --fullscreen --gfx-mode=opengl --stretch-mode=fit --auto-detect --path="/usr/share/scummvm/$d"

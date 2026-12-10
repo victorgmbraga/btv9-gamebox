@@ -22,8 +22,10 @@ export BTV9_WORK=~/btv9-work             # opcional: onde ficam fontes e compila
 
 | Script | O que faz |
 |---|---|
-| `build/build-es.sh [--deploy\|--rollback]` | EmulationStation do [fork](https://github.com/victorgmbraga/EmulationStation) (branch `btv9`) com GLES 2.0 |
-| `build/build-cores.sh [--deploy\|--rollback] NÚCLEO... \| all` | núcleos libretro com commits conhecidos |
+| `build/build-es.sh [--deploy\|--rollback]` | EmulationStation do [fork](https://github.com/victorgmbraga/EmulationStation) (branch `btv9`) com GLES 2.0, `-mcpu=cortex-a53` e patch de repouso (`emulationstation-btv9-idle.patch`) |
+| `build/build-mesa.sh [--deploy\|--rollback]` | Mesa 25.0.7 (driver Lima otimizado para Mali-450, OpenGL 2.1 + GLES 2 + Wayland) em `/opt/btv9/mesa` |
+| `build/build-sdl2.sh [--deploy\|--rollback]` | SDL2 2.32.4 com escalonador KMS em hardware (`BTV9_KMS_HEIGHT`) em `/opt/btv9/sdl2` |
+| `build/build-cores.sh [--deploy\|--rollback] NÚCLEO... \| all` | núcleos libretro com `-mcpu=cortex-a53` e commits conhecidos |
 | `build/build-sm64.sh ROM [--deploy]` | Super Mario 64 (sm64ex `d7ca2c0` + patch) |
 | `build/build-lighthouse.sh [--deploy]` | Banjo-Kazooie (Lighthouse `9ad3b27` + patch GL 2.1, `-mcpu=cortex-a53`) |
 | `build/build-mupen64plus.sh [--deploy]` | Nintendo 64: mupen64plus 2.6.0 em `/opt/btv9/mupen64plus` (recompilador ARM64, vídeo Rice GLES2 + patch 4:3, RSP HLE, sem Vulkan) |

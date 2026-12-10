@@ -36,7 +36,8 @@ falta, então controles configurados e opções dos jogos não se perdem.
    | Onde | O quê |
    |---|---|
    | `/opt/btv9/ra.sh` | abre um jogo no RetroArch (procura o núcleo compilado antes do do Debian; troca MAME 2003 → 2003-Plus para os jogos de `mame2003plus.txt`) |
-   | `/opt/btv9/xbox-hold-exit.py` + `btv9-hold-exit.service` | segurar o botão Xbox 5 s (Home do 8BitDo: 1,5 s) ou o Home do controle remoto 3 s fecha qualquer jogo ou app |
+   | `/opt/btv9/btv9-hold-exit` + `btv9-hold-exit.service` | daemon em C (inotify, sem polling): segurar o botão Xbox 5 s (8BitDo: 1,5 s) ou o Home do controle remoto 3 s fecha qualquer jogo ou app |
+   | `/opt/btv9/gpu-env.sh` + `/opt/btv9/es-run.sh` | ativa automaticamente `/opt/btv9/mesa` (Lima otimizado) e `/opt/btv9/sdl2` (escalonador KMS) quando instalados |
    | `/opt/btv9/wifi.sh` | backend do menu WI-FI do EmulationStation (nmcli) |
    | `/opt/btv9/wifi-watchdog.sh` + `btv9-wifi-watchdog.service` | reativa a rede salva quando o NetworkManager desiste de reconectar |
    | `/opt/btv9/es-update.sh` + `btv9-es-update.timer` | baixa versões novas do EmulationStation do GitHub (instala no próximo início; volta sozinho se a nova cair) e atualiza o Debian pelo menu |
@@ -46,11 +47,13 @@ falta, então controles configurados e opções dos jogos não se perdem.
    | `/etc/sudoers.d/btv9-*` | o ES pode desligar, reiniciar, mexer no Wi-Fi e atualizar — só esses comandos |
    | `journald.conf.d`, `apt-daily*.d`, `man-db*.d` | log só na RAM; tarefas do apt com prioridade mínima e 40 min depois de ligar |
    | `modprobe.d/btv9-no-bluetooth.conf` | o Bluetooth desta placa não funciona (timeout); fica desligado |
+   | `sysctl.d/99-btv9-perf.conf`, `tmpfiles.d/btv9-zswap.conf` | `zswap` desligado (sem compressão dupla com o `zram` em `lz4`) e `vm.page-cluster=0` |
+   | `NetworkManager/conf.d/btv9-wifi-powersave.conf` | mantém `wifi.powersave = 2` (desligado) no `brcmfmac` após reconexões |
    | `modprobe.d/btv9-brcmfmac.conf` | o firmware do Wi-Fi não troca de ponto de acesso sozinho (`roamoff=1`) |
    | `/usr/share/plymouth/themes/btv` | imagem de abertura |
    | `~/.emulationstation`, `~/.config/retroarch` | sistemas, controles, menu RGUI com as cores do tema, opções de cada núcleo |
 
-5. Compila `/opt/btv9/btv9-opaque.so` (um arquivo C) — ver docs/07, "imagem fantasma".
+5. Compila em C `/opt/btv9/btv9-opaque.so` (`XR24` sem custo por quadro — ver docs/07), `/opt/btv9/btv9-hold-exit` e `/usr/local/sbin/nec-remote`.
 6. **Núcleos** que o Debian não tem (PCSX ReARMed, FBNeo, MAME 2003/Plus, Stella, PCE Fast,
    Genesis Plus GX com CHD, NXEngine, TyrQuake): baixa do
    [buildbot do libretro](https://buildbot.libretro.com/nightly/linux/aarch64/latest/) para
@@ -60,8 +63,8 @@ falta, então controles configurados e opções dos jogos não se perdem.
 8. **Cartão de jogos** `JOGOS` no `/etc/fstab` (`/media/JOGOS`), cria as pastas e copia o Freedoom.
 9. **Jogos livres** para o cartão: LibreQuake e Cave Story.
 10. Só deixa em "Jogos nativos" o que está instalado.
-11. **Serviços**: liga ES, hold-exit e o timer de atualização; desliga Bluetooth, rpcbind, NFS, vnstat, rsyslog.
-12. **Boot**: tema do Plymouth, `video=HDMI-A-1:1280x720@60e` e `quiet splash` no `APPEND` do `uEnv.txt`
+11. **Serviços**: liga ES, hold-exit, wifi-watchdog, nec-remote e o timer de atualização; desliga Bluetooth, rpcbind, NFS, vnstat, rsyslog, openvpn, rng-tools, cron, e2scrub, logrotate, dpkg-db-backup e NetworkManager-wait-online (e move o watchdog do CatTube para dentro do `YouTube.sh`).
+12. **Boot**: tema do Plymouth, `video=HDMI-A-1:1280x720@60e`, `zswap.enabled=0` e `quiet splash` no `APPEND` do `uEnv.txt`
     (backup em `/root/btv9-backup-boot`), e refaz o initramfs. O console e os jogos ficam nesse 720p; o menu, o Kodi
     e o YouTube passam a 1080p ao abrir, e a TV troca de modo ao entrar e ao sair de um jogo.
 

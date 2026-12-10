@@ -22,6 +22,13 @@ run_build -e GTA2_IN_CONTAINER=1 btv9-build bash -c '
   set -e
   apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
     clang lld llvm ninja-build curl bzip2 file binutils >/dev/null
+  # injeta -mcpu=cortex-a53 na compilação sem alterar as flags obrigatórias do motor gta2_re
+  mkdir -p /tmp/a53-bin
+  for b in clang clang++; do
+    printf '#!/bin/sh\ncase " $* " in *" -c "*|*" -S "*) exec /usr/bin/%s -mcpu=cortex-a53 "$@";; *) exec /usr/bin/%s "$@";; esac\n' "$b" "$b" > "/tmp/a53-bin/$b"
+    chmod +x "/tmp/a53-bin/$b"
+  done
+  export PATH=/tmp/a53-bin:$PATH
   cd /work/src/gta2
   ./scripts/build_native.sh --preset release -j "$(nproc)"
 '

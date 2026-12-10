@@ -11,7 +11,7 @@
             {
                 "label": "Filmes em alta",
                 "icon": "special://skin/extras/icons/shapes.png",
-                "path": "plugin://plugin.video.themoviedb.helper/?info=trending_week&tmdb_type=movie&widget=true&reload=$INFO[Window(Home).Property(TMDbHelper.Widgets.Reload)]",
+                "path": "plugin://plugin.video.themoviedb.helper/?info=trending_week&tmdb_type=movie&widget=true&limit=10&reload=$INFO[Window(Home).Property(TMDbHelper.Widgets.Reload)]",
                 "target": "videos",
                 "widget_style": "Poster",
                 "guid": "guid-d97fffb3"
@@ -19,26 +19,10 @@
             {
                 "label": "Séries em alta",
                 "icon": "special://skin/extras/icons/shapes.png",
-                "path": "plugin://plugin.video.themoviedb.helper/?info=trending_week&tmdb_type=tv&widget=true&reload=$INFO[Window(Home).Property(TMDbHelper.Widgets.Reload)]",
+                "path": "plugin://plugin.video.themoviedb.helper/?info=trending_week&tmdb_type=tv&widget=true&limit=10&reload=$INFO[Window(Home).Property(TMDbHelper.Widgets.Reload)]",
                 "target": "videos",
                 "widget_style": "Poster",
                 "guid": "guid-311cc3c5"
-            },
-            {
-                "label": "Filmes populares",
-                "icon": "special://skin/extras/icons/shapes.png",
-                "path": "plugin://plugin.video.themoviedb.helper/?info=popular&tmdb_type=movie&widget=true&reload=$INFO[Window(Home).Property(TMDbHelper.Widgets.Reload)]",
-                "target": "videos",
-                "widget_style": "Poster",
-                "guid": "guid-67eb78fb"
-            },
-            {
-                "label": "Séries populares",
-                "icon": "special://skin/extras/icons/shapes.png",
-                "path": "plugin://plugin.video.themoviedb.helper/?info=popular&tmdb_type=tv&widget=true&reload=$INFO[Window(Home).Property(TMDbHelper.Widgets.Reload)]",
-                "target": "videos",
-                "widget_style": "Poster",
-                "guid": "guid-56683829"
             }
         ]
     },
@@ -51,9 +35,17 @@
         "guid": "guid-7625b871",
         "widgets": [
             {
+                "label": "Filmes populares",
+                "icon": "special://skin/extras/icons/shapes.png",
+                "path": "plugin://plugin.video.themoviedb.helper/?info=popular&tmdb_type=movie&widget=true&limit=12&reload=$INFO[Window(Home).Property(TMDbHelper.Widgets.Reload)]",
+                "target": "videos",
+                "widget_style": "Poster",
+                "guid": "guid-67eb78fb"
+            },
+            {
                 "label": "Nos cinemas",
                 "icon": "special://skin/extras/icons/shapes.png",
-                "path": "plugin://plugin.video.themoviedb.helper/?info=now_playing&tmdb_type=movie&widget=true&reload=$INFO[Window(Home).Property(TMDbHelper.Widgets.Reload)]",
+                "path": "plugin://plugin.video.themoviedb.helper/?info=now_playing&tmdb_type=movie&widget=true&limit=12&reload=$INFO[Window(Home).Property(TMDbHelper.Widgets.Reload)]",
                 "target": "videos",
                 "widget_style": "Poster",
                 "guid": "guid-fe0a7a86"
@@ -61,7 +53,7 @@
             {
                 "label": "Mais bem avaliados",
                 "icon": "special://skin/extras/icons/shapes.png",
-                "path": "plugin://plugin.video.themoviedb.helper/?info=top_rated&tmdb_type=movie&widget=true&reload=$INFO[Window(Home).Property(TMDbHelper.Widgets.Reload)]",
+                "path": "plugin://plugin.video.themoviedb.helper/?info=top_rated&tmdb_type=movie&widget=true&limit=12&reload=$INFO[Window(Home).Property(TMDbHelper.Widgets.Reload)]",
                 "target": "videos",
                 "widget_style": "Poster",
                 "guid": "guid-a8c5df88"
@@ -69,7 +61,7 @@
             {
                 "label": "Em breve",
                 "icon": "special://skin/extras/icons/shapes.png",
-                "path": "plugin://plugin.video.themoviedb.helper/?info=upcoming&tmdb_type=movie&widget=true&reload=$INFO[Window(Home).Property(TMDbHelper.Widgets.Reload)]",
+                "path": "plugin://plugin.video.themoviedb.helper/?info=upcoming&tmdb_type=movie&widget=true&limit=12&reload=$INFO[Window(Home).Property(TMDbHelper.Widgets.Reload)]",
                 "target": "videos",
                 "widget_style": "Poster",
                 "guid": "guid-c533ba31"
@@ -85,9 +77,17 @@
         "guid": "guid-bef99584",
         "widgets": [
             {
+                "label": "Séries populares",
+                "icon": "special://skin/extras/icons/shapes.png",
+                "path": "plugin://plugin.video.themoviedb.helper/?info=popular&tmdb_type=tv&widget=true&limit=12&reload=$INFO[Window(Home).Property(TMDbHelper.Widgets.Reload)]",
+                "target": "videos",
+                "widget_style": "Poster",
+                "guid": "guid-56683829"
+            },
+            {
                 "label": "No ar esta semana",
                 "icon": "special://skin/extras/icons/shapes.png",
-                "path": "plugin://plugin.video.themoviedb.helper/?info=on_the_air&tmdb_type=tv&widget=true&reload=$INFO[Window(Home).Property(TMDbHelper.Widgets.Reload)]",
+                "path": "plugin://plugin.video.themoviedb.helper/?info=on_the_air&tmdb_type=tv&widget=true&limit=12&reload=$INFO[Window(Home).Property(TMDbHelper.Widgets.Reload)]",
                 "target": "videos",
                 "widget_style": "Poster",
                 "guid": "guid-20541602"
@@ -95,7 +95,7 @@
             {
                 "label": "Mais bem avaliadas",
                 "icon": "special://skin/extras/icons/shapes.png",
-                "path": "plugin://plugin.video.themoviedb.helper/?info=top_rated&tmdb_type=tv&widget=true&reload=$INFO[Window(Home).Property(TMDbHelper.Widgets.Reload)]",
+                "path": "plugin://plugin.video.themoviedb.helper/?info=top_rated&tmdb_type=tv&widget=true&limit=12&reload=$INFO[Window(Home).Property(TMDbHelper.Widgets.Reload)]",
                 "target": "videos",
                 "widget_style": "Poster",
                 "guid": "guid-76faca58"

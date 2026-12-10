@@ -373,6 +373,44 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   do TMDb Helper lendo uma configuração (`getSettingBool`): o `settings.xml` dele tinha um comentário XML. Sem o
   comentário, abriu.
 
+## 2026-12-10 — Otimização geral de desempenho (boot, idle, RAM, GPU, mídia e emuladores)
+
+- **Boot, memória e Wi-Fi:** removidos serviços ociosos do Armbian (`armbian-hardware-monitor`, `armbian-ramlog`,
+  `armbian-zram-config` permaneceu para o swap com `lz4` e `zswap.enabled=0` no kernel para evitar compressão dupla),
+  `systemd-udev-settle` saiu das dependências do ES/daemons, `99-btv9-perf.conf` (`page-cluster=0`, `swappiness=100`,
+  `watermark_boost_factor=0`, `watermark_scale_factor=125`) e `wifi.powersave = 2` no NetworkManager. Boot caiu de
+  **19,43 s** (13,58 s userspace) para **12,61 s** (7,33 s userspace).
+- **Daemons em C e watchdog sob demanda:** `btv9-hold-exit.c` (`inotify` + `poll(-1)`) e `nec-remote.c` substituíram
+  os equivalentes em Python; `cattube-watchdog.py` saiu de serviço fixo para rodar só dentro do `YouTube.sh`, e o
+  `wifi-watchdog.sh` passou a checar `/sys/class/net/$IF/operstate` antes de chamar `nmcli`. RAM dos 3 daemons caiu de
+  **41,9 MB** para **~2,6–5 MB** (hold-exit 1,1 MB, nec-remote 1,3 MB).
+- **Mali-450, XR24 e Mesa/SDL2 dedicados:**
+  - `btv9-opaque.so` reescrito para trocar `AR24 → XR24` (e `AB24 → XB24`) uma única vez no `ioctl(DRM_IOCTL_MODE_ADDFB2)`,
+    zerando o passe `glClear` por quadro.
+  - `build/build-mesa.sh` compila Mesa 25.0.7 só com `lima` + Wayland + OpenGL 2.1/GLES 2 (sem LLVM/swrast/Vulkan) em
+    `/opt/btv9/mesa`, carregado por `gpu-env.sh`. Em `mpv + cage`, economizou **44,8 MB** de RAM (166,3 → 121,5 MB) e
+    reduziu o ES de **127,8 MB** para **~45–80 MB**.
+  - `build/build-sdl2.sh` compila SDL2 2.32.4 com scaler KMS (`BTV9_KMS_HEIGHT=480` no N64 quando instalado).
+- **EmulationStation parado (idle):** patch `emulationstation-btv9-idle.patch` ativa `PowerSaverMode=enhanced` (0 fps
+  na lista estática / `dim`, 12 fps no carrossel), `SDL_GL_DEPTH_SIZE=0` e corrige bug upstream em `PowerSaver.cpp`
+  (`mWakeupTimeout > 0 && mWakeupTimeout < mMode`, que desligava o PowerSaver ao entrar na proteção de tela `dim`).
+  GPU em repouso caiu de **744 MHz** para **125 MHz**, temperatura de **75 °C** para **58–64 °C** e load de ~1,5 para
+  ~0,39.
+- **Emuladores e compilação `-mcpu=cortex-a53`:** `-mcpu=cortex-a53` nos builds de ES, núcleos (`pcsx_rearmed`,
+  `tyrquake`), GTA 2 e daemons C; `audio_resampler="cc"`, `video_threaded="true"` por núcleo (PS1, MAME, Quake),
+  `gpu_thread_rendering="async"` + `spu_thread="enabled"` no PCSX-ReARMed, e 16 bits / interpolação leve no FBNeo.
+- **Kodi e CatTubeLite (testados no aparelho):**
+  - Kodi 21: `fanartres=720`, `imageres=540`, `splash=false`, `algorithmdirtyregions=3`, `smartredraw=true`, RSS off e
+    Home da Fuse 2 reduzida a 2 widgets (`limit=10`). Testado `videoplayer.useprimedecoder=true` + `useprimerenderer=0`
+    e **descartado**: o FFmpeg 7.1 do Debian 13 tem `hw_configs: []` em `*_v4l2m2m` (sem `AV_PIX_FMT_DRM_PRIME`), o que
+    faz o `CDVDVideoCodecDRMPRIME` falhar com `-1094995529`. Com `useprimedecoder=false`, H.264 1080p30 tocou em tempo
+    real (imagem confirmada por `kmsgrab`) e fechou limpo em 15 s. `videoscreen.limitguisize=1` não altera a GUI 1080p
+    em GBM e foi retirado.
+  - CatTubeLite: `quickjs` (`/usr/bin/qjs`) foi selecionado automaticamente pelo modo `tight_memory` (**2,3 MB** RSS em
+    vez de ~80–120 MB do Deno), `buffer=32`, `CATTUBE_CODECS=avc,vp9`, e 720p60 manteve **0 quadros perdidos** em
+    regime permanente com `btv9-30fps`. Testado `vo=dmabuf-wayland` + `hwdec=v4l2m2m` (zero-copy) e **descartado** pelo
+    mesmo limite do FFmpeg 7.1 do Debian (`mpv --hwdec=help` só expõe `v4l2m2m-copy`).
+
 ## Lições
 
 - Qualquer imagem fantasma ou "tela lavada" neste aparelho é alfa < 255 no framebuffer: confira primeiro o

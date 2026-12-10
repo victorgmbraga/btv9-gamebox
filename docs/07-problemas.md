@@ -8,9 +8,9 @@ camada de baixo. Programas OpenGL que deixam alfa < 255 na tela mostram uma imag
 - EmulationStation: corrigido no fork (`glBlendFuncSeparate` com alfa fixo).
 - RetroArch: não tem o problema (usa `XR24`).
 - Super Mario 64: corrigido no patch (`glColorMask` sem alfa).
-- ScummVM e Banjo-Kazooie: `LD_PRELOAD=/opt/btv9/btv9-opaque.so` (ver
-  `build/opaque/btv9-opaque.c`): antes de cada quadro, limpa só o alfa para 1. O ScummVM precisa de
-  `--gfx-mode=opengl` para isso funcionar (já está no `scummvm.sh`).
+- ScummVM, Banjo-Kazooie, Mupen64Plus e GTA 2: `LD_PRELOAD=/opt/btv9/btv9-opaque.so` (ver
+  `build/opaque/btv9-opaque.c`): intercepta `DRM_IOCTL_MODE_ADDFB2` na criação do swapchain e troca `AR24` por `XR24`
+  (custo zero por quadro na GPU). O ScummVM precisa de `--gfx-mode=opengl` (já está no `scummvm.sh`).
 
 Para um programa novo com o problema: `LD_PRELOAD=/opt/btv9/btv9-opaque.so programa`.
 
@@ -87,7 +87,8 @@ O log fica só na RAM (zero escrita na eMMC) e some ao reiniciar. Para investiga
 
 ## Pouca memória
 
-São ~790 MB utilizáveis. O Armbian já usa zram (swap comprimida na RAM).
+São ~790 MB utilizáveis. O Armbian usa `zram` (swap comprimida na RAM), configurado pelo instalador em `lz4` com
+`vm.page-cluster=0` e `zswap.enabled=0` (evita compressão dupla `zswap` + `zram` no kernel 6.12).
 
 ## Wi-Fi
 

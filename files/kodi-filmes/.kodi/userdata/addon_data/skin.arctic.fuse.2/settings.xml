@@ -3,8 +3,9 @@
          (TMDbHelper.EnableBlur), que pesa na Mali-450; ele fica desligado. -->
     <setting id="wizard.firstrun" type="bool">true</setting>
     <setting id="defaultconfig.initdone" type="bool">true</setting>
-    <setting id="tmdbhelper.enablecrop" type="bool">true</setting>
-    <setting id="hub.home.enabledetailedinformation" type="bool">true</setting>
+    <!-- BTV9: desliga recorte em Python/PIL e consultas extras de foco para economizar CPU/RAM -->
+    <setting id="tmdbhelper.enablecrop" type="bool">false</setting>
+    <setting id="hub.home.enabledetailedinformation" type="bool">false</setting>
     <setting id="options.disablebottomtray" type="bool">true</setting>
     <!-- o destaque do topo da tela inicial vem da biblioteca, que está vazia ("Sem Resultados") -->
     <setting id="hub.home.disablespotlight" type="bool">true</setting>

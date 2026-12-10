@@ -69,7 +69,9 @@ Ajustes para o BTV9 (`files/kodi-filmes`, copiados só se ainda não existirem):
 - sem o destaque no topo da tela inicial: ele vem da biblioteca, que fica vazia ("Sem Resultados");
 - sem o assistente da primeira abertura;
 - no teclado, sem o pedido para instalar o `plugin.program.autocompletion`;
-- fundos guardados em 720p (`advancedsettings.xml`, `fanartres`).
+- fundos guardados em 720p (`fanartres`), capas em 540p (`imageres`), splash desligado (`splash=false`) e redesenho sob demanda (`algorithmdirtyregions` 3 + `smartredraw` + `nofliptimeout` 0);
+- `tmdbhelper.enablecrop` e `hub.home.enabledetailedinformation` desligados, e tela inicial com 2 widgets (`limit=10`) para reduzir threads Python e RAM;
+- decodificação por software (`videoplayer.useprimedecoder = false`, padrão): no FFmpeg 7.1 do Debian 13, os decodificadores `*_v4l2m2m` não expõem `hw_config` `AV_PIX_FMT_DRM_PRIME` (só cópia), então ligar `useprimedecoder` no Kodi 21 do Debian quebra a reprodução H.264 (`CDVDVideoCodecDRMPRIME::AddData - Invalid data found`). O `videoscreen.limitguisize` também só atua acima de 1080p em GBM (em tela 1080p a GUI continua 1920×1080).
 
 ### Fonte dos vídeos
 
@@ -122,12 +124,16 @@ compilar. Sem eles, o app compila com o nome e a marca do CatTube.
 - **Tela:** o app só abre em Wayland ou X11, então `midia/YouTube.sh` usa o compositor `cage` com o `seatd` e força
   1920x1080 (sem isso, a TV vai para 4K). O app desenha numa tela de 1280x720 ampliada 1,5x.
 - **Vídeo:** H.264 até 1080p, com o decodificador do S905X (`/opt/btv9/cattube-mpv/mpv.conf`). VP9 em 4K, o padrão do
-  app, não acompanha. Com a tela em 1080p, a GPU só dá conta de até 30 quadros/s: nos vídeos de 60 quadros/s, um
+  app, não acompanha. O `install.sh` instala o `quickjs` (`qjs`), que o CatTubeLite usa no lugar do Deno (**2,3 MB**
+  RSS medidos no BTV9 contra ~80–120 MB do Deno), e o `YouTube.sh` cria o padrão com `buffer=32` e sobe o
+  `cattube-watchdog.py` sob demanda. Com o Mesa enxuto (`/opt/btv9/mesa`), `mpv + cage` caíram de **166,3 MB** para
+  **121,5 MB** de RAM (−44,8 MB). O `vo=dmabuf-wayland` + `hwdec=v4l2m2m` (zero-copy) foi testado e descartado: o
+  FFmpeg 7.1 do Debian 13 só expõe `v4l2m2m-copy` (sem `AV_PIX_FMT_DRM_PRIME`). Com a tela em 1080p, a GPU só dá conta de até 30 quadros/s: nos vídeos de 60 quadros/s, um
   perfil do `mpv.conf` descarta um quadro sim, outro não, logo depois do decodificador, e o vídeo segue na mesma
-  resolução a 30 quadros/s. Medido em 720p60: 268 quadros perdidos em 12 s sem o perfil e nenhum em 30 s com ele. Em 1080p, mesmo
-  a 30 quadros/s, perde ~12% dos quadros; na prática ficou aceitável, e o app abre em 1080p. Em 720p não perde nenhum. O
-  `build-cattube.sh` compila com `CATTUBE_MAX_HEIGHT=1080`: o app não oferece nem toca nada acima disso (sem
-  "Melhor"), e uma configuração salva acima vira 1080p.
+  resolução a 30 quadros/s. Medido em 720p60: 268 quadros perdidos em 12 s sem o perfil e nenhum em regime permanente com ele. Em 1080p, mesmo
+  a 30 quadros/s, perde ~12–13% dos quadros; na prática ficou aceitável, e o app abre em 1080p. Em 720p não perde nenhum. O
+  `build-cattube.sh` compila com `CATTUBE_MAX_HEIGHT=1080` e `CATTUBE_CODECS=avc,vp9`: o app não oferece nem toca nada
+  acima disso nem AV1.
 - **Tela preta ao abrir:** o driver do decodificador (`meson-vdec`) tem uma corrida. Quando o aviso de formato do vídeo
   chega entre a reserva dos quadros e o início da captura, ele não religa o decodificador e o vídeo fica sem imagem.
   Medido em uma transmissão ao vivo: 16 de 24 aberturas sem imagem. `build/build-meson-vdec.sh --deploy` compila o

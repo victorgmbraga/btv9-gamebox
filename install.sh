@@ -72,11 +72,9 @@ PACOTES=(
   libminizip1t64 libspeexdsp1 libpng16-16t64 libgles2
   # TV e mídia: Kodi direto na tela (YouTube, Netflix, Prime pelos complementos — docs/08-kodi.md)
   kodi kodi-inputstream-adaptive kodi-peripheral-joystick
-  # CatTube (YouTube para TV), se você compilar ele: player e compositor mínimo
-  mpv cage seatd wlr-randr
-  # controle 2.4 GHz original da caixa (nec-remote lê /dev/lirc0 e cria um teclado virtual)
-  python3-evdev
-  # para compilar o btv9-opaque.so (1 arquivo C, alguns segundos)
+  # CatTube (YouTube para TV), se você compilar ele: player, compositor mínimo e JS leve (qjs no lugar do Deno)
+  mpv cage seatd wlr-randr quickjs
+  # para compilar btv9-opaque.so, btv9-hold-exit e nec-remote (arquivos C, alguns segundos)
   gcc libc6-dev
 )
 [ $MINIMO = 1 ] || PACOTES+=(
@@ -146,10 +144,19 @@ rm -rf "$CASA/.emulationstation/themes/minui"
 cp -r "$REPO_DIR/theme/minui" "$CASA/.emulationstation/themes/minui"
 chown -R "$USUARIO:$USUARIO" "$CASA/roms" "$CASA/.emulationstation" "$CASA/.config" "$CASA/.local" "$CASA/.kodi"
 
-# ---------------------------------------------------------------- btv9-opaque.so
-etapa "Compilando btv9-opaque.so (corrige a imagem fantasma nos jogos nativos)"
-gcc -O2 -shared -fPIC -o /opt/btv9/btv9-opaque.so "$REPO_DIR/build/opaque/btv9-opaque.c" -ldl
+# ---------------------------------------------------------------- utilitários e daemons em C
+etapa "Compilando btv9-opaque.so, btv9-hold-exit e nec-remote"
+gcc -O2 -mcpu=cortex-a53 -shared -fPIC -o /opt/btv9/btv9-opaque.so "$REPO_DIR/build/opaque/btv9-opaque.c" -ldl
 chmod 644 /opt/btv9/btv9-opaque.so
+gcc -O2 -mcpu=cortex-a53 -o /opt/btv9/btv9-hold-exit "$REPO_DIR/build/daemons/btv9-hold-exit.c"
+chmod 755 /opt/btv9/btv9-hold-exit
+rm -f /opt/btv9/xbox-hold-exit.py
+tmp_nec=$(mktemp -d)
+awk '/^#define[[:space:]]+KEY_[A-Z0-9_]+[[:space:]]+([0-9]+|0x[0-9a-fA-F]+)/ { printf "{\"%s\", %s},\n", $2, $3 }' \
+  /usr/include/linux/input-event-codes.h > "$tmp_nec/nec-keycodes.inc"
+gcc -O2 -mcpu=cortex-a53 -I"$tmp_nec" -o /usr/local/sbin/nec-remote "$REPO_DIR/build/daemons/nec-remote.c"
+chmod 755 /usr/local/sbin/nec-remote
+rm -rf "$tmp_nec"
 
 # ---------------------------------------------------------------- núcleos libretro
 etapa "Baixando núcleos do RetroArch que o Debian não tem (buildbot do libretro)"
@@ -295,45 +302,56 @@ for f in "$FILES/rootfs/opt/btv9/nativos/"*.sh; do
 done
 echo "(Super Mario 64 e Banjo-Kazooie precisam do SEU cartucho: docs/05-jogos-nativos.md)"
 
-# ---------------------------------------------------------------- serviços
-etapa "Serviços"
+# ---------------------------------------------------------------- serviços e ajustes de desempenho
+etapa "Serviços, memória e Wi-Fi"
+sysctl --system >/dev/null 2>&1 || true
+systemd-tmpfiles --create /etc/tmpfiles.d/btv9-zswap.conf >/dev/null 2>&1 || true
+# zram com lz4 (3-5x mais rápido na Cortex-A53 que zstd; vale no próximo boot)
+if [ -f /etc/default/armbian-zram-config ]; then
+  [ -e /etc/default/armbian-zram-config.antes-btv9 ] || cp -a /etc/default/armbian-zram-config /etc/default/armbian-zram-config.antes-btv9
+  sed -i -E 's/^#?(SWAP_ALGORITHM|ZRAM_COMP_ALGORITHM|ALGO)=.*/\1=lz4/' /etc/default/armbian-zram-config
+fi
+nmcli general reload conf >/dev/null 2>&1 || true
 systemctl daemon-reload
 udevadm control --reload-rules && udevadm trigger --subsystem-match=misc --sysname-match=uinput || true
 systemctl restart systemd-journald systemd-resolved 2>/dev/null || true
-# o que não é usado nesta caixa (o Bluetooth da placa não funciona)
+# o que não é usado nesta caixa (Bluetooth não funciona; logs são voláteis; timers/serviços ociosos do Armbian)
 for s in bluetooth.service rpcbind.service rpcbind.socket; do systemctl mask --now "$s" >/dev/null 2>&1 || true; done
-for s in nfs-blkmap.service vnstat.service rsyslog.service; do systemctl disable --now "$s" >/dev/null 2>&1 || true; done
-systemctl enable emulationstation.service btv9-hold-exit.service btv9-cattube-watchdog.service btv9-wifi-watchdog.service \
-  btv9-es-update.timer
+for s in nfs-blkmap.service vnstat.service rsyslog.service openvpn.service nfs-client.target remote-fs.target \
+         rng-tools-debian.service cron.service e2scrub_reap.service e2scrub_all.timer logrotate.timer \
+         dpkg-db-backup.timer NetworkManager-wait-online.service btv9-cattube-watchdog.service; do
+  systemctl disable --now "$s" >/dev/null 2>&1 || true
+done
+rm -f /etc/systemd/system/btv9-cattube-watchdog.service
+systemctl enable emulationstation.service btv9-hold-exit.service btv9-wifi-watchdog.service btv9-es-update.timer
 systemctl enable --now seatd.service >/dev/null 2>&1 || true
 # YouTube (CatTube) só aparece no menu depois de compilado (build/build-cattube.sh --deploy). Sobras de versões
 # anteriores: o nome antigo no menu e o script que forçava o decodificador (o CatTubeLite já lê o mpv.conf).
 rm -f /opt/btv9/midia/CatTube.sh /opt/btv9/cattube-mpv/scripts/btv9-hwdec.lua
 [ -x /opt/btv9/cattube/cattube ] || rm -f /opt/btv9/midia/YouTube.sh
-systemctl restart btv9-hold-exit.service btv9-cattube-watchdog.service btv9-wifi-watchdog.service
+systemctl restart btv9-hold-exit.service btv9-wifi-watchdog.service
 # o brcmfmac carrega pelo initramfs; roamoff=1 (modprobe.d/btv9-brcmfmac.conf) vale a partir do próximo boot
 if [ "$(cat /sys/module/brcmfmac/parameters/roamoff 2>/dev/null)" = 0 ]; then
   update-initramfs -u >/dev/null || aviso "update-initramfs falhou: roamoff do Wi-Fi não vale no próximo boot"
 fi
 # controle 2.4 GHz original (docs/09-controle-remoto.md); a unidade só roda se houver /dev/lirc0.
 # O Power só desliga segurado 5 s (logind lê o drop-in no próximo boot ou com o reload abaixo).
-chmod 755 /usr/local/sbin/nec-remote
 systemctl enable nec-remote.service
 systemctl restart nec-remote.service || true
 systemctl reload systemd-logind 2>/dev/null || true
 
-# ---------------------------------------------------------------- boot: splash e 720p
+# ---------------------------------------------------------------- boot: splash, 720p e zswap off
 if [ $BOOT = 1 ]; then
-  etapa "Boot: imagem de abertura e console em 1280x720 (os jogos também; o menu passa a 1080p)"
+  etapa "Boot: imagem de abertura, 720p no console e zswap desligado (evita compressão dupla com zram)"
   if [ -f /boot/uEnv.txt ]; then
     B=/root/btv9-backup-boot; mkdir -p "$B"
     [ -f "$B/uEnv.txt" ] || cp -a /boot/uEnv.txt "$B/uEnv.txt"
     [ -f "$B/uInitrd" ] || cp -a /boot/uInitrd "$B/uInitrd" 2>/dev/null || true
     # só a linha de comando do kernel (APPEND); o arquivo do Device Tree (FDT) não é tocado
     sed -i -E '/^APPEND=/{
-      s/ video=HDMI-A-1:[^ ]*//; s/ plymouth\.enable=0//
+      s/ video=HDMI-A-1:[^ ]*//; s/ plymouth\.enable=0//; s/ zswap\.enabled=[^ ]*//g
       s/ (quiet|splash|plymouth\.ignore-serial-consoles|loglevel=[0-9]|vt\.global_cursor_default=0|logo\.nologo)//g
-      s/$/ video=HDMI-A-1:1280x720@60e quiet splash plymouth.ignore-serial-consoles loglevel=3 vt.global_cursor_default=0 logo.nologo/
+      s/$/ video=HDMI-A-1:1280x720@60e zswap.enabled=0 quiet splash plymouth.ignore-serial-consoles loglevel=3 vt.global_cursor_default=0 logo.nologo/
     }' /boot/uEnv.txt
     grep '^APPEND=' /boot/uEnv.txt | grep -o 'video=[^ ]*'
     plymouth-set-default-theme btv

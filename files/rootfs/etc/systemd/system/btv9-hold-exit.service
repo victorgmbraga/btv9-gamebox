@@ -1,10 +1,10 @@
 [Unit]
 Description=BTV9: segurar o botao Xbox 5s (8BitDo 1,5s) ou o Home do controle remoto 3s fecha o jogo
-After=systemd-udev-settle.service
+After=systemd-udev-trigger.service
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 /opt/btv9/xbox-hold-exit.py
+ExecStart=/opt/btv9/btv9-hold-exit
 Restart=always
 RestartSec=3
 Nice=10

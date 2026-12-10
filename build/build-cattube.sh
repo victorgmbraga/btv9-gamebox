@@ -17,6 +17,7 @@ SRC="$WORK/src/CatTube"
 DEST=/opt/btv9/cattube
 MARCA="$(cd "$HERE/.." && pwd)/local/cattube"
 MAX_HEIGHT="${CATTUBE_MAX_HEIGHT:-1080}"
+CODECS="${CATTUBE_CODECS:-avc,vp9}"
 NOME="${CATTUBE_NAME:-$(cat "$MARCA/nome.txt" 2>/dev/null || true)}"
 LOGO="${CATTUBE_LOGO:-$MARCA/logo.png}"
 # o contêiner só enxerga $WORK: o logotipo vai para lá
@@ -27,9 +28,9 @@ if [ "$(git -C "$SRC" rev-parse -q --verify HEAD || true)" != "$COMMIT" ]; then
   git -C "$SRC" fetch -q --depth 1 https://github.com/victorgmbraga/CatTubeLite.git "$COMMIT"
   git -C "$SRC" checkout -q --detach FETCH_HEAD
 fi
-need_docker
+if command -v colima >/dev/null && ! colima status >/dev/null 2>&1; then colima start; fi
 docker run --platform linux/amd64 --rm -v "$WORK:/work" -e CARGO_HOME=/work/cache/cargo -e RUSTUP_HOME=/work/cache/rustup \
-  -e CATTUBE_NAME="$NOME" -e CATTUBE_LOGO="$LOGO_CT" -e CATTUBE_MAX_HEIGHT="$MAX_HEIGHT" \
+  -e CATTUBE_NAME="$NOME" -e CATTUBE_LOGO="$LOGO_CT" -e CATTUBE_MAX_HEIGHT="$MAX_HEIGHT" -e CATTUBE_CODECS="$CODECS" \
   docker.io/library/debian:trixie bash -c '
   set -e
   export DEBIAN_FRONTEND=noninteractive PATH=/work/cache/cargo/bin:$PATH

@@ -1,0 +1,26 @@
+# Instruções para agentes
+
+Este repositório configura uma TV box **BTV9 / B9** (Amlogic S905X, GPU Mali-450 GLES2/GL 2.1, 1 GB de RAM, Armbian Debian 13 trixie ARM64) como console de jogos e mídia (EmulationStation + RetroArch + jogos nativos + Kodi + CatTube).
+
+Leia [README.md](README.md) e [docs/historico.md](docs/historico.md) antes de alterações estruturais.
+
+## Regras inegociáveis
+
+1. **Não alterar Device Tree, u-boot nem GPIO.** Os pacotes de kernel (`*-ophub`) ficam em `apt-mark hold`; nunca rodar `armbian-update`.
+2. **Só pacotes compatíveis com Debian 13 (trixie).** Priorize desempenho e pouca RAM: evite serviços em segundo plano desnecessários.
+3. **Não compilar no aparelho.** Compilações ARM64 devem usar os scripts de `build/` em contêiner `linux/arm64`.
+4. **Privacidade e propriedade intelectual:** nunca incluir no repositório senhas, credenciais de Wi-Fi, chaves privadas, IPs da rede local, e-mail pessoal, EDID pessoal da TV, ROMs, BIOS, dados comerciais de jogos nem binários de Super Mario 64 / Banjo-Kazooie.
+5. **Checagem obrigatória antes de push:** rode `tools/check-publico.sh` e só avance com a saída limpa.
+
+## Decisões de vídeo, interface e mídia (manter salvo pedido explícito)
+
+- **Menu, Kodi e CatTube em 1080p; jogos em 720p de propósito.** O kernel mantém `1280x720@60` para preservar FPS e escala inteira 3× de 240p nos jogos — não "corrigir" jogos para 1080p sem perguntar.
+- **Visual pixel art nítido nos jogos:** use ampliação inteira com filtro `nearest`/point; não propor suavização (`Scale2x`, `xBR`, bilinear) como padrão.
+- **CatTube em 1080p no aparelho:** manter a decimação para 30 fps no `mpv` quando o vídeo passar de 31 fps (evita queda de quadros na Mali-450 sem rebaixar vídeos 60 fps para 480p).
+- **Kodi:** evitar comentários XML nos arquivos de configuração/skin (podem derrubar o Kodi ao abrir).
+
+## Fluxo de trabalho
+
+- Ao alterar arquivos diretamente no aparelho (via `BTV9_HOST`), crie antes um backup com sufixo `.antes-<motivo>.bak` e informe exatamente o que mudou.
+- Não fazer nada além do solicitado sem perguntar.
+- Commits assinados direto na `main` após `tools/check-publico.sh` (sem force push nem reescrita de histórico).

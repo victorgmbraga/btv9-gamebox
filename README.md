@@ -60,7 +60,8 @@ files/rootfs/     arquivos copiados para / (scripts em /opt/btv9, serviços, sud
 files/home/       configurações do EmulationStation, RetroArch e jogos (vão para a pasta do usuário)
 files/cartao/     LEIA-ME.txt do cartão de jogos
 theme/minui/      tema do EmulationStation
-build/            compilação no PC via Docker (ES, núcleos libretro, Super Mario 64, Banjo-Kazooie)
+build/            compilação no PC via Docker (ES, núcleos libretro, Super Mario 64, Banjo-Kazooie, re3);
+                  patches gerais em build/patches/ e de jogos específicos em build/patches/jogos/
 tools/            ferramentas do PC (organizar ROMs, conferir romsets, gerar ícones, checagem de publicação)
 docs/             guias
 ```

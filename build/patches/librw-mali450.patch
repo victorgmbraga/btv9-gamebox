@@ -1,0 +1,1600 @@
+Mali-450 (driver lima): desempenho e correções do librw, motor gráfico de código aberto (MIT).
+Base: https://github.com/nosro1/librw, commit 81c9426 (tem a opção LIBRW_FORCE_GLES). Aplicar com: patch -p1
+
+- shaders dentro das 512 instruções da GPU: até 5 luzes direcionais; ossos calculados no processador;
+- 2D com z * 0,999 (o lima descarta z em -1 e 1);
+- modo imediato direto da memória, sem realocar VBO;
+- geometria agrupada em buffers grandes (gl3arena.cpp; BTV9_ARENA=0 desliga);
+- cache de uniforms, buffers, atributos, texturas e materiais;
+- texturas PAL4/PAL8/RGBA8888 convertidas mais rápido;
+- resolução interna BTV9_ALTURA, ampliada com nearest, e tela ampliada pelo KMS (BTV9_KMS_HEIGHT, com o SDL2 do BTV9).
+
+Este patch traz trechos do librw e segue a licença dele:
+
+The MIT License (MIT)
+
+Copyright (c) 2014 aap
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -64,6 +64,7 @@
+     d3d/xboxvfmt.cpp
+ 
+     gl/gl3.cpp
++    gl/gl3arena.cpp
+     gl/gl3device.cpp
+     gl/gl3immed.cpp
+     gl/gl3matfx.cpp
+--- a/src/d3d/d3d8.cpp
++++ b/src/d3d/d3d8.cpp
+@@ -494,18 +494,28 @@
+ 		if(format & (Raster::PAL4 | Raster::PAL8)){
+ 			uint8 *idx = data;
+ 			uint8 *pixels = img->pixels;
+-			for(int y = 0; y < img->height; y++){
+-				uint8 *line = pixels;
+-				for(int x = 0; x < img->width; x++){
+-					line[0] = palette[*idx*4+0];
+-					line[1] = palette[*idx*4+1];
+-					line[2] = palette[*idx*4+2];
+-					if(img->bpp > 3)
+-						line[3] = palette[*idx*4+3];
+-					line += img->bpp;
+-					idx++;
++			if(img->bpp == 4){
++				uint32 pal32[256];
++				memcpy(pal32, palette, sizeof(pal32));
++				for(int y = 0; y < img->height; y++){
++					uint32 *line32 = (uint32*)pixels;
++					for(int x = 0; x < img->width; x++)
++						line32[x] = pal32[idx[x]];
++					idx += img->width;
++					pixels += img->stride;
++				}
++			}else{
++				for(int y = 0; y < img->height; y++){
++					uint8 *line = pixels;
++					for(int x = 0; x < img->width; x++){
++						line[0] = palette[*idx*4+0];
++						line[1] = palette[*idx*4+1];
++						line[2] = palette[*idx*4+2];
++						line += img->bpp;
++						idx++;
++					}
++					pixels += img->stride;
+ 				}
+-				pixels += img->stride;
+ 			}
+ 		}
+ 
+--- a/src/gl/gl3arena.cpp
++++ b/src/gl/gl3arena.cpp
+@@ -0,0 +1,227 @@
++// BTV9: geometria em poucos buffers grandes. Cada modelo tinha seu VBO e seu IBO: milhares de buffers por quadro, e
++// o driver lima e o kernel pagam por buffer a cada envio de quadro (~20% da CPU num jogo com muitos modelos). Modelo novo continua
++// ganhando buffers próprios (sem esperar a GPU); depois da troca de quadro, os pendentes são copiados juntos para um
++// buffer novo (glBufferData num buffer novo nunca espera a GPU). Buffer grande com pouco uso é recompactado.
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <vector>
++#include <algorithm>
++
++#include "../rwbase.h"
++#include "../rwerror.h"
++#include "../rwplg.h"
++#include "../rwrender.h"
++#include "../rwengine.h"
++#include "../rwpipeline.h"
++#include "../rwobjects.h"
++
++#ifdef RW_OPENGL
++#include "rwgl3.h"
++#include "rwgl3impl.h"
++
++namespace rw {
++namespace gl3 {
++
++struct ArenaChunk {
++	GLuint buf;
++	uint32 size;
++	uint32 live;
++	std::vector<InstanceDataHeader*> members;
++};
++
++static std::vector<ArenaChunk*> chunks;	// índice+1 em header->arenaChunk
++static std::vector<InstanceDataHeader*> pending;
++static uint32 pendingBytes;
++static int32 pendingSince;
++static int32 frameNum;
++static int arenaOff = -1;
++
++#define ALIGN16(x) (((x)+15) & ~15u)
++#define CHUNK_MAX (1u<<20)	// cópia de até 1 MB por migração (evita engasgo no streaming)
++#define MIN_BATCH (256u<<10)	// junta pelo menos 256 KB de pendentes, ou espera 30 quadros
++
++static uint32
++vbBytes(InstanceDataHeader *h)
++{
++	return h->vbo && h->attribDesc ? h->totalNumVertex*h->attribDesc[0].stride : 0;
++}
++
++static uint32
++headerBytes(InstanceDataHeader *h)
++{
++	return ALIGN16(vbBytes(h)) + ALIGN16(h->totalNumIndex*2);
++}
++
++static bool
++enabled(void)
++{
++	if(arenaOff < 0){
++		const char *e = getenv("BTV9_ARENA");
++		arenaOff = (e && atoi(e) == 0);	// BTV9: ligado por padrão (com gp_output subalocado no Mesa)
++	}
++	return !arenaOff;
++}
++
++static void
++removeFromChunk(InstanceDataHeader *h)
++{
++	ArenaChunk *c = chunks[h->arenaChunk-1];
++	c->members.erase(std::find(c->members.begin(), c->members.end(), h));
++	c->live -= headerBytes(h);
++	h->arenaChunk = 0;
++	h->vbo = h->ibo = 0;
++	h->vboOffset = h->iboOffset = 0;
++	if(c->members.empty()){
++		onDeleteBuffer(c->buf);
++		glDeleteBuffers(1, &c->buf);
++		chunks[std::find(chunks.begin(), chunks.end(), c) - chunks.begin()] = nil;
++		delete c;
++	}else if(c->live < c->size/4){
++		// pouco uso: os que sobraram voltam para a fila e o buffer some quando forem copiados
++		for(InstanceDataHeader *m : c->members)
++			if(!m->arenaPending){
++				m->arenaPending = 1;
++				pending.push_back(m);
++				pendingBytes += headerBytes(m);
++			}
++	}
++}
++
++static void
++removeFromPending(InstanceDataHeader *h)
++{
++	if(!h->arenaPending)
++		return;
++	pending.erase(std::find(pending.begin(), pending.end(), h));
++	pendingBytes -= headerBytes(h);
++	h->arenaPending = 0;
++}
++
++void
++arenaAdd(InstanceDataHeader *h)
++{
++	if(!enabled() || h->arenaPending)
++		return;
++	if(pending.empty())
++		pendingSince = frameNum;
++	h->arenaPending = 1;
++	pending.push_back(h);
++	pendingBytes += headerBytes(h);
++}
++
++// antes de reescrever os dados (reinstância): volta a ter buffers próprios
++void
++arenaDetach(InstanceDataHeader *h)
++{
++	removeFromPending(h);
++	if(h->arenaChunk == 0)
++		return;
++	bool hadVb = h->attribDesc != nil;
++	removeFromChunk(h);
++	glGenBuffers(1, &h->ibo);
++	bindElementBuffer(h->ibo);
++	glBufferData(GL_ELEMENT_ARRAY_BUFFER, h->totalNumIndex*2, h->indexBuffer, GL_STATIC_DRAW);
++	if(hadVb && h->vertexBuffer && !h->skinCPU){
++		glGenBuffers(1, &h->vbo);
++		bindArrayBuffer(h->vbo);
++		glBufferData(GL_ARRAY_BUFFER, h->totalNumVertex*h->attribDesc[0].stride, h->vertexBuffer, GL_STATIC_DRAW);
++	}
++}
++
++// ao apagar a geometria; devolve true se os buffers eram da arena
++bool
++arenaRemove(InstanceDataHeader *h)
++{
++	removeFromPending(h);
++	if(h->arenaChunk == 0)
++		return false;
++	removeFromChunk(h);
++	return true;
++}
++
++static void
++migrate(void)
++{
++	// quem cabe em um buffer novo, na ordem da fila
++	std::vector<InstanceDataHeader*> batch;
++	uint32 size = 0;
++	size_t i;
++	for(i = 0; i < pending.size(); i++){
++		uint32 b = headerBytes(pending[i]);
++		if(size + b > CHUNK_MAX && !batch.empty())
++			break;
++		batch.push_back(pending[i]);
++		size += b;
++	}
++	pending.erase(pending.begin(), pending.begin() + batch.size());
++	pendingSince = frameNum;
++
++	std::vector<uint8> data(size);
++	uint32 off = 0;
++	std::vector<uint32> vbOff(batch.size()), ibOff(batch.size());
++	for(i = 0; i < batch.size(); i++){
++		InstanceDataHeader *h = batch[i];
++		uint32 vb = vbBytes(h);
++		vbOff[i] = off;
++		if(vb) memcpy(&data[off], h->vertexBuffer, vb);
++		off += ALIGN16(vb);
++		ibOff[i] = off;
++		memcpy(&data[off], h->indexBuffer, h->totalNumIndex*2);
++		off += ALIGN16(h->totalNumIndex*2);
++	}
++
++	ArenaChunk *c = new ArenaChunk;
++	c->size = size;
++	c->live = size;
++	glGenBuffers(1, &c->buf);
++	bindArrayBuffer(c->buf);
++	glBufferData(GL_ARRAY_BUFFER, size, data.data(), GL_STATIC_DRAW);
++	size_t slot = std::find(chunks.begin(), chunks.end(), (ArenaChunk*)nil) - chunks.begin();
++	if(slot == chunks.size())
++		chunks.push_back(c);
++	else
++		chunks[slot] = c;
++
++	for(i = 0; i < batch.size(); i++){
++		InstanceDataHeader *h = batch[i];
++		bool hasVb = vbBytes(h) != 0;
++		pendingBytes -= headerBytes(h);
++		h->arenaPending = 0;
++		// solta o armazenamento antigo (buffers próprios ou outro buffer grande)
++		if(h->arenaChunk)
++			removeFromChunk(h);
++		else{
++			onDeleteBuffer(h->ibo);
++			glDeleteBuffers(1, &h->ibo);
++			if(h->vbo){
++				onDeleteBuffer(h->vbo);
++				glDeleteBuffers(1, &h->vbo);
++			}
++		}
++		h->arenaChunk = slot+1;
++		h->ibo = c->buf;
++		h->iboOffset = ibOff[i];
++		h->vbo = hasVb ? c->buf : 0;
++		h->vboOffset = vbOff[i];
++		c->members.push_back(h);
++	}
++	bindArrayBuffer(0);
++	bindElementBuffer(0);
++}
++
++// depois da troca de quadro
++void
++arenaFrame(void)
++{
++	frameNum++;
++	if(pending.empty())
++		return;
++	if(pendingBytes < MIN_BATCH && frameNum - pendingSince < 30)
++		return;
++	migrate();
++}
++
++}
++}
++#endif
+--- a/src/gl/gl3device.cpp
++++ b/src/gl/gl3device.cpp
+@@ -491,11 +491,117 @@
+ 	return prev;
+ }
+ 
++// BTV9: resolução interna menor. A tela (framebuffer 0) vira uma imagem fora da tela de BTV9_ALTURA linhas
++// (padrão 360: 640x360 numa TV 1280x720), ampliada na troca de quadro com filtro nearest. A Mali-450 fica
++// limitada pelo preenchimento de pixels em 1280x720. BTV9_ALTURA=0 desenha direto na tela.
++static GLuint scaleFbo, scaleTex, scaleDepth, scaleProg;
++static int scaleW, scaleH, scaleWinW, scaleWinH;
++
++static void
++openScaler(void)
++{
++	const char *e = getenv("BTV9_ALTURA");
++	int h = e ? atoi(e) : 360;
++	SDL_GetWindowSize(glGlobals.window, &scaleWinW, &scaleWinH);
++	if(h <= 0 || h >= scaleWinH || scaleWinH <= 0)
++		return;
++	scaleH = h;
++	scaleW = (scaleWinW*h + scaleWinH/2)/scaleWinH;
++	glGenTextures(1, &scaleTex);
++	glBindTexture(GL_TEXTURE_2D, scaleTex);
++	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, scaleW, scaleH, 0, GL_RGBA, GL_UNSIGNED_BYTE, nil);
++	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
++	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
++	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++	glBindTexture(GL_TEXTURE_2D, 0);
++	glGenRenderbuffers(1, &scaleDepth);
++	glBindRenderbuffer(GL_RENDERBUFFER, scaleDepth);
++	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, scaleW, scaleH);
++	glGenFramebuffers(1, &scaleFbo);
++	glBindFramebuffer(GL_FRAMEBUFFER, scaleFbo);
++	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, scaleTex, 0);
++	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, scaleDepth);
++	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, scaleDepth);
++	if(glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE){
++		fprintf(stderr, "BTV9: framebuffer %dx%d incompleto, desenhando direto na tela\n", scaleW, scaleH);
++		glBindFramebuffer(GL_FRAMEBUFFER, 0);
++		glDeleteFramebuffers(1, &scaleFbo);
++		scaleFbo = 0;
++		scaleH = 0;
++		return;
++	}
++	static const char *vsrc =
++		"attribute vec2 p;\nvarying vec2 t;\n"
++		"void main(){ t = p*0.5+0.5; gl_Position = vec4(p, 0.0, 1.0); }\n";
++	static const char *fsrc =
++		"precision mediump float;\nvarying vec2 t;\nuniform sampler2D s;\n"
++		"void main(){ gl_FragColor = vec4(texture2D(s, t).rgb, 1.0); }\n";
++	GLuint vs = glCreateShader(GL_VERTEX_SHADER), fs = glCreateShader(GL_FRAGMENT_SHADER);
++	glShaderSource(vs, 1, &vsrc, nil); glCompileShader(vs);
++	glShaderSource(fs, 1, &fsrc, nil); glCompileShader(fs);
++	scaleProg = glCreateProgram();
++	glAttachShader(scaleProg, vs); glAttachShader(scaleProg, fs);
++	glBindAttribLocation(scaleProg, 0, "p");
++	glLinkProgram(scaleProg);
++	glDeleteShader(vs); glDeleteShader(fs);
++	currentFramebuffer = 0;	// o "0" lógico agora é a imagem menor
++	fprintf(stderr, "BTV9: resolução interna %dx%d, ampliada para %dx%d\n", scaleW, scaleH, scaleWinW, scaleWinH);
++}
++
++// desenha a imagem menor esticada no retângulo dado do framebuffer fbo; swap: troca o quadro da tela em seguida
++static void
++drawScaler(GLuint fbo, int x, int y, int w, int h, bool swap)
++{
++	GLint prog, tex, abuf, atex, vp[4];
++	glGetIntegerv(GL_VIEWPORT, vp);
++	GLboolean depth = glIsEnabled(GL_DEPTH_TEST), blend = glIsEnabled(GL_BLEND),
++		cull = glIsEnabled(GL_CULL_FACE), scis = glIsEnabled(GL_SCISSOR_TEST);
++	glGetIntegerv(GL_CURRENT_PROGRAM, &prog);
++	glGetIntegerv(GL_ACTIVE_TEXTURE, &atex);
++	glActiveTexture(GL_TEXTURE0);
++	glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
++	glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &abuf);
++
++	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
++	glViewport(x, y, w, h);
++	glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDisable(GL_SCISSOR_TEST);
++	glUseProgram(scaleProg);
++	glBindTexture(GL_TEXTURE_2D, scaleTex);
++	glBindBuffer(GL_ARRAY_BUFFER, 0);
++	static const float quad[8] = { -1.0f, -1.0f, 1.0f, -1.0f, -1.0f, 1.0f, 1.0f, 1.0f };
++	glEnableVertexAttribArray(0);
++	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, quad);
++	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
++	glDisableVertexAttribArray(0);
++
++	if(swap)
++		SDL_GL_SwapWindow(glGlobals.window);
++
++	if(depth) glEnable(GL_DEPTH_TEST);
++	if(blend) glEnable(GL_BLEND);
++	if(cull) glEnable(GL_CULL_FACE);
++	if(scis) glEnable(GL_SCISSOR_TEST);
++	glUseProgram(prog);
++	glBindTexture(GL_TEXTURE_2D, tex);
++	glActiveTexture(atex);
++	glBindBuffer(GL_ARRAY_BUFFER, abuf);
++	invalidateVertexInputCache();
++	glBindFramebuffer(GL_FRAMEBUFFER, currentFramebuffer ? currentFramebuffer : scaleFbo);
++	glViewport(vp[0], vp[1], vp[2], vp[3]);
++}
++
++static void
++presentScaler(void)
++{
++	drawScaler(0, 0, 0, scaleWinW, scaleWinH, true);
++}
++
+ void
+ bindFramebuffer(uint32 fbo)
+ {
+ 	if(currentFramebuffer != fbo){
+-		glBindFramebuffer(GL_FRAMEBUFFER, fbo);
++		glBindFramebuffer(GL_FRAMEBUFFER, fbo == 0 && scaleFbo ? scaleFbo : fbo);
+ 		currentFramebuffer = fbo;
+ 	}
+ }
+@@ -535,7 +641,7 @@
+ 				}
+ 				natras->filterMode = filter;
+ 			}
+-			if(natras->maxAnisotropy != maxAniso){
++			if(maxAnisotropy > 1.0f && natras->maxAnisotropy != maxAniso){
+ 				setActiveTexture(stage);
+ 				glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, (float)maxAniso);
+ 				natras->maxAnisotropy = maxAniso;
+@@ -552,7 +658,7 @@
+ 		Raster *raster = rwStateCache.texstage[stage].raster;
+ 		if(raster){
+ 			Gl3Raster *natras = PLUGINOFFSET(Gl3Raster, raster, nativeRasterOffset);
+-			if(natras->addressU == addressing){
++			if(natras->addressU != addressing){
+ 				setActiveTexture(stage);
+ 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, addressConvMap[addressing]);
+ 				natras->addressU = addressing;
+@@ -569,7 +675,7 @@
+ 		Raster *raster = rwStateCache.texstage[stage].raster;
+ 		if(raster){
+ 			Gl3Raster *natras = PLUGINOFFSET(Gl3Raster, rwStateCache.texstage[stage].raster, nativeRasterOffset);
+-			if(natras->addressV == addressing){
++			if(natras->addressV != addressing){
+ 				setActiveTexture(stage);
+ 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, addressConvMap[addressing]);
+ 				natras->addressV = addressing;
+@@ -681,10 +787,36 @@
+ 		setRasterStage(stage, nil);
+ 		return;
+ 	}
+-	setRasterStageOnly(stage, tex->raster);
+-	setFilterMode(stage, tex->getFilter(), tex->getMaxAnisotropy());
+-	setAddressU(stage, tex->getAddressU());
+-	setAddressV(stage, tex->getAddressV());
++	Raster *raster = tex->raster;
++	RwRasterStateCache &cache = rwStateCache.texstage[stage];
++	Texture::FilterMode filter = tex->getFilter();
++	Texture::Addressing addrU = tex->getAddressU();
++	Texture::Addressing addrV = tex->getAddressV();
++	if(maxAnisotropy <= 1.0f){
++		if(cache.raster == raster &&
++		   cache.filter == filter &&
++		   cache.addressingU == addrU &&
++		   cache.addressingV == addrV)
++			return;
++		setRasterStageOnly(stage, raster);
++		setFilterMode(stage, filter, 1);
++		setAddressU(stage, addrU);
++		setAddressV(stage, addrV);
++		return;
++	}
++	int32 aniso = tex->getMaxAnisotropy();
++	if(cache.raster == raster &&
++	   cache.filter == filter &&
++	   cache.addressingU == addrU &&
++	   cache.addressingV == addrV){
++		Gl3Raster *natras = PLUGINOFFSET(Gl3Raster, raster, nativeRasterOffset);
++		if(natras->maxAnisotropy == aniso)
++			return;
++	}
++	setRasterStageOnly(stage, raster);
++	setFilterMode(stage, filter, aniso);
++	setAddressU(stage, addrU);
++	setAddressV(stage, addrV);
+ }
+ 
+ static void
+@@ -1052,13 +1184,14 @@
+ 		}
+ 	}
+ 
+-	uniformObject.lightParams[n].type = 0.0f;
+-
+ 	setUniform(u_ambLight, &uniformObject.ambLight);
+-	setUniform(u_lightParams, uniformObject.lightParams);
+-	setUniform(u_lightPosition, uniformObject.lightPosition);
+-	setUniform(u_lightDirection, uniformObject.lightDirection);
+-	setUniform(u_lightColor, uniformObject.lightColor);
++	if(n > 0){
++		uniformObject.lightParams[n].type = 0.0f;
++		setUniform(u_lightParams, uniformObject.lightParams);
++		setUniform(u_lightPosition, uniformObject.lightPosition);
++		setUniform(u_lightDirection, uniformObject.lightDirection);
++		setUniform(u_lightColor, uniformObject.lightColor);
++	}
+ out:
+ 	objectDirty = 1;
+ 	return bits;
+@@ -1082,19 +1215,34 @@
+ 
+ Shader *lastShaderUploaded;
+ 
++static bool matCacheValid = false;
++static uint32 cachedMatColorU32 = 0;
++static float cachedSurfProps[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
++
+ void
+ setMaterial(const RGBA &color, const SurfaceProperties &surfaceprops, float extraSurfProp)
+ {
+-	rw::RGBAf col;
+-	convColor(&col, &color);
+-	setUniform(u_matColor, &col);
+-
+-	float surfProps[4];
+-	surfProps[0] = surfaceprops.ambient;
+-	surfProps[1] = surfaceprops.specular;
+-	surfProps[2] = surfaceprops.diffuse;
+-	surfProps[3] = extraSurfProp;
+-	setUniform(u_surfProps, surfProps);
++	uint32 c32 = (uint32)color.red | ((uint32)color.green << 8) |
++	             ((uint32)color.blue << 16) | ((uint32)color.alpha << 24);
++	if(!matCacheValid || c32 != cachedMatColorU32){
++		cachedMatColorU32 = c32;
++		rw::RGBAf col;
++		convColor(&col, &color);
++		setUniform(u_matColor, &col);
++	}
++
++	if(!matCacheValid ||
++	   surfaceprops.ambient != cachedSurfProps[0] ||
++	   surfaceprops.specular != cachedSurfProps[1] ||
++	   surfaceprops.diffuse != cachedSurfProps[2] ||
++	   extraSurfProp != cachedSurfProps[3]){
++		cachedSurfProps[0] = surfaceprops.ambient;
++		cachedSurfProps[1] = surfaceprops.specular;
++		cachedSurfProps[2] = surfaceprops.diffuse;
++		cachedSurfProps[3] = extraSurfProp;
++		setUniform(u_surfProps, cachedSurfProps);
++	}
++	matCacheValid = true;
+ }
+ 
+ void
+@@ -1104,12 +1252,6 @@
+ 
+ #ifndef RW_GL_USE_UBOS
+ 
+-	// what's this doing here??
+-	uniformState.fogDisable = rwStateCache.fogEnable ? 0.0f : 1.0f;
+-	uniformState.fogStart = rwStateCache.fogStart;
+-	uniformState.fogEnd = rwStateCache.fogEnd;
+-	uniformState.fogRange = 1.0f/(rwStateCache.fogStart - rwStateCache.fogEnd);
+-
+ 	if(uniformStateDirty[RWGL_ALPHAFUNC] || uniformStateDirty[RWGL_ALPHAREF]){
+ 		float alphaTest[4];
+ 		switch(alphaFunc){
+@@ -1135,6 +1277,10 @@
+ 	if(uniformStateDirty[RWGL_FOG] ||
+ 	   uniformStateDirty[RWGL_FOGSTART] ||
+ 	   uniformStateDirty[RWGL_FOGEND]){
++		uniformState.fogDisable = rwStateCache.fogEnable ? 0.0f : 1.0f;
++		uniformState.fogStart = rwStateCache.fogStart;
++		uniformState.fogEnd = rwStateCache.fogEnd;
++		uniformState.fogRange = 1.0f/(rwStateCache.fogStart - rwStateCache.fogEnd);
+ 		float fogData[4] = {
+ 			uniformState.fogStart,
+ 			uniformState.fogEnd,
+@@ -1246,7 +1392,19 @@
+ 	Raster *fb = frameBuffer->parent;
+ 	if(fb->type == Raster::CAMERA){
+ #ifdef LIBRW_SDL2
+-		SDL_GetWindowSize(glGlobals.window, &r.w, &r.h);
++		SDL_GL_GetDrawableSize(glGlobals.window, &r.w, &r.h);
++		if(scaleFbo){
++			// subrasters vêm em pixels da tela: converte para a imagem menor
++			if(frameBuffer != fb){
++				r.x = frameBuffer->offsetX*scaleW/r.w;
++				r.y = (r.h - frameBuffer->height - frameBuffer->offsetY)*scaleH/r.h;
++				r.w = frameBuffer->width*scaleW/r.w;
++				r.h = frameBuffer->height*scaleH/r.h;
++				return r;
++			}
++			r.w = scaleW;
++			r.h = scaleH;
++		}
+ #else
+ 		glfwGetFramebufferSize(glGlobals.window, &r.w, &r.h);
+ #endif
+@@ -1412,7 +1570,11 @@
+ 		SDL_GL_SetSwapInterval(1);
+ 	else
+ 		SDL_GL_SetSwapInterval(0);
+-	SDL_GL_SwapWindow(glGlobals.window);
++	if(scaleFbo)
++		presentScaler();
++	else
++		SDL_GL_SwapWindow(glGlobals.window);
++	arenaFrame();
+ #else
+ 	if(flags & Raster::FLIPWAITVSYNCH)
+ 		glfwSwapInterval(1);
+@@ -1436,6 +1598,11 @@
+ 	case Raster::CAMERATEXTURE:
+ 		switch(src->type){
+ 		case Raster::CAMERA:
++			if(scaleFbo && natdst->fbo){
++				// BTV9: cópia da tela (gotas de chuva, filtros) a partir da imagem menor, ampliada
++				drawScaler(natdst->fbo, x, (dst->height-src->height)-y, src->width, src->height, false);
++				return 1;
++			}
+ 			setActiveTexture(0);
+ 			glBindTexture(GL_TEXTURE_2D, natdst->texid);
+ 			glCopyTexSubImage2D(GL_TEXTURE_2D, 0, x, (dst->height-src->height)-y,
+@@ -1878,7 +2045,7 @@
+ #include "shaders/default_vs_gl.inc"
+ #include "shaders/simple_fs_gl.inc"
+ 	const char *vs[] = { shaderDecl, header_vert_src, default_vert_src, nil };
+-	const char *vs_fullLight[] = { shaderDecl, "#define DIRECTIONALS\n#define POINTLIGHTS\n#define SPOTLIGHTS\n", header_vert_src, default_vert_src, nil };
++	const char *vs_fullLight[] = { shaderDecl, "#define DIRECTIONALS\n"	/* BTV9: só luzes direcionais (pontuais e spot não cabem nas 512 instruções) */, header_vert_src, default_vert_src, nil };
+ 	const char *fs[] = { shaderDecl, header_frag_src, simple_frag_src, nil };
+ 	const char *fs_noAT[] = { shaderDecl, "#define NO_ALPHATEST\n", header_frag_src, simple_frag_src, nil };
+ 
+@@ -1892,6 +2059,7 @@
+ 	defaultShader_fullLight_noAT = Shader::create(vs_fullLight, fs_noAT);
+ 	assert(defaultShader_fullLight_noAT);
+ 
++	openScaler();
+ 	openIm2D();
+ 	openIm3D();
+ 
+--- a/src/gl/gl3immed.cpp
++++ b/src/gl/gl3immed.cpp
+@@ -64,11 +64,11 @@
+ 	assert(im2dShader);
+ 
+ 	glGenBuffers(1, &im2DIbo);
+-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, im2DIbo);
++	bindElementBuffer(im2DIbo);
+ 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, STARTINDICES*2, nil, GL_STREAM_DRAW);
+ 
+ 	glGenBuffers(1, &im2DVbo);
+-	glBindBuffer(GL_ARRAY_BUFFER, im2DVbo);
++	bindArrayBuffer(im2DVbo);
+ 	glBufferData(GL_ARRAY_BUFFER, STARTVERTICES*sizeof(Im2DVertex), nil, GL_STREAM_DRAW);
+ 
+ #ifdef RW_GL_USE_VAOS
+@@ -90,6 +90,23 @@
+ 	im2dShader = nil;
+ }
+ 
++
++// BTV9: vértices e índices do modo imediato lidos direto da memória (o Mesa sub-aloca num buffer de envio).
++// O original realocava um VBO de 10000 vértices a cada desenho, caro no driver lima da Mali-450.
++static void
++setAttribPointersMem(AttribDesc *attribDescs, int32 numAttribs, const void *base)
++{
++	AttribDesc *a;
++	uint32 mask = 0;
++	for(a = attribDescs; a != &attribDescs[numAttribs]; a++)
++		mask |= 1u << a->index;
++	setEnabledAttribs(mask);
++	for(a = attribDescs; a != &attribDescs[numAttribs]; a++){
++		glVertexAttribPointer(a->index, a->size, a->type, a->normalized,
++		                      a->stride, (const uint8*)base + a->offset);
++	}
++}
++
+ static Im2DVertex tmpprimbuf[3];
+ 
+ void
+@@ -132,17 +149,13 @@
+ 	glBindVertexArray(im2DVao);
+ #endif
+ 
+-	glBindBuffer(GL_ARRAY_BUFFER, im2DVbo);
+-	glBufferData(GL_ARRAY_BUFFER, STARTVERTICES*sizeof(Im2DVertex), nil, GL_STREAM_DRAW);
+-	glBufferSubData(GL_ARRAY_BUFFER, 0, numVertices*sizeof(Im2DVertex), vertices);
++	bindArrayBuffer(0);
+ 
+ 	if(im2dOverrideShader)
+ 		im2dOverrideShader->use();
+ 	else
+ 		im2dShader->use();
+-#ifndef RW_GL_USE_VAOS
+-	setAttribPointers(im2dattribDesc, 3);
+-#endif
++	setAttribPointersMem(im2dattribDesc, 3, vertices);
+ 
+ 	im2DSetXform();
+ 
+@@ -162,27 +175,21 @@
+ 	glBindVertexArray(im2DVao);
+ #endif
+ 
+-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, im2DIbo);
+-	glBufferData(GL_ELEMENT_ARRAY_BUFFER, STARTINDICES*2, nil, GL_STREAM_DRAW);
+-	glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, numIndices*2, indices);
++	bindElementBuffer(0);
+ 
+-	glBindBuffer(GL_ARRAY_BUFFER, im2DVbo);
+-	glBufferData(GL_ARRAY_BUFFER, STARTVERTICES*sizeof(Im2DVertex), nil, GL_STREAM_DRAW);
+-	glBufferSubData(GL_ARRAY_BUFFER, 0, numVertices*sizeof(Im2DVertex), vertices);
++	bindArrayBuffer(0);
+ 
+ 	if(im2dOverrideShader)
+ 		im2dOverrideShader->use();
+ 	else
+ 		im2dShader->use();
+-#ifndef RW_GL_USE_VAOS
+-	setAttribPointers(im2dattribDesc, 3);
+-#endif
++	setAttribPointersMem(im2dattribDesc, 3, vertices);
+ 
+ 	im2DSetXform();
+ 
+ 	flushCache();
+ 	glDrawElements(primTypeMap[primType], numIndices,
+-	               GL_UNSIGNED_SHORT, nil);
++	               GL_UNSIGNED_SHORT, indices);
+ #ifndef RW_GL_USE_VAOS
+ 	disableAttribPointers(im2dattribDesc, 3);
+ #endif
+@@ -206,6 +213,8 @@
+ static uint32 im3DVao;
+ #endif
+ static int32 num3DVertices;	// not actually needed here
++static Im3DVertex *im3DBuf;
++static int32 im3DBufSize;
+ 
+ void
+ openIm3D(void)
+@@ -218,11 +227,11 @@
+ 	assert(im3dShader);
+ 
+ 	glGenBuffers(1, &im3DIbo);
+-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, im3DIbo);
++	bindElementBuffer(im3DIbo);
+ 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, STARTINDICES*2, nil, GL_STREAM_DRAW);
+ 
+ 	glGenBuffers(1, &im3DVbo);
+-	glBindBuffer(GL_ARRAY_BUFFER, im3DVbo);
++	bindArrayBuffer(im3DVbo);
+ 	glBufferData(GL_ARRAY_BUFFER, STARTVERTICES*sizeof(Im3DVertex), nil, GL_STREAM_DRAW);
+ 
+ #ifdef RW_GL_USE_VAOS
+@@ -262,19 +271,22 @@
+ 	glBindVertexArray(im2DVao);
+ #endif
+ 
+-	glBindBuffer(GL_ARRAY_BUFFER, im3DVbo);
+-	glBufferData(GL_ARRAY_BUFFER, STARTVERTICES*sizeof(Im3DVertex), nil, GL_STREAM_DRAW);
+-	glBufferSubData(GL_ARRAY_BUFFER, 0, numVertices*sizeof(Im3DVertex), vertices);
+-#ifndef RW_GL_USE_VAOS
+-	setAttribPointers(im3dattribDesc, 3);
+-#endif
++	// cópia: quem chama pode reusar os vértices antes do desenho
++	if(numVertices > im3DBufSize){
++		rwFree(im3DBuf);
++		im3DBufSize = numVertices;
++		im3DBuf = rwNewT(Im3DVertex, im3DBufSize, MEMDUR_EVENT | ID_DRIVER);
++	}
++	memcpy(im3DBuf, vertices, numVertices*sizeof(Im3DVertex));
++	bindArrayBuffer(0);
++	setAttribPointersMem(im3dattribDesc, 3, im3DBuf);
+ 	num3DVertices = numVertices;
+ }
+ 
+ void
+ im3DRenderPrimitive(PrimitiveType primType)
+ {
+-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, im3DIbo);
++	bindElementBuffer(0);
+ 
+ 	flushCache();
+ 	glDrawArrays(primTypeMap[primType], 0, num3DVertices);
+@@ -283,13 +295,11 @@
+ void
+ im3DRenderIndexedPrimitive(PrimitiveType primType, void *indices, int32 numIndices)
+ {
+-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, im3DIbo);
+-	glBufferData(GL_ELEMENT_ARRAY_BUFFER, STARTINDICES*2, nil, GL_STREAM_DRAW);
+-	glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, numIndices*2, indices);
++	bindElementBuffer(0);
+ 
+ 	flushCache();
+ 	glDrawElements(primTypeMap[primType], numIndices,
+-	               GL_UNSIGNED_SHORT, nil);
++	               GL_UNSIGNED_SHORT, indices);
+ }
+ 
+ void
+--- a/src/gl/gl3matfx.cpp
++++ b/src/gl/gl3matfx.cpp
+@@ -200,7 +200,7 @@
+ 
+ #include "shaders/matfx_gl.inc"
+ 	const char *vs[] = { shaderDecl, header_vert_src, matfx_env_vert_src, nil };
+-	const char *vs_fullLight[] = { shaderDecl, "#define DIRECTIONALS\n#define POINTLIGHTS\n#define SPOTLIGHTS\n", header_vert_src, matfx_env_vert_src, nil };
++	const char *vs_fullLight[] = { shaderDecl, "#define DIRECTIONALS\n"	/* BTV9: só luzes direcionais (pontuais e spot não cabem nas 512 instruções) */, header_vert_src, matfx_env_vert_src, nil };
+ 	const char *fs[] = { shaderDecl, header_frag_src, matfx_env_frag_src, nil };
+ 	const char *fs_noAT[] = { shaderDecl, "#define NO_ALPHATEST\n", header_frag_src, matfx_env_frag_src, nil };
+ 
+--- a/src/gl/gl3pipe.cpp
++++ b/src/gl/gl3pipe.cpp
+@@ -28,8 +28,14 @@
+ 		return;
+ 	InstanceDataHeader *header = (InstanceDataHeader*)geometry->instData;
+ 	geometry->instData = nil;
+-	glDeleteBuffers(1, &header->ibo);
+-	glDeleteBuffers(1, &header->vbo);
++	if(!arenaRemove(header)){
++		onDeleteBuffer(header->ibo);
++		onDeleteBuffer(header->vbo);
++		glDeleteBuffers(1, &header->ibo);
++		glDeleteBuffers(1, &header->vbo);
++	}else{
++		invalidateVertexInputCache();
++	}
+ #ifdef RW_GL_USE_VAOS
+ 	glDeleteBuffers(1, &header->vao);
+ #endif
+@@ -87,13 +93,17 @@
+ 	header->attribDesc = nil;
+ 	header->ibo = 0;
+ 	header->vbo = 0;
++	header->vboOffset = header->iboOffset = 0;
++	header->arenaChunk = 0;
++	header->arenaPending = 0;
++	header->skinCPU = 0;
+ 
+ #ifdef RW_GL_USE_VAOS
+ 	glGenVertexArrays(1, &header->vao);
+ 	glBindVertexArray(header->vao);
+ #endif
+ 	glGenBuffers(1, &header->ibo);
+-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, header->ibo);
++	bindElementBuffer(header->ibo);
+ 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, header->totalNumIndex*2,
+ 			header->indexBuffer, GL_STATIC_DRAW);
+ 
+@@ -123,8 +133,12 @@
+ 	if(geo->instData == nil){
+ 		geo->instData = instanceMesh(rwpipe, geo);
+ 		pipe->instanceCB(geo, (InstanceDataHeader*)geo->instData, 0);
+-	}else if(geo->lockedSinceInst)
++		arenaAdd((InstanceDataHeader*)geo->instData);
++	}else if(geo->lockedSinceInst){
++		arenaDetach((InstanceDataHeader*)geo->instData);
+ 		pipe->instanceCB(geo, (InstanceDataHeader*)geo->instData, 1);
++		arenaAdd((InstanceDataHeader*)geo->instData);
++	}
+ 
+ 	geo->lockedSinceInst = 0;
+ }
+@@ -298,9 +312,9 @@
+ 
+ #ifdef RW_GL_USE_VAOS
+ 	glBindVertexArray(header->vao);
+-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, header->ibo);
++	bindElementBuffer(header->ibo);
+ #endif
+-	glBindBuffer(GL_ARRAY_BUFFER, header->vbo);
++	bindArrayBuffer(header->vbo);
+ 	glBufferData(GL_ARRAY_BUFFER, header->totalNumVertex*attribs[0].stride,
+ 	             header->vertexBuffer, GL_STATIC_DRAW);
+ #ifdef RW_GL_USE_VAOS
+--- a/src/gl/gl3raster.cpp
++++ b/src/gl/gl3raster.cpp
+@@ -710,16 +710,25 @@
+ 	int x, y;
+ 	assert(image->width == raster->width);
+ 	assert(image->height == raster->height);
+-	for(y = 0; y < image->height; y++){
+-		uint8 *imgrow = imgpixels;
+-		uint8 *rasrow = pixels;
+-		for(x = 0; x < image->width; x++){
+-			conv(rasrow, imgrow);
+-			imgrow += image->bpp;
+-			rasrow += natras->bpp;
++	if(conv == conv_RGBA8888_from_RGBA8888 && image->bpp == 4 && natras->bpp == 4){
++		const size_t rowBytes = (size_t)image->width * 4u;
++		for(y = 0; y < image->height; y++){
++			memcpy(pixels, imgpixels, rowBytes);
++			imgpixels -= image->stride;
++			pixels += raster->stride;
++		}
++	}else{
++		for(y = 0; y < image->height; y++){
++			uint8 *imgrow = imgpixels;
++			uint8 *rasrow = pixels;
++			for(x = 0; x < image->width; x++){
++				conv(rasrow, imgrow);
++				imgrow += image->bpp;
++				rasrow += natras->bpp;
++			}
++			imgpixels -= image->stride;
++			pixels += raster->stride;
+ 		}
+-		imgpixels -= image->stride;
+-		pixels += raster->stride;
+ 	}
+ 	if(unlock)
+ 		raster->unlock(0);
+--- a/src/gl/gl3render.cpp
++++ b/src/gl/gl3render.cpp
+@@ -25,7 +25,7 @@
+ {
+ 	flushCache();
+ 	glDrawElements(header->primType, inst->numIndex,
+-	               GL_UNSIGNED_SHORT, (void*)(uintptr)inst->offset);
++	               GL_UNSIGNED_SHORT, (void*)(uintptr)(inst->offset + header->iboOffset));
+ }
+ 
+ // Emulate PS2 GS alpha test FB_ONLY case: failed alpha writes to frame- but not to depth buffer
+@@ -71,23 +71,110 @@
+ }
+ 
+ 
++static uint32 curArrayBuf = ~0u;
++static uint32 curElemBuf = ~0u;
++static uint32 curEnabledAttribs = 0;
++static InstanceDataHeader *curVertexHeader = nil;
++static uint32 curHeaderVbo = 0;
++static uint32 curHeaderVboOffset = 0;
++
++void
++bindArrayBuffer(uint32 buf)
++{
++	if(buf == 0 || curArrayBuf != buf)
++		curVertexHeader = nil;
++	if(curArrayBuf != buf){
++		curArrayBuf = buf;
++		glBindBuffer(GL_ARRAY_BUFFER, buf);
++	}
++}
++
++void
++bindElementBuffer(uint32 buf)
++{
++	if(curElemBuf != buf){
++		curElemBuf = buf;
++		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buf);
++	}
++}
++
++void
++onDeleteBuffer(uint32 buf)
++{
++	if(buf == 0)
++		return;
++	if(curArrayBuf == buf)
++		curArrayBuf = 0;
++	if(curElemBuf == buf)
++		curElemBuf = 0;
++	if(curHeaderVbo == buf)
++		curVertexHeader = nil;
++}
++
++void
++setEnabledAttribs(uint32 mask)
++{
++	uint32 diff = mask ^ curEnabledAttribs;
++	if(!diff)
++		return;
++	for(uint32 idx = 0; diff; idx++, diff >>= 1){
++		if(diff & 1u){
++			if(mask & (1u << idx))
++				glEnableVertexAttribArray(idx);
++			else
++				glDisableVertexAttribArray(idx);
++		}
++	}
++	curEnabledAttribs = mask;
++}
++
++void
++invalidateVertexInputCache(void)
++{
++	curArrayBuf = ~0u;
++	curElemBuf = ~0u;
++	curVertexHeader = nil;
++	for(uint32 idx = 0; idx < 16; idx++){
++		if(curEnabledAttribs & (1u << idx))
++			glDisableVertexAttribArray(idx);
++	}
++	curEnabledAttribs = 0;
++}
++
+ void
+ setAttribPointers(AttribDesc *attribDescs, int32 numAttribs)
+ {
++	curVertexHeader = nil;
+ 	AttribDesc *a;
++#ifndef RW_GL_USE_VAOS
++	uint32 mask = 0;
++	for(a = attribDescs; a != &attribDescs[numAttribs]; a++)
++		mask |= 1u << a->index;
++	setEnabledAttribs(mask);
++	for(a = attribDescs; a != &attribDescs[numAttribs]; a++){
++		glVertexAttribPointer(a->index, a->size, a->type, a->normalized,
++		                      a->stride, (void*)(uint64)a->offset);
++	}
++#else
+ 	for(a = attribDescs; a != &attribDescs[numAttribs]; a++){
+ 		glEnableVertexAttribArray(a->index);
+ 		glVertexAttribPointer(a->index, a->size, a->type, a->normalized,
+ 		                      a->stride, (void*)(uint64)a->offset);
+ 	}
++#endif
+ }
+ 
+ void
+ disableAttribPointers(AttribDesc *attribDescs, int32 numAttribs)
+ {
++#ifdef RW_GL_USE_VAOS
+ 	AttribDesc *a;
+ 	for(a = attribDescs; a != &attribDescs[numAttribs]; a++)
+ 		glDisableVertexAttribArray(a->index);
++#else
++	(void)attribDescs;
++	(void)numAttribs;
++#endif
+ }
+ 
+ void
+@@ -96,24 +183,45 @@
+ #ifdef RW_GL_USE_VAOS
+ 	glBindVertexArray(header->vao);
+ #else
+-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, header->ibo);
+-	glBindBuffer(GL_ARRAY_BUFFER, header->vbo);
+-	setAttribPointers(header->attribDesc, header->numAttribs);
++	bindElementBuffer(header->ibo);
++	if(curVertexHeader == header &&
++	   curArrayBuf == header->vbo &&
++	   curHeaderVbo == header->vbo &&
++	   curHeaderVboOffset == header->vboOffset)
++		return;
++	bindArrayBuffer(header->vbo);
++	uint32 mask = 0;
++	for(AttribDesc *a = header->attribDesc; a != &header->attribDesc[header->numAttribs]; a++)
++		mask |= 1u << a->index;
++	setEnabledAttribs(mask);
++	for(AttribDesc *a = header->attribDesc; a != &header->attribDesc[header->numAttribs]; a++){
++		glVertexAttribPointer(a->index, a->size, a->type, a->normalized,
++		                      a->stride, (void*)(uintptr)(a->offset + header->vboOffset));
++	}
++	curVertexHeader = header;
++	curHeaderVbo = header->vbo;
++	curHeaderVboOffset = header->vboOffset;
+ #endif
+ }
+ 
+ void
+ teardownVertexInput(InstanceDataHeader *header)
+ {
+-#ifndef RW_GL_USE_VAOS
+-	disableAttribPointers(header->attribDesc, header->numAttribs);
+-#endif
++	(void)header;
+ }
+ 
+ int32
+ lightingCB(Atomic *atomic)
+ {
+ 	WorldLights lightData;
++	if((atomic->geometry->flags & rw::Geometry::LIGHT) == 0){
++		lightData.ambient.red = lightData.ambient.green = lightData.ambient.blue = lightData.ambient.alpha = 0.0f;
++		lightData.numAmbients = 0;
++		lightData.numDirectionals = 0;
++		lightData.numLocals = 0;
++		return setLights(&lightData);
++	}
++
+ 	Light *directionals[8];
+ 	Light *locals[8];
+ 	lightData.directionals = directionals;
+@@ -121,18 +229,13 @@
+ 	lightData.locals = locals;
+ 	lightData.numLocals = 8;
+ 
+-	if(atomic->geometry->flags & rw::Geometry::LIGHT){
+-		((World*)engine->currentWorld)->enumerateLights(atomic, &lightData);
+-		if((atomic->geometry->flags & rw::Geometry::NORMALS) == 0){
+-			// Get rid of lights that need normals when we don't have any
+-			lightData.numDirectionals = 0;
+-			lightData.numLocals = 0;
+-		}
+-		return setLights(&lightData);
+-	}else{
+-		memset(&lightData, 0, sizeof(lightData));
+-		return setLights(&lightData);
++	((World*)engine->currentWorld)->enumerateLights(atomic, &lightData);
++	if((atomic->geometry->flags & rw::Geometry::NORMALS) == 0){
++		// Get rid of lights that need normals when we don't have any
++		lightData.numDirectionals = 0;
++		lightData.numLocals = 0;
+ 	}
++	return setLights(&lightData);
+ }
+ 
+ void
+--- a/src/gl/gl3shader.cpp
++++ b/src/gl/gl3shader.cpp
+@@ -106,34 +106,33 @@
+ 	return -1;
+ }
+ 
++static uint32 globalUniformSerial = 1;
++
+ void
+ setUniform(int32 id, void *data)
+ {
+ 	Uniform *u = &uniformRegistry.uniforms[id];
+ 	assert(u->type != UNIFORM_NA);
+-	if(memcmp(u->data, data, uniformTypesize[u->type]*u->num * sizeof(float)) != 0){
+-		memcpy(u->data, data, uniformTypesize[u->type]*u->num * sizeof(float));
+-		//u->dirty = true;
++	const size_t bytes = (size_t)uniformTypesize[u->type] * (size_t)u->num * sizeof(float);
++	if(memcmp(u->data, data, bytes) != 0){
++		memcpy(u->data, data, bytes);
+ 		u->serialNum++;
++		globalUniformSerial++;
+ 	}
+ }
+ 
+ void
+ flushUniforms(void)
+ {
+-	for(int i = 0; i < uniformRegistry.numUniforms; i++){
+-		// this is bad!
+-		if(i >= currentShader->numUniforms){
+-			printf("trying to set uniform %d %s that doesn't exist!\n", i, uniformRegistry.uniforms[i].name);
+-			continue;
+-		}
+-
+-		int32 loc = currentShader->uniformLocations[i];
+-		if(loc == -1)
+-			continue;
+-
++	Shader *sh = currentShader;
++	if(sh->lastGlobalSerial == globalUniformSerial)
++		return;
++	const int32 n = sh->numActiveUniforms;
++	for(int32 k = 0; k < n; k++){
++		int32 i = sh->activeUniforms[k];
+ 		Uniform *u = &uniformRegistry.uniforms[i];
+-		if(currentShader->serialNums[i] != u->serialNum)
++		if(sh->serialNums[i] != u->serialNum){
++			int32 loc = sh->uniformLocations[i];
+ 			switch(u->type){
+ 			case UNIFORM_NA:
+ 				break;
+@@ -147,8 +146,10 @@
+ 				glUniformMatrix4fv(loc, u->num, GL_FALSE, (GLfloat*)u->data);
+ 				break;
+ 			}
+-		currentShader->serialNums[i] = u->serialNum;
++			sh->serialNums[i] = u->serialNum;
++		}
+ 	}
++	sh->lastGlobalSerial = globalUniformSerial;
+ }
+ 
+ Shader *currentShader;
+@@ -308,10 +309,14 @@
+ 	sh->numUniforms = uniformRegistry.numUniforms;
+ 	sh->uniformLocations = rwNewT(GLint, uniformRegistry.numUniforms, MEMDUR_EVENT | ID_DRIVER);
+ 	sh->serialNums = rwNewT(uint32, uniformRegistry.numUniforms, MEMDUR_EVENT | ID_DRIVER);
++	sh->numActiveUniforms = 0;
++	sh->lastGlobalSerial = 0;
+ 	for(i = 0; i < uniformRegistry.numUniforms; i++){
+ 		sh->uniformLocations[i] = glGetUniformLocation(program,
+ 			uniformRegistry.uniforms[i].name);
+ 		sh->serialNums[i] = ~0;	// let's hope this means dirty
++		if(sh->uniformLocations[i] != -1)
++			sh->activeUniforms[sh->numActiveUniforms++] = i;
+ 	}
+ 
+ 	// set samplers
+--- a/src/gl/gl3skin.cpp
++++ b/src/gl/gl3skin.cpp
+@@ -118,8 +118,7 @@
+ 		// Allocate vertex buffer
+ 		//
+ 		header->vertexBuffer = rwNewT(uint8, header->totalNumVertex*stride, MEMDUR_EVENT | ID_GEOMETRY);
+-		assert(header->vbo == 0);
+-		glGenBuffers(1, &header->vbo);
++		header->skinCPU = 1;	// BTV9: vértices animados no processador, sem VBO
+ 	}
+ 
+ 	Skin *skin = Skin::get(geo);
+@@ -193,9 +192,6 @@
+ 	glBindVertexArray(header->vao);
+ 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, header->ibo);
+ #endif
+-	glBindBuffer(GL_ARRAY_BUFFER, header->vbo);
+-	glBufferData(GL_ARRAY_BUFFER, header->totalNumVertex*attribs[0].stride,
+-	             header->vertexBuffer, GL_STATIC_DRAW);
+ #ifdef RW_GL_USE_VAOS
+ 	setAttribPointers(header->attribDesc, header->numAttribs);
+ 	glBindVertexArray(0);
+@@ -245,7 +241,80 @@
+ 			m++;
+ 		}
+ 	}
+-	setUniform(u_boneMatrices, skinMatrices);
++}
++
++// BTV9: animação dos personagens no processador. No lima, ler a matriz do osso por índice variável vira uma
++// cadeia de comparações que passa das 512 instruções da GPU da Mali-450; o shader não compila e o Mesa tenta
++// de novo a cada desenho (era o que gastava o processador). Aqui os vértices saem prontos e vão com o shader comum.
++static uint8 *skinScratch;
++static int32 skinScratchSize;
++
++static uint8*
++skinVerticesCPU(InstanceDataHeader *header, int32 *outStridePtr)
++{
++	AttribDesc *a, *aPos = nil, *aNrm = nil, *aW = nil, *aIdx = nil;
++	for(a = header->attribDesc; a != &header->attribDesc[header->numAttribs]; a++)
++		switch(a->index){
++		case ATTRIB_POS: aPos = a; break;
++		case ATTRIB_NORMAL: aNrm = a; break;
++		case ATTRIB_WEIGHTS: aW = a; break;
++		case ATTRIB_INDICES: aIdx = a; break;
++		}
++	const int32 inStride = header->attribDesc[0].stride;
++	// BTV9: WEIGHTS e INDICES ficam no fim do vértice; descartá-los reduz ~35% dos bytes enviados à GPU
++	const int32 outStride = aW ? (int32)aW->offset : inStride;
++	*outStridePtr = outStride;
++	const int32 size = (int32)header->totalNumVertex * outStride;
++	if(size > skinScratchSize){
++		rwFree(skinScratch);
++		skinScratchSize = size;
++		skinScratch = rwNewT(uint8, size, MEMDUR_EVENT | ID_DRIVER);
++	}
++	const float *mats = skinMatrices;
++	uint8 *src = header->vertexBuffer, *dst = skinScratch;
++	for(uint32 v = 0; v < header->totalNumVertex; v++, src += inStride, dst += outStride){
++		memcpy(dst, src, outStride);
++		const float *p = (const float*)(src + aPos->offset);
++		const float *w = (const float*)(src + aW->offset);
++		const uint8 *ix = src + aIdx->offset;
++		float *op = (float*)(dst + aPos->offset);
++		if(w[1] == 0.0f && w[2] == 0.0f && w[3] == 0.0f){
++			const float *b = &mats[ix[0]*16];
++			const float w0 = w[0];
++			op[0] = (b[0]*p[0] + b[4]*p[1] + b[8]*p[2] + b[12]) * w0;
++			op[1] = (b[1]*p[0] + b[5]*p[1] + b[9]*p[2] + b[13]) * w0;
++			op[2] = (b[2]*p[0] + b[6]*p[1] + b[10]*p[2] + b[14]) * w0;
++			if(aNrm){
++				const float *n = (const float*)(src + aNrm->offset);
++				float *on = (float*)(dst + aNrm->offset);
++				on[0] = (b[0]*n[0] + b[4]*n[1] + b[8]*n[2]) * w0;
++				on[1] = (b[1]*n[0] + b[5]*n[1] + b[9]*n[2]) * w0;
++				on[2] = (b[2]*n[0] + b[6]*n[1] + b[10]*n[2]) * w0;
++			}
++			continue;
++		}
++		float m[12] = { 0.0f };	// matriz somada: colunas right, up, at, pos (x, y, z)
++		for(int k = 0; k < 4; k++){
++			float wk = w[k];
++			if(wk == 0.0f) continue;
++			const float *b = &mats[ix[k]*16];
++			m[0] += b[0]*wk;  m[1] += b[1]*wk;  m[2] += b[2]*wk;
++			m[3] += b[4]*wk;  m[4] += b[5]*wk;  m[5] += b[6]*wk;
++			m[6] += b[8]*wk;  m[7] += b[9]*wk;  m[8] += b[10]*wk;
++			m[9] += b[12]*wk; m[10] += b[13]*wk; m[11] += b[14]*wk;
++		}
++		op[0] = m[0]*p[0] + m[3]*p[1] + m[6]*p[2] + m[9];
++		op[1] = m[1]*p[0] + m[4]*p[1] + m[7]*p[2] + m[10];
++		op[2] = m[2]*p[0] + m[5]*p[1] + m[8]*p[2] + m[11];
++		if(aNrm){
++			const float *n = (const float*)(src + aNrm->offset);
++			float *on = (float*)(dst + aNrm->offset);
++			on[0] = m[0]*n[0] + m[3]*n[1] + m[6]*n[2];
++			on[1] = m[1]*n[0] + m[4]*n[1] + m[7]*n[2];
++			on[2] = m[2]*n[0] + m[5]*n[1] + m[8]*n[2];
++		}
++	}
++	return skinScratch;
+ }
+ 
+ void
+@@ -257,13 +326,27 @@
+ 	setWorldMatrix(atomic->getFrame()->getLTM());
+ 	int32 vsBits = lightingCB(atomic);
+ 
+-	setupVertexInput(header);
++	uploadSkinMatrices(atomic);
++	int32 outStride = 0;
++	uint8 *verts = skinVerticesCPU(header, &outStride);
++	bindElementBuffer(header->ibo);
++	bindArrayBuffer(0);
++	uint32 mask = 0;
++	for(AttribDesc *a = header->attribDesc; a != &header->attribDesc[header->numAttribs]; a++){
++		if(a->index == ATTRIB_WEIGHTS || a->index == ATTRIB_INDICES)
++			continue;
++		mask |= 1u << a->index;
++	}
++	setEnabledAttribs(mask);
++	for(AttribDesc *a = header->attribDesc; a != &header->attribDesc[header->numAttribs]; a++){
++		if(a->index == ATTRIB_WEIGHTS || a->index == ATTRIB_INDICES)
++			continue;
++		glVertexAttribPointer(a->index, a->size, a->type, a->normalized, outStride, verts + a->offset);
++	}
+ 
+ 	InstanceData *inst = header->inst;
+ 	int32 n = header->numMeshes;
+ 
+-	uploadSkinMatrices(atomic);
+-
+ 	while(n--){
+ 		m = inst->material;
+ 
+@@ -275,20 +358,20 @@
+ 
+ 		if((vsBits & VSLIGHT_MASK) == 0){
+ 			if(getAlphaTest())
+-				skinShader->use();
++				defaultShader->use();
+ 			else
+-				skinShader_noAT->use();
++				defaultShader_noAT->use();
+ 		}else{
+ 			if(getAlphaTest())
+-				skinShader_fullLight->use();
++				defaultShader_fullLight->use();
+ 			else
+-				skinShader_fullLight_noAT->use();
++				defaultShader_fullLight_noAT->use();
+ 		}
+ 
+ 		drawInst(header, inst);
+ 		inst++;
+ 	}
+-	teardownVertexInput(header);
++	disableAttribPointers(header->attribDesc, header->numAttribs);
+ }
+ 
+ static void*
+@@ -299,7 +382,8 @@
+ #include "shaders/simple_fs_gl.inc"
+ #include "shaders/skin_gl.inc"
+ 	const char *vs[] = { shaderDecl, header_vert_src, skin_vert_src, nil };
+-	const char *vs_fullLight[] = { shaderDecl, "#define DIRECTIONALS\n#define POINTLIGHTS\n#define SPOTLIGHTS\n", header_vert_src, skin_vert_src, nil };
++	// BTV9: personagens com 4 luzes direcionais: com os ossos, mais que isso pode passar das 512 instruções da GPU da Mali-450
++	const char *vs_fullLight[] = { shaderDecl, "#define MAX_LIGHTS 4\n#define DIRECTIONALS\n", header_vert_src, skin_vert_src, nil };
+ 	const char *fs[] = { shaderDecl, header_frag_src, simple_frag_src, nil };
+ 	const char *fs_noAT[] = { shaderDecl, "#define NO_ALPHATEST\n", header_frag_src, simple_frag_src, nil };
+ 
+@@ -337,7 +421,7 @@
+ void
+ initSkin(void)
+ {
+-	u_boneMatrices = registerUniform("u_boneMatrices", UNIFORM_MAT4, 64);
++	u_boneMatrices = registerUniform("u_boneMatrices", UNIFORM_VEC4, 192);
+ 
+ 	Driver::registerPlugin(PLATFORM_GL3, 0, ID_SKIN,
+ 	                       skinOpen, skinClose);
+--- a/src/gl/rwgl3.h
++++ b/src/gl/rwgl3.h
+@@ -86,6 +86,11 @@
+ 
+ 	uint32      ibo;
+ 	uint32      vbo;		// or 2?
++	// BTV9: buffers compartilhados (gl3arena.cpp)
++	uint32      vboOffset, iboOffset;
++	int32       arenaChunk;	// índice+1 do buffer grande, 0 = buffers próprios
++	uint8       arenaPending;
++	uint8       skinCPU;	// animação no processador: sem VBO
+ #ifdef RW_GL_USE_VAOS
+ 	uint32      vao;
+ #endif
+@@ -151,7 +156,16 @@
+ 
+ void setAttribPointers(AttribDesc *attribDescs, int32 numAttribs);
+ void disableAttribPointers(AttribDesc *attribDescs, int32 numAttribs);
++void bindArrayBuffer(uint32 buf);
++void bindElementBuffer(uint32 buf);
++void onDeleteBuffer(uint32 buf);
++void setEnabledAttribs(uint32 mask);
++void invalidateVertexInputCache(void);
+ void setupVertexInput(InstanceDataHeader *header);
++void arenaAdd(InstanceDataHeader *h);
++void arenaDetach(InstanceDataHeader *h);
++bool arenaRemove(InstanceDataHeader *h);
++void arenaFrame(void);
+ void teardownVertexInput(InstanceDataHeader *header);
+ 
+ // Render state
+--- a/src/gl/rwgl3shader.h
++++ b/src/gl/rwgl3shader.h
+@@ -53,6 +53,9 @@
+ 	GLint *uniformLocations;
+ 	uint32 *serialNums;
+ 	int32 numUniforms;	// just to be sure!
++	int32 activeUniforms[MAX_UNIFORMS];
++	int32 numActiveUniforms;
++	uint32 lastGlobalSerial;
+ 
+ 	static Shader *create(const char **vsrc, const char **fsrc);
+ //	static Shader *fromFiles(const char *vs, const char *fs);
+--- a/src/gl/shaders/default.vert
++++ b/src/gl/shaders/default.vert
+@@ -8,7 +8,7 @@
+ main(void)
+ {
+ 	vec4 Vertex = u_world * vec4(in_pos, 1.0);
+-	gl_Position = u_proj * u_view * Vertex;
++	gl_Position = u_proj * (u_view * Vertex);	// BTV9: sem multiplicar matriz por matriz a cada vértice
+ 	vec3 Normal = mat3(u_world) * in_normal;
+ 
+ 	v_tex0 = in_tex0;
+--- a/src/gl/shaders/default_vs_gl.inc
++++ b/src/gl/shaders/default_vs_gl.inc
+@@ -9,7 +9,7 @@
+ "main(void)\n"
+ "{\n"
+ "	vec4 Vertex = u_world * vec4(in_pos, 1.0);\n"
+-"	gl_Position = u_proj * u_view * Vertex;\n"
++"	gl_Position = u_proj * (u_view * Vertex);	// BTV9: sem multiplicar matriz por matriz a cada vértice\n"
+ "	vec3 Normal = mat3(u_world) * in_normal;\n"
+ 
+ "	v_tex0 = in_tex0;\n"
+--- a/src/gl/shaders/header.vert
++++ b/src/gl/shaders/header.vert
+@@ -49,7 +49,10 @@
+ uniform mat4 u_view;
+ #endif
+ 
+-#define MAX_LIGHTS 8
++// BTV9: 5 luzes por vértice (direcionais); com 8, o shader passa das 512 instruções da GPU da Mali-450
++#ifndef MAX_LIGHTS
++#define MAX_LIGHTS 5
++#endif
+ 
+ #ifdef USE_UBOS
+ layout(std140) uniform Object
+--- a/src/gl/shaders/header_vs.inc
++++ b/src/gl/shaders/header_vs.inc
+@@ -50,7 +50,10 @@
+ "uniform mat4 u_view;\n"
+ "#endif\n"
+ 
+-"#define MAX_LIGHTS 8\n"
++"// BTV9: 5 luzes por vértice (direcionais); com 8, o shader passa das 512 instruções da GPU da Mali-450\n"
++"#ifndef MAX_LIGHTS\n"
++"#define MAX_LIGHTS 5\n"
++"#endif\n"
+ 
+ "#ifdef USE_UBOS\n"
+ "layout(std140) uniform Object\n"
+--- a/src/gl/shaders/im2d_gl.inc
++++ b/src/gl/shaders/im2d_gl.inc
+@@ -14,6 +14,9 @@
+ "	gl_Position.xy = gl_Position.xy * u_xform.xy + u_xform.zw;\n"
+ "	v_fog = DoFog(gl_Position.w);\n"
+ "	gl_Position.xyz *= gl_Position.w;\n"
++"	// BTV9: o 2D vem com z exatamente no plano próximo (-1) ou distante (1), e a Mali-450 (lima) descarta o que fica\n"
++"	// na borda. Um pouco para dentro mantém a ordem da profundidade.\n"
++"	gl_Position.z *= 0.999;\n"
+ "	v_color = in_color;\n"
+ "	v_tex0 = in_tex0;\n"
+ "}\n"
+--- a/src/gl/shaders/im2d.vert
++++ b/src/gl/shaders/im2d.vert
+@@ -13,6 +13,9 @@
+ 	gl_Position.xy = gl_Position.xy * u_xform.xy + u_xform.zw;
+ 	v_fog = DoFog(gl_Position.w);
+ 	gl_Position.xyz *= gl_Position.w;
++	// BTV9: o 2D vem com z exatamente no plano próximo (-1) ou distante (1), e a Mali-450 (lima) descarta o que fica
++	// na borda. Um pouco para dentro mantém a ordem da profundidade.
++	gl_Position.z *= 0.999;
+ 	v_color = in_color;
+ 	v_tex0 = in_tex0;
+ }
+--- a/src/gl/shaders/matfx_env.vert
++++ b/src/gl/shaders/matfx_env.vert
+@@ -14,7 +14,7 @@
+ main(void)
+ {
+ 	vec4 Vertex = u_world * vec4(in_pos, 1.0);
+-	gl_Position = u_proj * u_view * Vertex;
++	gl_Position = u_proj * (u_view * Vertex);	// BTV9: sem multiplicar matriz por matriz a cada vértice
+ 	vec3 Normal = mat3(u_world) * in_normal;
+ 
+ 	v_tex0 = in_tex0;
+--- a/src/gl/shaders/matfx_gl.inc
++++ b/src/gl/shaders/matfx_gl.inc
+@@ -15,7 +15,7 @@
+ "main(void)\n"
+ "{\n"
+ "	vec4 Vertex = u_world * vec4(in_pos, 1.0);\n"
+-"	gl_Position = u_proj * u_view * Vertex;\n"
++"	gl_Position = u_proj * (u_view * Vertex);	// BTV9: sem multiplicar matriz por matriz a cada vértice\n"
+ "	vec3 Normal = mat3(u_world) * in_normal;\n"
+ 
+ "	v_tex0 = in_tex0;\n"
+--- a/src/gl/shaders/skin_gl.inc
++++ b/src/gl/shaders/skin_gl.inc
+@@ -1,5 +1,6 @@
+ const char *skin_vert_src =
+-"uniform mat4 u_boneMatrices[64];\n"
++"// BTV9: 3 linhas por osso (a Mali-450 aceita só 296 vetores uniformes no vertex shader)\n"
++"uniform vec4 u_boneMatrices[192];\n"
+ 
+ "VSIN(ATTRIB_POS)	vec3 in_pos;\n"
+ 
+@@ -10,15 +11,20 @@
+ "void\n"
+ "main(void)\n"
+ "{\n"
+-"	vec3 SkinVertex = vec3(0.0, 0.0, 0.0);\n"
+-"	vec3 SkinNormal = vec3(0.0, 0.0, 0.0);\n"
++"	// BTV9: soma as matrizes dos ossos e aplica uma vez (metade das contas: cabe nas 512 instruções da Mali-450)\n"
++"	vec4 R0 = vec4(0.0), R1 = vec4(0.0), R2 = vec4(0.0);\n"
+ "	for(int i = 0; i < 4; i++){\n"
+-"		SkinVertex += (u_boneMatrices[int(in_indices[i])] * vec4(in_pos, 1.0)).xyz * in_weights[i];\n"
+-"		SkinNormal += (mat3(u_boneMatrices[int(in_indices[i])]) * in_normal) * in_weights[i];\n"
++"		int b = int(in_indices[i])*3;\n"
++"		R0 += u_boneMatrices[b]*in_weights[i];\n"
++"		R1 += u_boneMatrices[b+1]*in_weights[i];\n"
++"		R2 += u_boneMatrices[b+2]*in_weights[i];\n"
+ "	}\n"
++"	vec4 P = vec4(in_pos, 1.0);\n"
++"	vec3 SkinVertex = vec3(dot(R0, P), dot(R1, P), dot(R2, P));\n"
++"	vec3 SkinNormal = vec3(dot(R0.xyz, in_normal), dot(R1.xyz, in_normal), dot(R2.xyz, in_normal));\n"
+ 
+ "	vec4 Vertex = u_world * vec4(SkinVertex, 1.0);\n"
+-"	gl_Position = u_proj * u_view * Vertex;\n"
++"	gl_Position = u_proj * (u_view * Vertex);	// BTV9: sem multiplicar matriz por matriz a cada vértice\n"
+ "	vec3 Normal = mat3(u_world) * SkinNormal;\n"
+ 
+ "	v_tex0 = in_tex0;\n"
+--- a/src/gl/shaders/skin.vert
++++ b/src/gl/shaders/skin.vert
+@@ -1,4 +1,5 @@
+-uniform mat4 u_boneMatrices[64];
++// BTV9: 3 linhas por osso (a Mali-450 aceita só 296 vetores uniformes no vertex shader)
++uniform vec4 u_boneMatrices[192];
+ 
+ VSIN(ATTRIB_POS)	vec3 in_pos;
+ 
+@@ -9,15 +10,20 @@
+ void
+ main(void)
+ {
+-	vec3 SkinVertex = vec3(0.0, 0.0, 0.0);
+-	vec3 SkinNormal = vec3(0.0, 0.0, 0.0);
++	// BTV9: soma as matrizes dos ossos e aplica uma vez (metade das contas: cabe nas 512 instruções da Mali-450)
++	vec4 R0 = vec4(0.0), R1 = vec4(0.0), R2 = vec4(0.0);
+ 	for(int i = 0; i < 4; i++){
+-		SkinVertex += (u_boneMatrices[int(in_indices[i])] * vec4(in_pos, 1.0)).xyz * in_weights[i];
+-		SkinNormal += (mat3(u_boneMatrices[int(in_indices[i])]) * in_normal) * in_weights[i];
++		int b = int(in_indices[i])*3;
++		R0 += u_boneMatrices[b]*in_weights[i];
++		R1 += u_boneMatrices[b+1]*in_weights[i];
++		R2 += u_boneMatrices[b+2]*in_weights[i];
+ 	}
++	vec4 P = vec4(in_pos, 1.0);
++	vec3 SkinVertex = vec3(dot(R0, P), dot(R1, P), dot(R2, P));
++	vec3 SkinNormal = vec3(dot(R0.xyz, in_normal), dot(R1.xyz, in_normal), dot(R2.xyz, in_normal));
+ 
+ 	vec4 Vertex = u_world * vec4(SkinVertex, 1.0);
+-	gl_Position = u_proj * u_view * Vertex;
++	gl_Position = u_proj * (u_view * Vertex);	// BTV9: sem multiplicar matriz por matriz a cada vértice
+ 	vec3 Normal = mat3(u_world) * SkinNormal;
+ 
+ 	v_tex0 = in_tex0;

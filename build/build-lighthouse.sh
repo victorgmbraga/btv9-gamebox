@@ -2,14 +2,14 @@
 # Compila o Lighthouse (Banjo-Kazooie, HarbourMasters) para a Mali-450 e, com --deploy, instala no aparelho.
 #   ./build-lighthouse.sh            só compila
 #   ./build-lighthouse.sh --deploy   compila e instala em /opt/btv9/lighthouse
-# patches/lighthouse-gl21.patch adapta os shaders para GLSL 1.20 (a Mali-450 só tem OpenGL 2.1).
+# patches/jogos/lighthouse/lighthouse-gl21.patch adapta os shaders para GLSL 1.20 (a Mali-450 só tem OpenGL 2.1).
 # Os dados do jogo (bk.o2r) são gerados no aparelho a partir do SEU ROM: ver docs/05-jogos-nativos.md.
 . "$(dirname "$0")/common.sh"
 SRC="$WORK/src/lighthouse"
 if [ ! -d "$SRC" ]; then
   git clone https://github.com/HarbourMasters/Lighthouse.git "$SRC"
   git -C "$SRC" checkout -q 9ad3b27 && git -C "$SRC" submodule update --init --recursive
-  git -C "$SRC/libultraship" apply "$HERE/patches/lighthouse-gl21.patch"
+  git -C "$SRC/libultraship" apply "$HERE/patches/jogos/lighthouse/lighthouse-gl21.patch"
 fi
 need_docker
 docker image inspect btv9-lighthouse >/dev/null 2>&1 || docker build --platform linux/arm64 -t btv9-lighthouse -f "$HERE/docker/lighthouse.Dockerfile" "$HERE/docker"

@@ -13,6 +13,7 @@ instalados; depois de instalar algo novo, rode `sudo ./install.sh` outra vez.
 | **Super Mario 64** | sm64ex (OpenGL 2.1) | **seu cartucho** | 30 fps |
 | **Banjo-Kazooie** | Lighthouse (renderizador adaptado para OpenGL 2.1) | **seu cartucho** | 30 fps em 640x360 |
 | **GTA 2** | gta2_re nativo (SDL2 + OpenGL ES 2) | freeware (Rockstar Classics, 2004), baixado | 30 ticks/s, ~58 fps |
+| **re3** | re3 (OpenGL ES 2) | **sua cópia do jogo** (PC) | 30 fps em 640x360 |
 
 Quake no QuakeSpasm (OpenGL) dava 8–20 fps na Mali-450; por isso o TyrQuake em software.
 
@@ -38,7 +39,7 @@ Precisa do ROM **americano** (SHA-1 `9bef1128717f958171a4afac3ed78ee2bb4e86ce`):
 build/build-sm64.sh ~/caminho/sm64-us.z64 --deploy     # compila (~10 min) e instala em /opt/btv9/sm64
 ```
 
-Saves e opções ficam em `~/.local/share/sm64ex`. O patch `build/patches/sm64ex-btv9.patch`:
+Saves e opções ficam em `~/.local/share/sm64ex`. O patch `build/patches/jogos/sm64ex/sm64ex-btv9.patch`:
 
 - tira a imagem fantasma (alfa na tela);
 - desenha numa imagem fora da tela de 640x360 com MSAA 4x e amplia para o modo da TV (como o Lighthouse).
@@ -128,3 +129,26 @@ interpolados, 74% de um núcleo, 123 MB de RAM e 68 °C.
 - **Botões:** o lançador força o padrão Xbox (`GTA2_FACE_BUTTONS=xbox`, A embaixo e B à direita). O resto segue a
   versão de PlayStation: R2 atira, R1 pula ou freia de mão, L1 e L2 trocam a arma. Dá para mudar em `conf/controls.ini`.
 - **Sair:** Start, depois A duas vezes. Segurar o botão Xbox também fecha.
+
+## re3
+
+O re3 roda aqui com [ajustes para a Mali-450](../build/patches/jogos/re3/LEIA-ME.md)
+(o LEIA-ME de lá também explica a versão exigida, as variáveis e o benchmark). Este repositório não traz nem baixa o re3:
+você precisa já ter a pasta dele e a **sua** cópia da versão de PC do jogo.
+
+```bash
+build/build-mesa.sh --deploy                           # Mesa e SDL2 do BTV9: sem eles fica abaixo de 30 fps
+build/build-sdl2.sh --deploy
+build/build-re3.sh ~/caminho/re3 --deploy              # compila e instala em /opt/btv9/re3 (--rollback volta)
+```
+
+Copie a pasta do jogo para o cartão, em `nativos/re3`, e **por cima dela** os arquivos do re3 (textos, fontes e botões):
+
+```bash
+scp -r "/caminho/da/sua/copia/." root@IP:/media/JOGOS/nativos/re3/
+scp -r ~/caminho/re3/gamefiles/. root@IP:/media/JOGOS/nativos/re3/
+```
+
+Depois rode o instalador de novo para o jogo aparecer no menu. As opções ficam em `nativos/re3/re3.ini` e os
+salvamentos em `nativos/re3/userfiles`. O lançador desenha em 640x360, ampliado 2x pelo controlador de vídeo, e corrige
+a zona morta dos analógicos quando ela está em 0 (o personagem andava sozinho). Segurar o botão Xbox fecha o jogo.

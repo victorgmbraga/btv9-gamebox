@@ -68,6 +68,8 @@ PACOTES=(
   libretro-nestopia libretro-snes9x libretro-gambatte libretro-mgba libretro-genesisplusgx
   # bibliotecas do Lighthouse (Banjo-Kazooie), se você compilar ele
   libtinyxml2-11 libspdlog1.15 libfmt10 libsdl2-net-2.0-0 libzip5 libopengl0
+  # bibliotecas do re3, se você compilar ele
+  libopenal1 libmpg123-0t64
   # bibliotecas do mupen64plus (Nintendo 64), se você compilar ele
   libminizip1t64 libspeexdsp1 libpng16-16t64 libgles2
   # TV e mídia: Kodi direto na tela (YouTube, Netflix, Prime pelos complementos — docs/08-kodi.md)
@@ -293,6 +295,7 @@ nativo_ok() {
     "Cave Story.sh") [ -f "$CARD/nativos/cavestory/Doukutsu.exe" ];;
     "Quake (LibreQuake).sh") [ -f "$CARD/nativos/quake/id1/pak0.pak" ];;
     "GTA 2.sh") [ -x /opt/btv9/gta2/gta2.aarch64 ] && [ -d "$CARD/nativos/gta2/data" ];;
+    "re3.sh") [ -x /opt/btv9/re3/re3 ] && [ -d "$CARD/nativos/re3/models" ];;
     *) true;;
   esac
 }

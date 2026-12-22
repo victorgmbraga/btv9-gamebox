@@ -8,7 +8,7 @@ camada de baixo. Programas OpenGL que deixam alfa < 255 na tela mostram uma imag
 - EmulationStation: corrigido no fork (`glBlendFuncSeparate` com alfa fixo).
 - RetroArch: não tem o problema (usa `XR24`).
 - Super Mario 64: corrigido no patch (`glColorMask` sem alfa).
-- ScummVM, Banjo-Kazooie, Mupen64Plus e GTA 2: `LD_PRELOAD=/opt/btv9/btv9-opaque.so` (ver
+- ScummVM, Banjo-Kazooie, Mupen64Plus, GTA 2 e re3: `LD_PRELOAD=/opt/btv9/btv9-opaque.so` (ver
   `build/opaque/btv9-opaque.c`): intercepta `DRM_IOCTL_MODE_ADDFB2` na criação do swapchain e troca `AR24` por `XR24`
   (custo zero por quadro na GPU). O ScummVM precisa de `--gfx-mode=opengl` (já está no `scummvm.sh`).
 

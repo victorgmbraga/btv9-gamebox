@@ -75,21 +75,11 @@ Ajustes para o BTV9 (`files/kodi-filmes`, copiados só se ainda não existirem):
 
 ### Fonte dos vídeos
 
-O repositório não traz nenhuma fonte nem chave. Os complementos não oficiais e as fontes de torrent ficam por sua conta.
-Com uma conta de debrid (TorBox, Real-Debrid etc.), o Torrentio funciona como no Stremio:
+O repositório não traz nenhuma fonte nem chave: a escolha e a configuração dos complementos ficam por sua conta.
 
-1. Monte o endereço em `torrentio.strem.fun/configure`, ou use este com a sua chave da TorBox no lugar de `CHAVE`.
-   Ele pede a melhor qualidade que cabe, sem 4K, HDR, remux nem gravação de cinema, e põe os dublados primeiro:
-
-   ```
-   https://torrentio.strem.fun/sort=qualitysize|qualityfilter=4k,brremux,hdrall,dolbyvision,dolbyvisionwithhdr,threed,cam,scr|language=portuguese|debridoptions=nodownloadlinks,nocatalog|torbox=CHAVE/manifest.json
-   ```
-
-2. No Kodi, abra as configurações do Jacktook e vá em **Pesquisar → Stremio: Gerenciamento de complementos →
-   Adicionar Addon Personalizado**. O teclado aparece.
-3. Em vez de digitar no controle, mande o endereço do PC, com ele salvo num arquivo:
-   `ssh root@IP_DO_BTV9 /opt/btv9/kodi-texto.py < torrentio.txt`. O texto não aparece no terminal. O
-   `kodi-texto.py` serve para qualquer teclado aberto no Kodi, como o das chaves de API do YouTube.
+Para não digitar textos longos no controle, abra o teclado no Kodi e mande o texto do PC, salvo num arquivo:
+`ssh root@IP_DO_BTV9 /opt/btv9/kodi-texto.py < texto.txt`. Ele não aparece no terminal. Serve para qualquer teclado
+aberto no Kodi, como o das chaves de API do YouTube.
 
 ### Desempenho (medido no BTV9)
 
@@ -100,7 +90,7 @@ Com uma conta de debrid (TorBox, Real-Debrid etc.), o Torrentio funciona como no
   alternativa mais leve, fez ~14 quadros/s nas mesmas listas. Parada, a Fuse 2 gasta 15–20% de cada núcleo.
 - **Vídeo:** H.264 1080p toca na CPU, mas o processador chega a 87–90 °C e baixa o clock para 0,67–1,2 GHz. HEVC pesa
   mais.
-- **Rede:** pelo Wi-Fi de 2,4 GHz, o aparelho baixou ~390 KB/s (~3 Mbit/s) da TorBox e da Cloudflare. Um filme 1080p de
+- **Rede:** pelo Wi-Fi de 2,4 GHz, o aparelho baixou ~390 KB/s (~3 Mbit/s). Um filme 1080p de
   3,1 Mbit/s em média não acompanhou o tempo real. Use o cabo de rede e prefira arquivos menores (até uns 2 GB por
   filme) e sem 60 quadros/s.
 

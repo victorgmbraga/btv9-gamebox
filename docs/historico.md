@@ -356,7 +356,7 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 ## 2026-12-05/06 — Kodi com cara de Stremio
 
 - O Stremio para Linux (Flathub, aarch64) usa GTK 4 e WebKit: não cabe em 788 MB nem roda bem na Mali-450. A
-  alternativa foi Arctic Fuse 2 + TMDb Helper + Jacktook, com o Torrentio por uma conta de debrid. A Fuse 3 exige o
+  alternativa foi Arctic Fuse 2 + TMDb Helper + Jacktook. A Fuse 3 exige o
   Kodi 22.
 - **Memória**: com a Fuse 2 e os complementos em Python, o Kodi passou de 750 MB, foi quase todo para o swap e caiu
   para 1 quadro/s. O glibc cria até 8 arenas do malloc por núcleo, e cada complemento em Python roda numa thread própria, que pode

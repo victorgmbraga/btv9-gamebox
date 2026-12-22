@@ -22,5 +22,6 @@ Leia [README.md](README.md) e [docs/historico.md](docs/historico.md) antes de al
 ## Fluxo de trabalho
 
 - Ao alterar arquivos diretamente no aparelho (via `BTV9_HOST`), crie antes um backup com sufixo `.antes-<motivo>.bak` e informe exatamente o que mudou.
+- Antes de enviar algo ao aparelho, leia `local/btv9/REGRAS.md`, se existir (regras locais, fora do git).
 - Não fazer nada além do solicitado sem perguntar.
 - Commits assinados direto na `main` após `tools/check-publico.sh` (sem force push nem reescrita de histórico).

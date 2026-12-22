@@ -25,7 +25,11 @@ run_build -e GTA2_IN_CONTAINER=1 btv9-build bash -c '
   # injeta -mcpu=cortex-a53 na compilação sem alterar as flags obrigatórias do motor gta2_re
   mkdir -p /tmp/a53-bin
   for b in clang clang++; do
-    printf '#!/bin/sh\ncase " $* " in *" -c "*|*" -S "*) exec /usr/bin/%s -mcpu=cortex-a53 "$@";; *) exec /usr/bin/%s "$@";; esac\n' "$b" "$b" > "/tmp/a53-bin/$b"
+    # heredoc sem aspas simples: este bloco inteiro já está entre aspas simples
+    cat > "/tmp/a53-bin/$b" <<EOF
+#!/bin/sh
+case " \$* " in *" -c "*|*" -S "*) exec /usr/bin/$b -mcpu=cortex-a53 "\$@";; *) exec /usr/bin/$b "\$@";; esac
+EOF
     chmod +x "/tmp/a53-bin/$b"
   done
   export PATH=/tmp/a53-bin:$PATH

@@ -13,6 +13,7 @@ instalados; depois de instalar algo novo, rode `sudo ./install.sh` outra vez.
 | **Super Mario 64** | sm64ex (OpenGL 2.1) | **seu cartucho** | 30 fps |
 | **Banjo-Kazooie** | Lighthouse (renderizador adaptado para OpenGL 2.1) | **seu cartucho** | 30 fps em 640x360 |
 | **GTA 2** | gta2_re nativo (SDL2 + OpenGL ES 2) | freeware (Rockstar Classics, 2004), baixado | 30 ticks/s, ~58 fps |
+| **Crash: The Wrath of Cortex** (protótipo) | NuWorld (renderizador OpenGL 2.1 próprio) | **sua cópia do jogo** (ISO de PS2) | 34–60 fps em 640x360, 16:9 |
 | **re3** | re3 (OpenGL ES 2) | **sua cópia do jogo** (PC) | 30 fps em 640x360 |
 
 Quake no QuakeSpasm (OpenGL) dava 8–20 fps na Mali-450; por isso o TyrQuake em software.
@@ -129,6 +130,27 @@ interpolados, 74% de um núcleo, 123 MB de RAM e 68 °C.
 - **Botões:** o lançador força o padrão Xbox (`GTA2_FACE_BUTTONS=xbox`, A embaixo e B à direita). O resto segue a
   versão de PlayStation: R2 atira, R1 pula ou freia de mão, L1 e L2 trocam a arma. Dá para mudar em `conf/controls.ini`.
 - **Sair:** Start, depois A duas vezes. Segurar o botão Xbox também fecha.
+
+## Crash Bandicoot: The Wrath of Cortex (protótipo)
+
+O [NuWorld](https://github.com/denzi-gh/crashwoc-nuworld) é um port nativo da versão de PS2. Ele pede OpenGL mais novo que
+o da Mali-450; aqui roda com um renderizador OpenGL 2.1 feito para ela, no ramo
+[`btv9-gl21`](https://github.com/victorgmbraga/crashwoc-nuworld-wasm/tree/btv9-gl21) do fork.
+
+```bash
+build/build-nuworld.sh --deploy                        # compila e instala em /opt/btv9/nuworld
+```
+
+Os dados saem da **sua** ISO (testado com a PAL), com `NuWorld --import`, e ficam no cartão, em `nativos/nuworld/disc`.
+Depois rode o instalador de novo para o jogo aparecer no menu. Opções (`settings.toml`) e salvamentos também ficam em
+`nativos/nuworld`; o lançador copia as opções iniciais de `/opt/btv9/nuworld/settings.toml`.
+
+- **Imagem:** 16:9 de verdade (campo de visão maior), desenhado em 640x360 e ampliado 2x com pixels nítidos.
+  `aspect = "4:3"` alivia o aparelho.
+- **Desempenho:** a velocidade do jogo se mantém em 98–100%. The Gauntlet fica em 57–60 fps; Jungle Rumble atualiza a tela a 60, mas o
+  jogo gera 30 imagens novas por segundo; Crash and Burn fica em 34–37 fps.
+- **Falta:** luzes do tipo spot, borrão e tremor de calor.
+- **Sair:** no menu do jogo ou segurando o botão Xbox.
 
 ## re3
 

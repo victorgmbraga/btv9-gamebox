@@ -1,0 +1,22 @@
+version = 2
+[video]
+window = "windowed"
+resolution = "1280x720"
+vsync = "on"
+fps = "refresh"
+interpolation = false
+scale = 1
+msaa = 0
+filter = "retail"
+gems = false
+draw_distance = 100
+fog = 100
+blur = false
+haze = false
+aspect = "16:9"
+[game]
+native_menus = true
+[discord]
+enabled = false
+[updates]
+check = false

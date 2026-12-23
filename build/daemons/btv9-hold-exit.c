@@ -31,7 +31,7 @@ static const char *const GAMES[] = {
     "cage", "retroarch", "dsda-doom", "scummvm", "quakespasm", "openttd",
     "sm64", "Lighthouse", "mupen64plus", "kodi.bin", "gta2.aarch64", "re3",
     "reVC", "devilutionx", "pd.arm64", "wipegame", "zelda3", "smw", "sm",
-    "openmw", NULL
+    "openmw", "NuWorld", NULL
 };
 
 struct watch_dev {

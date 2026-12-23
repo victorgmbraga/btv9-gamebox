@@ -295,6 +295,7 @@ nativo_ok() {
     "Cave Story.sh") [ -f "$CARD/nativos/cavestory/Doukutsu.exe" ];;
     "Quake (LibreQuake).sh") [ -f "$CARD/nativos/quake/id1/pak0.pak" ];;
     "GTA 2.sh") [ -x /opt/btv9/gta2/gta2.aarch64 ] && [ -d "$CARD/nativos/gta2/data" ];;
+    "Crash - The Wrath of Cortex.sh") [ -x /opt/btv9/nuworld/NuWorld ] && [ -d "$CARD/nativos/nuworld/disc" ];;
     "re3.sh") [ -x /opt/btv9/re3/re3 ] && [ -d "$CARD/nativos/re3/models" ];;
     *) true;;
   esac

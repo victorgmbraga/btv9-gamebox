@@ -204,6 +204,7 @@ int main(void) {
         }
         if (ifd < 0 && (timeout < 0 || timeout > 3000)) timeout = 3000;
 
+        int polled = ndevs; // os que entrarem abaixo, no inotify, ainda não têm posição preenchida em pfds
         int rc = poll(pfds, (nfds_t)npfds, timeout);
         if (rc < 0) {
             if (errno == EINTR) continue;
@@ -219,7 +220,7 @@ int main(void) {
         }
 
         now = now_ms();
-        for (int i = ndevs - 1; i >= 0; i--) {
+        for (int i = polled - 1; i >= 0; i--) {
             short rev = pfds[i + off].revents;
             if (rev & (POLLERR | POLLHUP | POLLNVAL)) {
                 remove_dev(i);

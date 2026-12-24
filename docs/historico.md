@@ -421,7 +421,21 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   `build/patches/librw-mali450.patch`, a lógica foi para arquivos próprios e no re3 ficaram só chamadas, num patch sem
   contexto. O `build-re3.sh` deixou de baixar o re3 e passou a exigir a pasta do usuário, conferida por SHA-256.
 
+## 2026-12-24 — YouTube: Loveseat, 1080p60 e o limite do Wi-Fi
+
+- O CatTubeLite passou a se chamar **Loveseat**. Player próprio (`build/build-mpv.sh`): `libavcodec` 7.1 com saída DRM PRIME
+  (patch do LibreELEC adaptado) e mpv 0.40 com `vo=dmabuf-wayland` corrigido. Arquivo 1080p60 a 59,8 trocas de tela/s.
+- **Abertura lenta ocasional:** às vezes o YouTube entrega uma URL que ele mesmo recusa (403), e o app caía no `yt-dlp`, que
+  levou mais de 90 s. Agora o app pede de novo como visitante novo: 6 de 6 vídeos abriram em 2,3–3,1 s.
+- **Wi-Fi:** o 1080p60 pela rede parava para carregar, mas não por causa da internet: a decodificação derruba o Wi-Fi. A
+  taxa por quadros/s decodificados (sem tela): 15 → 868 KB/s, 30 → 534, 45 ou mais → ~0–100. O eMMC, no mesmo barramento,
+  não perde velocidade; o que cai é a taxa do rádio, o que sugere ruído elétrico da RAM em 2,4 GHz (não comprovado).
+- Descartados com medição: tela 1080p parada, imagem de ruído, clock do decodificador de 667 a 250 MHz e plano de
+  vídeo dedicado. A saída da TV em 720p ajuda (~505 contra ~259 KB/s com 720p60), mas a interface fica em 1080p.
+
 ## Lições
+
+- Medir trocas de tela não prova que o vídeo anda: o ícone de carregamento também dá 60/s. Confira a posição do vídeo.
 
 - Qualquer imagem fantasma ou "tela lavada" neste aparelho é alfa < 255 no framebuffer: confira primeiro o
   alfa (captura com `ffmpeg -f kmsgrab`, formato `bgra`).

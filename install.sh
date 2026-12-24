@@ -330,7 +330,7 @@ rm -f /etc/systemd/system/btv9-cattube-watchdog.service
 systemctl enable emulationstation.service btv9-hold-exit.service btv9-wifi-watchdog.service btv9-es-update.timer
 systemctl enable --now seatd.service >/dev/null 2>&1 || true
 # YouTube (CatTube) só aparece no menu depois de compilado (build/build-cattube.sh --deploy). Sobras de versões
-# anteriores: o nome antigo no menu e o script que forçava o decodificador (o CatTubeLite já lê o mpv.conf).
+# anteriores: o nome antigo no menu e o script que forçava o decodificador (o Loveseat já lê o mpv.conf).
 rm -f /opt/btv9/midia/CatTube.sh /opt/btv9/cattube-mpv/scripts/btv9-hwdec.lua
 [ -x /opt/btv9/cattube/cattube ] || rm -f /opt/btv9/midia/YouTube.sh
 systemctl restart btv9-hold-exit.service btv9-wifi-watchdog.service

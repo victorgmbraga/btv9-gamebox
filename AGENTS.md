@@ -16,7 +16,7 @@ Leia [README.md](README.md) e [docs/historico.md](docs/historico.md) antes de al
 
 - **Menu, Kodi e CatTube em 1080p; jogos em 720p de propósito.** O kernel mantém `1280x720@60` para preservar FPS e escala inteira 3× de 240p nos jogos — não "corrigir" jogos para 1080p sem perguntar.
 - **Visual pixel art nítido nos jogos:** use ampliação inteira com filtro `nearest`/point; não propor suavização (`Scale2x`, `xBR`, bilinear) como padrão.
-- **CatTube em 1080p no aparelho:** manter a decimação para 30 fps no `mpv` quando o vídeo passar de 31 fps (evita queda de quadros na Mali-450 sem rebaixar vídeos 60 fps para 480p).
+- **CatTube em 1080p no aparelho:** 1080p60 com o player próprio (`build/build-mpv.sh`) e a rede pelo cabo. Pelo Wi-Fi, que a decodificação de 1080p60 derruba, vídeos de 60 fps ficam em 720p60 (`YouTube.sh`). A decimação para 30 fps vale só no `mpv` do Debian, usado quando falta o player próprio.
 - **Kodi:** evitar comentários XML nos arquivos de configuração/skin (podem derrubar o Kodi ao abrir).
 
 ## Fluxo de trabalho

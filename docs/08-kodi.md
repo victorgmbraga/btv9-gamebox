@@ -100,11 +100,12 @@ aberto no Kodi, como o das chaves de API do YouTube.
 - Cópias do estado anterior (com o Kodi fechado): `~/.kodi/userdata/guisettings.xml.antes-filmes` e
   `~/.kodi/userdata/Database/Addons33.db.antes-filmes`.
 
-## YouTube sem o Kodi (CatTubeLite)
+## YouTube sem o Kodi (Loveseat)
 
-O sistema **TV e mídia** também abre, como **YouTube**, o [CatTubeLite](https://github.com/victorgmbraga/CatTubeLite), fork do
-[CatTube](https://github.com/coderastic/CatTube) (Rust, licença MIT) para aparelhos fracos, um app de YouTube para TV. Compile e instale com `BTV9_HOST=root@IP build/build-cattube.sh --deploy`. Sem isso, o instalador
-não mostra a entrada no menu. Na primeira abertura, o app baixa o `yt-dlp` e o Deno para `~/.local/share/cattube`
+O sistema **TV e mídia** também abre, como **YouTube**, o [Loveseat](https://github.com/victorgmbraga/Loveseat) (antes CatTubeLite), fork do
+[CatTube](https://github.com/coderastic/CatTube) (Rust, licença MIT) para aparelhos fracos, um app de YouTube para TV.
+Compile e instale o app com `BTV9_HOST=root@IP build/build-cattube.sh --deploy` e o player dele com
+`BTV9_HOST=root@IP build/build-mpv.sh --deploy`. Sem o app, o instalador não mostra a entrada no menu. Na primeira abertura, o app baixa o `yt-dlp` e o Deno para `~/.local/share/cattube`
 (~90 MB) e mantém o `yt-dlp` atualizado.
 
 O nome e o logotipo do YouTube no app e no menu são só desta instalação: o logotipo é de outra empresa e não vai para o
@@ -113,17 +114,21 @@ compilar. Sem eles, o app compila com o nome e a marca do CatTube.
 
 - **Tela:** o app só abre em Wayland ou X11, então `midia/YouTube.sh` usa o compositor `cage` com o `seatd` e força
   1920x1080 (sem isso, a TV vai para 4K). O app desenha numa tela de 1280x720 ampliada 1,5x.
-- **Vídeo:** H.264 até 1080p, com o decodificador do S905X (`/opt/btv9/cattube-mpv/mpv.conf`). VP9 em 4K, o padrão do
-  app, não acompanha. O `install.sh` instala o `quickjs` (`qjs`), que o CatTubeLite usa no lugar do Deno (**2,3 MB**
-  RSS medidos no BTV9 contra ~80–120 MB do Deno), e o `YouTube.sh` cria o padrão com `buffer=32` e sobe o
-  `cattube-watchdog.py` sob demanda. Com o Mesa enxuto (`/opt/btv9/mesa`), `mpv + cage` caíram de **166,3 MB** para
-  **121,5 MB** de RAM (−44,8 MB). O `vo=dmabuf-wayland` + `hwdec=v4l2m2m` (zero-copy) foi testado e descartado: o
-  FFmpeg 7.1 do Debian 13 só expõe `v4l2m2m-copy` (sem `AV_PIX_FMT_DRM_PRIME`). Com a tela em 1080p, a GPU só dá conta de até 30 quadros/s: nos vídeos de 60 quadros/s, um
-  perfil do `mpv.conf` descarta um quadro sim, outro não, logo depois do decodificador, e o vídeo segue na mesma
-  resolução a 30 quadros/s. Medido em 720p60: 268 quadros perdidos em 12 s sem o perfil e nenhum em regime permanente com ele. Em 1080p, mesmo
-  a 30 quadros/s, perde ~12–13% dos quadros; na prática ficou aceitável, e o app abre em 1080p. Em 720p não perde nenhum. O
-  `build-cattube.sh` compila com `CATTUBE_MAX_HEIGHT=1080` e `CATTUBE_CODECS=avc,vp9`: o app não oferece nem toca nada
-  acima disso nem AV1.
+- **Vídeo:** H.264 até 1080p60, com o decodificador do S905X. O FFmpeg do Debian copia cada quadro para a RAM e o mpv
+  redesenha a tela pela GPU, que não passa de 30 quadros/s em 1080p. O `build-mpv.sh` compila um `libavcodec` e um mpv
+  0.40 próprios, em `/opt/btv9/mpv`, só para este app: o quadro vai do decodificador para o compositor sem cópia
+  (`hwdec=v4l2m2m` + `vo=dmabuf-wayland`, `cattube-mpv/direto/mpv.conf`). Medido com um arquivo 1080p60: 59,8 trocas de
+  tela por segundo, também com os controles abertos. Sem esse player, o `YouTube.sh` volta para o mpv do Debian, que
+  descarta um quadro sim, outro não (`cattube-mpv/mpv.conf`). Desfazer: `build/build-mpv.sh --rollback`.
+- **1080p60 só pelo cabo:** decodificar 1080p a 60 quadros/s derruba o Wi-Fi do aparelho (2,4 GHz). Com o vídeo vindo de
+  um arquivo local, um download pelo Wi-Fi cai de ~1000 para ~100 KB/s e o ping do roteador passa de 700 ms; uma cópia
+  contínua de memória faz o mesmo sem vídeo nenhum. Clock menor no decodificador e plano de vídeo dedicado não
+  mudaram nada. Por isso o `YouTube.sh` confere a rede ao abrir: pelo cabo, 1080p60; pelo Wi-Fi, vídeos de 60 quadros/s
+  em 720p60 e os demais em 1080p (`CATTUBE_AVC60_HEIGHT=720`), juntando 6 s de vídeo quando a rede não acompanha.
+- **Compilação e memória:** o `build-cattube.sh` compila com `CATTUBE_MAX_HEIGHT=1080`, `CATTUBE_CODECS=avc,vp9` e
+  `CATTUBE_AVC60_HEIGHT=1080`: o app não oferece nem toca nada acima disso nem AV1. O `install.sh` instala o `quickjs`
+  (`qjs`), usado no lugar do Deno (**2,3 MB** de RAM contra ~80–120 MB), e o `YouTube.sh` cria o padrão com `buffer=32`
+  e sobe o `cattube-watchdog.py` sob demanda.
 - **Tela preta ao abrir:** o driver do decodificador (`meson-vdec`) tem uma corrida. Quando o aviso de formato do vídeo
   chega entre a reserva dos quadros e o início da captura, ele não religa o decodificador e o vídeo fica sem imagem.
   Medido em uma transmissão ao vivo: 16 de 24 aberturas sem imagem. `build/build-meson-vdec.sh --deploy` compila o

@@ -15,6 +15,7 @@ Leia [README.md](README.md) e [docs/historico.md](docs/historico.md) antes de al
 ## Decisões de vídeo, interface e mídia (manter salvo pedido explícito)
 
 - **Menu, Kodi e CatTube em 1080p; jogos em 720p de propósito.** O kernel mantém `1280x720@60` para preservar FPS e escala inteira 3× de 240p nos jogos — não "corrigir" jogos para 1080p sem perguntar.
+- **Menu "vitrine" (estilo TV box) com letra lisa, desenhado em 1080p:** opção `Interface` do `es_settings.cfg`; `classica` volta ao carrossel em pixel art. As telas dos jogos seguem com pixels nítidos.
 - **Visual pixel art nítido nos jogos:** use ampliação inteira com filtro `nearest`/point; não propor suavização (`Scale2x`, `xBR`, bilinear) como padrão.
 - **CatTube em 1080p no aparelho:** 1080p60 com o player próprio (`build/build-mpv.sh`) e a rede pelo cabo. Pelo Wi-Fi, que a decodificação de 1080p60 derruba, vídeos de 60 fps ficam em 720p60 (`YouTube.sh`). A decimação para 30 fps vale só no `mpv` do Debian, usado quando falta o player próprio.
 - **Kodi:** evitar comentários XML nos arquivos de configuração/skin (podem derrubar o Kodi ao abrir).

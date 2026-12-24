@@ -433,6 +433,23 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - Descartados com medição: tela 1080p parada, imagem de ruído, clock do decodificador de 667 a 250 MHz e plano de
   vídeo dedicado. A saída da TV em 720p ajuda (~505 contra ~259 KB/s com 720p60), mas a interface fica em 1080p.
 
+## 2026-12-24 — Menu "vitrine", no estilo de uma TV box
+
+- Pedido: algo como Google TV/Apple TV, minimalista. Entre três maquetes, foi escolhida a que mostra o item em foco na
+  tela inteira, com uma fileira de apps e últimos jogos; letra lisa (Figtree, SIL OFL 1.1).
+- Fork do ES (`es-app/src/views/vitrine/`): tela inicial, grade de jogos com os consoles em abas (LB/RB, ou subir até
+  elas) e carregador de imagens em outra linha de execução. Opção `Interface` (`vitrine` ou `classica`), também no
+  menu Interface > Estilo TV box. A vitrine desenha em 1920x1080, sem o modo pixel.
+- Fundo ampliado em escala inteira pela GPU; cartões reduzidos por média de área, para os pixels ficarem uniformes. O
+  escurecimento vai na cor dos vértices, no mesmo desenho do fundo: uma camada de tela cheia em vez de duas.
+- Medido pelo `drm_vblank_event_delivered`: 60 fps na tela inicial, nas abas e rolando 7 s sem parar, com 1 quadro
+  perdido em cerca de 2.000. Parado: 0 fps na grade e 1 fps na tela inicial (relógio). ES com 56 a 59 MB de RAM
+  navegando, 77 MB depois de abrir e fechar um app.
+- `es-stoppost.sh`: abria o login do console também quando o ES saía com erro, o que cancelava o `Restart=on-failure`.
+  Agora o ES volta sozinho depois de uma queda ou do "reiniciar" do menu (que passou a sair com código 75).
+- `Font::wrapText` nunca terminava (e consumia memória) com uma letra mais larga que a caixa; corrigido no fork.
+- Históricos salvos a cada jogo (`SaveGamelistsMode=always`): os "últimos jogos" sobrevivem a uma queda de energia.
+
 ## Lições
 
 - Medir trocas de tela não prova que o vídeo anda: o ícone de carregamento também dá 60/s. Confira a posição do vídeo.

@@ -14,7 +14,7 @@ numa interface de jogos, controlada só pelo controle:
   opcionalmente, uma tela de filmes e séries no estilo do Stremio (ver [docs/08-kodi.md](docs/08-kodi.md));
 - **controle remoto original** (2.4 GHz → infravermelho) funcionando como teclado, com Power só
   desligando se segurado 5 s e Home segurado 3 s voltando ao menu de jogos (ver [docs/09-controle-remoto.md](docs/09-controle-remoto.md));
-- imagem de abertura no boot; menu, Kodi e YouTube em 1920x1080 (o menu em pixel art 640x360 ampliado 3x) e jogos
+- imagem de abertura no boot; menu, Kodi e YouTube em 1920x1080 (o menu no estilo TV box; o carrossel em pixel art 640x360 ampliado 3x continua como opção) e jogos
   em 1280x720; sem interface gráfica pesada (direto em KMS), log só na RAM e serviços desnecessários desligados:
   ~100 MB de RAM com o menu aberto.
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# BTV9: atualiza o EmulationStation a partir dos releases do GitHub (victorgmbraga/EmulationStation, tags btv9-*).
+# BTV9: atualiza o EmulationStation a partir dos releases do GitHub (victorgmbraga/emulation-station-btv9, tags btv9-*).
 #   es-update.sh check     mostra a versão instalada e a mais nova
 #   es-update.sh download  baixa e confere a versão nova e deixa preparada (timer diário; não mexe no ES em uso)
 #   es-update.sh apply     instala a versão preparada (roda antes de o ES iniciar: no boot ou ao reiniciar o ES)
@@ -16,7 +16,7 @@
 # O kernel, o device tree e o u-boot NÃO são atualizados (pacotes *-ophub em hold; armbian-update não é usado).
 # Se a versão nova cair 2 vezes nos primeiros 60 s, o apply seguinte volta sozinho para a anterior.
 set -euo pipefail
-REPO=victorgmbraga/EmulationStation
+REPO=victorgmbraga/emulation-station-btv9
 ASSET=emulationstation-btv9-arm64.tar.gz
 DIR=/opt/emulationstation
 STAGE=/var/lib/btv9-es-update

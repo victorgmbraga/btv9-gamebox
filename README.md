@@ -3,7 +3,7 @@
 Transforma uma TV box **BTV9 / B9** (Amlogic S905X, 1 GB, GPU Mali-450) num videogame que liga direto
 numa interface de jogos, controlada só pelo controle:
 
-- **EmulationStation** ([fork próprio](https://github.com/victorgmbraga/EmulationStation), em português,
+- **EmulationStation** ([fork próprio](https://github.com/victorgmbraga/emulation-station-btv9), em português,
   modo pixel 640x360, menu de Wi-Fi e atualização pelo próprio menu) com o tema **minui**;
 - **RetroArch** com NES, SNES, Game Boy/Color/Advance, Master System, Mega Drive, Sega CD, PC Engine/CD,
   PlayStation, Atari 2600 e fliperama (FBNeo e MAME 2003);

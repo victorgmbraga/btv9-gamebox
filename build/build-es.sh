@@ -1,5 +1,5 @@
 #!/bin/bash
-# Compila o EmulationStation do BTV9 (fork github.com/victorgmbraga/EmulationStation, branch btv9).
+# Compila o EmulationStation do BTV9 (fork github.com/victorgmbraga/emulation-station-btv9, branch main).
 # Normalmente não é preciso: o instalador baixa o binário pronto das Releases do fork.
 #   ./build-es.sh            só compila (resultado em work/build/es/)
 #   ./build-es.sh --deploy   compila, envia ao aparelho (BTV9_HOST) e reinicia o EmulationStation
@@ -13,7 +13,7 @@ if [ "${1:-}" = "--rollback" ]; then
   exit
 fi
 
-[ -d "$SRC" ] || git clone --recurse-submodules -b btv9 https://github.com/victorgmbraga/EmulationStation.git "$SRC"
+[ -d "$SRC" ] || git clone --recurse-submodules -b main https://github.com/victorgmbraga/emulation-station-btv9.git "$SRC"
 # aplica o patch de repouso real (0/12 fps) e sem depth buffer se o fork ainda não o tiver
 if git -C "$SRC" apply --check "$HERE/patches/emulationstation-btv9-idle.patch" 2>/dev/null; then
   git -C "$SRC" apply "$HERE/patches/emulationstation-btv9-idle.patch"

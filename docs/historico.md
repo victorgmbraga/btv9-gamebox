@@ -57,7 +57,7 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - **Compilar no PC**: compilar no aparelho era lento e enchia a eMMC de pacotes `-dev`. Tudo passou para um
   contêiner Docker Debian 13 ARM64 no PC (são os scripts de `build/`). No aparelho ficaram só as
   bibliotecas de execução.
-- **Fork** [victorgmbraga/EmulationStation](https://github.com/victorgmbraga/EmulationStation), branch
+- **Fork** [victorgmbraga/emulation-station-btv9](https://github.com/victorgmbraga/emulation-station-btv9), branch
   `btv9`, com estas mudanças:
   - correção do alfa e tradução para o português;
   - remoção do que pesa ou não é usado: scraper, vídeo/VLC, protetores de tela além de escurecer/apagar,

@@ -22,7 +22,7 @@ export BTV9_WORK=~/btv9-work             # opcional: onde ficam fontes e compila
 
 | Script | O que faz |
 |---|---|
-| `build/build-es.sh [--deploy\|--rollback]` | EmulationStation do [fork](https://github.com/victorgmbraga/EmulationStation) (branch `btv9`) com GLES 2.0, `-mcpu=cortex-a53` e patch de repouso (`emulationstation-btv9-idle.patch`) |
+| `build/build-es.sh [--deploy\|--rollback]` | EmulationStation do [fork](https://github.com/victorgmbraga/emulation-station-btv9) (branch `main`) com GLES 2.0, `-mcpu=cortex-a53` e patch de repouso (`emulationstation-btv9-idle.patch`) |
 | `build/build-mesa.sh [--deploy\|--rollback]` | Mesa 25.0.7 (driver Lima otimizado para Mali-450, OpenGL 2.1 + GLES 2 + Wayland) em `/opt/btv9/mesa` |
 | `build/build-sdl2.sh [--deploy\|--rollback]` | SDL2 2.32.4 com escalonador KMS em hardware (`BTV9_KMS_HEIGHT`) em `/opt/btv9/sdl2` |
 | `build/build-cores.sh [--deploy\|--rollback] NÚCLEO... \| all` | núcleos libretro com `-mcpu=cortex-a53` e commits conhecidos |

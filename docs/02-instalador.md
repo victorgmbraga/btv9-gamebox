@@ -58,7 +58,7 @@ falta, então controles configurados e opções dos jogos não se perdem.
    Genesis Plus GX com CHD, NXEngine, TyrQuake): baixa do
    [buildbot do libretro](https://buildbot.libretro.com/nightly/linux/aarch64/latest/) para
    `/usr/local/lib/libretro`. Para usar versões compiladas por você, veja docs/06.
-7. **EmulationStation**: baixa o release mais novo do [fork](https://github.com/victorgmbraga/EmulationStation/releases)
+7. **EmulationStation**: baixa o release mais novo do [fork](https://github.com/victorgmbraga/emulation-station-btv9/releases)
    para `/opt/emulationstation`.
 8. **Cartão de jogos** `JOGOS` no `/etc/fstab` (`/media/JOGOS`), cria as pastas e copia o Freedoom.
 9. **Jogos livres** para o cartão: LibreQuake e Cave Story.

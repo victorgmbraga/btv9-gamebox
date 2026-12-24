@@ -1,0 +1,339 @@
+--- a/sub/osd_state.h
++++ b/sub/osd_state.h
+@@ -58,6 +58,8 @@
+     struct mp_ass_packer *ass_packer;
+     struct sub_bitmap_copy_cache *copy_cache;
+     struct ass_image **ass_imgs;
++    struct mp_osd_res rendered_res; // BTV9: tamanho do último desenho
++    bool rendered;
+ };
+ 
+ struct osd_external {
+--- a/sub/osd_libass.c
++++ b/sub/osd_libass.c
+@@ -672,6 +672,14 @@
+ struct sub_bitmaps *osd_object_get_bitmaps(struct osd_state *osd,
+                                            struct osd_object *obj, int format)
+ {
++    // BTV9: sem mudança no conteúdo nem no tamanho, o desenho guardado serve. O
++    // libass refaria o layout de tudo a cada quadro do vídeo.
++    bool dirty = obj->changed || !obj->rendered || !obj->ass_packer ||
++                 (obj->type == OSDTYPE_OSD && obj->osd_changed) ||
++                 !osd_res_equals(obj->rendered_res, obj->vo_res);
++    obj->rendered = true;
++    obj->rendered_res = obj->vo_res;
++
+     if (obj->type == OSDTYPE_OSD && obj->osd_changed)
+         update_osd(osd, obj);
+ 
+@@ -680,8 +688,9 @@
+ 
+     MP_TARRAY_GROW(obj, obj->ass_imgs, obj->num_externals + 1);
+ 
+-    append_ass(&obj->ass, &obj->vo_res, &obj->ass_imgs[0], &obj->changed);
+-    for (int n = 0; n < obj->num_externals; n++) {
++    if (dirty)
++        append_ass(&obj->ass, &obj->vo_res, &obj->ass_imgs[0], &obj->changed);
++    for (int n = 0; dirty && n < obj->num_externals; n++) {
+         if (obj->externals[n]->ov.hidden) {
+             update_playres(&obj->externals[n]->ass, &obj->vo_res);
+             obj->ass_imgs[n + 1] = NULL;
+--- a/video/out/vo_dmabuf_wayland.c
++++ b/video/out/vo_dmabuf_wayland.c
+@@ -92,11 +92,28 @@
+     int osd_shm_height;
+     bool osd_surface_is_mapped;
+     bool osd_surface_has_contents;
++    struct mp_rect osd_act;     // área do OSD com conteúdo, em pixels da tela
++    struct mp_rect video_dst;
+ 
+     struct osd_buffer *osd_buffer;
+     struct mp_draw_sub_cache *osd_cache;
+     struct mp_osd_res screen_osd_res;
+ 
++    // BTV9: o OSD é desenhado (libass, 15 a 70 ms neste aparelho) noutra thread;
++    // o vídeo só copia o resultado pronto. Os campos osd_job_* e osd_cache são
++    // da thread do OSD em OSD_JOB_BUSY e da thread do VO nos outros estados.
++    mp_thread osd_thread;
++    bool osd_thread_valid;
++    mp_mutex osd_lock;
++    mp_cond osd_cond;
++    enum { OSD_JOB_IDLE, OSD_JOB_BUSY, OSD_JOB_DONE } osd_job;
++    bool osd_quit;
++    struct mp_osd_res osd_job_res;
++    double osd_job_pts;
++    struct mp_image *osd_job_img;
++    struct mp_rect osd_job_act[1], osd_job_mod[64];
++    int osd_job_num_act, osd_job_num_mod;
++
+     bool destroy_buffers;
+     bool force_window;
+     enum hwdec_type hwdec_type;
+@@ -444,11 +461,21 @@
+     }
+ }
+ 
++static void reset_osd(struct vo *vo);
++
+ static void create_shm_pool(struct vo *vo)
+ {
+     struct vo_wayland_state *wl = vo->wl;
+     struct priv *p = vo->priv;
+ 
++    // BTV9: o mp_draw_sub só devolve o que mudou; um buffer novo do mesmo
++    // tamanho ficaria vazio.
++    if (p->osd_shm_pool && p->osd_shm_width == vo->dwidth &&
++        p->osd_shm_height == vo->dheight)
++        return;
++
++    reset_osd(vo);
++
+     int stride = MP_ALIGN_UP(vo->dwidth * 4, MP_IMAGE_BYTE_ALIGN);
+     size_t size = vo->dheight * stride;
+     int fd = vo_wayland_allocate_memfd(vo, size);
+@@ -495,6 +522,24 @@
+     }
+ }
+ 
++// BTV9: a superfície do OSD cobre só a área com conteúdo. A Mali-450 não mistura
++// uma camada transparente de tela cheia em 1080p60.
++static void place_osd(struct vo *vo)
++{
++    struct priv *p = vo->priv;
++    struct vo_wayland_state *wl = vo->wl;
++    struct mp_rect a = p->osd_act;
++
++    if (mp_rect_w(a) <= 0 || mp_rect_h(a) <= 0)
++        a = (struct mp_rect){0, 0, vo->dwidth, vo->dheight};
++    wp_viewport_set_source(wl->osd_viewport, wl_fixed_from_int(a.x0), wl_fixed_from_int(a.y0),
++                           wl_fixed_from_int(mp_rect_w(a)), wl_fixed_from_int(mp_rect_h(a)));
++    wp_viewport_set_destination(wl->osd_viewport, MPMAX(1, lround(mp_rect_w(a) / wl->scaling_factor)),
++                                MPMAX(1, lround(mp_rect_h(a) / wl->scaling_factor)));
++    wl_subsurface_set_position(wl->osd_subsurface, lround((a.x0 - p->video_dst.x0) / wl->scaling_factor),
++                               lround((a.y0 - p->video_dst.y0) / wl->scaling_factor));
++}
++
+ static void resize(struct vo *vo)
+ {
+     struct vo_wayland_state *wl = vo->wl;
+@@ -507,7 +552,10 @@
+     const int width = mp_rect_w(wl->geometry);
+     const int height = mp_rect_h(wl->geometry);
+ 
+-    if (width == 0 || height == 0)
++    // BTV9: o cage redimensiona a janela antes do primeiro reconfig. Sem os
++    // parâmetros do vídeo, as medidas seriam inválidas (erro de protocolo);
++    // o reconfig chama resize() de novo.
++    if (width == 0 || height == 0 || !vo->params || !vo->target_params)
+         return;
+ 
+     vo_wayland_set_opaque_region(wl, false);
+@@ -532,9 +580,16 @@
+     wp_viewport_set_destination(wl->video_viewport, lround(mp_rect_w(dst) / wl->scaling_factor),
+                                                     lround(mp_rect_h(dst) / wl->scaling_factor));
+     wl_subsurface_set_position(wl->video_subsurface, lround(dst.x0 / wl->scaling_factor), lround(dst.y0 / wl->scaling_factor));
+-    wp_viewport_set_destination(wl->osd_viewport, lround(vo->dwidth / wl->scaling_factor),
+-                                                  lround(vo->dheight / wl->scaling_factor));
+-    wl_subsurface_set_position(wl->osd_subsurface, lround((0 - dst.x0) / wl->scaling_factor), lround((0 - dst.y0) / wl->scaling_factor));
++    p->video_dst = dst;
++    p->osd_act = (struct mp_rect){0};
++    place_osd(vo);
++
++    // BTV9: vídeo opaco: o compositor não mistura nem desenha o que está atrás.
++    struct wl_region *region = wl_compositor_create_region(wl->compositor);
++    wl_region_add(region, 0, 0, lround(mp_rect_w(dst) / wl->scaling_factor),
++                  lround(mp_rect_h(dst) / wl->scaling_factor));
++    wl_surface_set_opaque_region(wl->video_surface, region);
++    wl_region_destroy(region);
+     set_viewport_source(vo, src);
+ 
+     mp_mutex_lock(&vo->params_mutex);
+@@ -544,47 +599,109 @@
+     mp_mutex_unlock(&vo->params_mutex);
+ }
+ 
+-static bool draw_osd(struct vo *vo, struct mp_image *cur, double pts)
++static MP_THREAD_VOID osd_thread(void *arg)
+ {
++    struct vo *vo = arg;
+     struct priv *p = vo->priv;
+-    struct mp_osd_res *res = &p->screen_osd_res;
+-    bool draw = false;
+-
+-    struct sub_bitmap_list *sbs = osd_render(vo->osd, *res, pts, 0, mp_draw_sub_formats);
+-
+-    if (!sbs)
+-        return draw;
++    mp_thread_set_name("vo/osd");
+ 
+-    struct mp_rect act_rc[1], mod_rc[64];
+-    int num_act_rc = 0, num_mod_rc = 0;
++    mp_mutex_lock(&p->osd_lock);
++    while (1) {
++        while (!p->osd_quit && p->osd_job != OSD_JOB_BUSY)
++            mp_cond_wait(&p->osd_cond, &p->osd_lock);
++        if (p->osd_quit)
++            break;
++        mp_mutex_unlock(&p->osd_lock);
++
++        p->osd_job_num_act = p->osd_job_num_mod = 0;
++        p->osd_job_img = NULL;
++        struct sub_bitmap_list *sbs = osd_render(vo->osd, p->osd_job_res, p->osd_job_pts,
++                                                 0, mp_draw_sub_formats);
++        if (sbs) {
++            if (!p->osd_cache)
++                p->osd_cache = mp_draw_sub_alloc(NULL, vo->global);
++            p->osd_job_img =
++                mp_draw_sub_overlay(p->osd_cache, sbs, p->osd_job_act,
++                                    MP_ARRAY_SIZE(p->osd_job_act), &p->osd_job_num_act,
++                                    p->osd_job_mod, MP_ARRAY_SIZE(p->osd_job_mod),
++                                    &p->osd_job_num_mod);
++            talloc_free(sbs);
++        }
++        bool changed = p->osd_job_img && p->osd_job_num_mod;
+ 
+-    if (!p->osd_cache)
+-        p->osd_cache = mp_draw_sub_alloc(p, vo->global);
++        mp_mutex_lock(&p->osd_lock);
++        p->osd_job = OSD_JOB_DONE;
++        mp_cond_broadcast(&p->osd_cond);
++        // O próximo quadro do vídeo mostra o desenho. Com o vídeo pausado não vem
++        // outro quadro: depois de uma espera, pede um.
++        if (changed && !p->osd_quit) {
++            mp_cond_timedwait(&p->osd_cond, &p->osd_lock, MP_TIME_MS_TO_NS(60));
++            if (p->osd_job == OSD_JOB_DONE && !p->osd_quit) {
++                mp_mutex_unlock(&p->osd_lock);
++                vo_redraw(vo);
++                mp_mutex_lock(&p->osd_lock);
++            }
++        }
++    }
++    mp_mutex_unlock(&p->osd_lock);
++    MP_THREAD_RETURN();
++}
+ 
+-    struct mp_image *osd = mp_draw_sub_overlay(p->osd_cache, sbs, act_rc,
+-                                               MP_ARRAY_SIZE(act_rc), &num_act_rc,
+-                                               mod_rc, MP_ARRAY_SIZE(mod_rc), &num_mod_rc);
++// Espera a thread do OSD e descarta o desenho guardado (a tela mudou).
++static void reset_osd(struct vo *vo)
++{
++    struct priv *p = vo->priv;
++    if (!p->osd_thread_valid)
++        return;
++    mp_mutex_lock(&p->osd_lock);
++    while (p->osd_job == OSD_JOB_BUSY)
++        mp_cond_wait(&p->osd_cond, &p->osd_lock);
++    p->osd_job = OSD_JOB_IDLE;
++    TA_FREEP(&p->osd_cache);
++    mp_mutex_unlock(&p->osd_lock);
++}
+ 
+-    p->osd_surface_has_contents = num_act_rc > 0;
++// Copia o último desenho pronto, se houver, e pede o próximo.
++static bool draw_osd(struct vo *vo, struct mp_image *cur, double pts)
++{
++    struct priv *p = vo->priv;
++    bool draw = false;
+ 
+-    if (!osd || !num_mod_rc)
++    mp_mutex_lock(&p->osd_lock);
++    if (p->osd_job == OSD_JOB_BUSY)
+         goto done;
+ 
+-    for (int n = 0; n < num_mod_rc; n++) {
+-        struct mp_rect rc = mod_rc[n];
+-
+-        int rw = mp_rect_w(rc);
+-        int rh = mp_rect_h(rc);
+-
+-        void *src = mp_image_pixel_ptr(osd, 0, rc.x0, rc.y0);
+-        void *dst = cur->planes[0] + rc.x0 * 4 + rc.y0 * cur->stride[0];
++    if (p->osd_job == OSD_JOB_DONE && p->osd_job_img) {
++        struct mp_image *osd = p->osd_job_img;
++        p->osd_surface_has_contents = p->osd_job_num_act > 0;
++
++        for (int n = 0; n < p->osd_job_num_mod; n++) {
++            struct mp_rect rc = p->osd_job_mod[n];
++
++            int rw = mp_rect_w(rc);
++            int rh = mp_rect_h(rc);
++
++            void *src = mp_image_pixel_ptr(osd, 0, rc.x0, rc.y0);
++            void *dst = cur->planes[0] + rc.x0 * 4 + rc.y0 * cur->stride[0];
++
++            memcpy_pic(dst, src, rw * 4, rh, cur->stride[0], osd->stride[0]);
++            wl_surface_damage_buffer(vo->wl->osd_surface, rc.x0, rc.y0, rw, rh);
++            draw = true;
++        }
+ 
+-        memcpy_pic(dst, src, rw * 4, rh, cur->stride[0], osd->stride[0]);
++        if (p->osd_job_num_act > 0 && !mp_rect_equals(&p->osd_act, &p->osd_job_act[0])) {
++            p->osd_act = p->osd_job_act[0];
++            place_osd(vo);
++        }
+     }
+ 
+-    draw = true;
++    p->osd_job_res = p->screen_osd_res;
++    p->osd_job_pts = pts;
++    p->osd_job = OSD_JOB_BUSY;
++    mp_cond_broadcast(&p->osd_cond);
++
+ done:
+-    talloc_free(sbs);
++    mp_mutex_unlock(&p->osd_lock);
+     return draw;
+ }
+ 
+@@ -629,8 +746,6 @@
+     if (osd_buf && osd_buf->buffer) {
+         if (draw_osd(vo, &osd_buf->image, pts) && p->osd_surface_has_contents) {
+             wl_surface_attach(wl->osd_surface, osd_buf->buffer, 0, 0);
+-            wl_surface_damage_buffer(wl->osd_surface, 0, 0, osd_buf->image.w,
+-                                     osd_buf->image.h);
+             p->osd_surface_is_mapped = true;
+         } else if (!p->osd_surface_has_contents && p->osd_surface_is_mapped) {
+             wl_surface_attach(wl->osd_surface, NULL, 0, 0);
+@@ -713,6 +828,7 @@
+ 
+     // Immediately destroy all buffers if params change.
+     destroy_buffers(vo);
++    resize(vo);
+     return 0;
+ }
+ 
+@@ -745,6 +861,17 @@
+ {
+     struct priv *p = vo->priv;
+ 
++    if (p->osd_thread_valid) {
++        mp_mutex_lock(&p->osd_lock);
++        p->osd_quit = true;
++        mp_cond_broadcast(&p->osd_cond);
++        mp_mutex_unlock(&p->osd_lock);
++        mp_thread_join(p->osd_thread);
++        mp_cond_destroy(&p->osd_cond);
++        mp_mutex_destroy(&p->osd_lock);
++        TA_FREEP(&p->osd_cache);
++    }
++
+     destroy_buffers(vo);
+     destroy_osd_buffers(vo);
+     if (p->osd_shm_pool)
+@@ -852,6 +979,15 @@
+     }
+ 
+     p->src = (struct mp_rect){0, 0, 0, 0};
++
++    mp_mutex_init(&p->osd_lock);
++    mp_cond_init(&p->osd_cond);
++    if (mp_thread_create(&p->osd_thread, osd_thread, vo)) {
++        mp_cond_destroy(&p->osd_cond);
++        mp_mutex_destroy(&p->osd_lock);
++        goto err;
++    }
++    p->osd_thread_valid = true;
+     return 0;
+ 
+ err:

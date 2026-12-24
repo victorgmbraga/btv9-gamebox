@@ -478,3 +478,17 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - Kodi 21: nada de comentário XML no `settings.xml` de um complemento em Python (`addon_data/plugin.*`): o Kodi cai
   quando o complemento lê uma configuração. O da skin aceita comentário.
 - Kodi caindo sem rastro (o relatório pede o gdb): rode com `PYTHONFAULTHANDLER=1` para ver se foi código Python.
+
+## 2026-12-24 — Atualização geral, limpeza e menu parado
+
+- **Menu parado:** gastava ~17% de um núcleo com a tela escurecida. Em KMS/DRM, o `SDL_WaitEventTimeout` da SDL2 consulta
+  os dispositivos a cada 1 ms. O fork do ES passou a consultar a cada 10 ms em repouso: ~1,8% de um núcleo.
+- **Pacotes do Debian** atualizados. O `armbian-plymouth-theme` ficou em `hold`: ele roda o `update-initramfs`, que
+  sobrescreve `/boot/uInitrd`, a cópia de volta do kernel.
+- **Núcleos:** FBNeo (nightly de 24/12), PCSX-ReARMed `e18c574`, Genesis Plus GX `51348f6`, Beetle PCE Fast `2e08e70` e
+  Stella `faf628f`, com a mesma velocidade dos anteriores. Não mudaram: MAME 2003 (só arquivos de apoio), MAME 2003-Plus
+  (código instável naqueles dias), TyrQuake (sem atalho no aparelho) e ECWolf (fixo).
+- **`apt autoremove`:** o Lighthouse usa a `libsdl2-net-2.0-0`, que sai junto com o ScummVM. As bibliotecas dos programas
+  de `/opt` foram marcadas como instaladas à mão.
+- **Descartado com medição:** pasta de `.info` do RetroArch só com os núcleos usados (~30 ms ao abrir) e
+  `rate_limit_us` do `schedutil` de 300 para 4000 (sem diferença nos jogos).

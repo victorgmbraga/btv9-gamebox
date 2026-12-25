@@ -27,8 +27,8 @@ Medido com a Arctic Fuse 2 em 1080p (quadros/s durante o movimento, pelo `drm_vb
 
 | | Kodi do Debian | Kodi próprio |
 |---|---|---|
-| Tela inicial, para os lados | 24–30 | 37–41 na primeira passada, 48–56 depois |
-| Tela inicial, trocando de fileira | 24–30 | ~30 na maioria das medições (até 51) |
+| Tela inicial, para os lados | 24–30 | 44 na primeira passada, 50–59 depois |
+| Tela inicial, trocando de fileira | 24–30 | 35–54 (média 46) |
 | Lista de filmes | 24–30 | 45–47 |
 | Tela inicial parada | redesenha a 30/s, ~75% de um núcleo | não redesenha, ~10% de um núcleo |
 | Conteúdo da tela inicial pronto | 45–50 s | ~18 s |
@@ -37,7 +37,13 @@ Medido com a Arctic Fuse 2 em 1080p (quadros/s durante o movimento, pelo `drm_vb
 O que muda (`build/patches/kodi-21.2-btv9.patch`):
 
 - **condições da skin:** eram 75% da CPU de cada quadro. As animações seguem a cada quadro, mas as condições são
-  reavaliadas a cada três, ou logo depois de um comando. Itens fora da tela quase não são processados nem desenhados;
+  reavaliadas a cada três, ou logo depois de um comando. As das capas se revezam (1/16 por quadro; a capa em foco segue a
+  janela). Itens fora da tela quase não são processados nem desenhados;
+- **capas que só andam:** a capa sem nada mudando por dentro tem só a posição e a transparência corrigidas, em vez de ser
+  processada de novo;
+- **fundo da tela:** as camadas grandes (fanart, degradês) são juntadas numa textura quando se repetem por dois quadros, e
+  daí em diante viram um desenho só;
+- **desenhos em lote:** imagens com a mesma textura e cor que não se sobrepõem vão juntas para a GPU;
 - **degradês de tela cheia:** cada camada lia 8 MB por quadro na Mali-450. As que são só degradê são guardadas em 1/8 ou
   1/4 do tamanho, quando a ampliação refaz a mesma imagem;
 - **ícone de "carregando":** anda ~15 vezes por segundo. A 60, redesenhava a tela toda e o uso da memória derrubava o Wi-Fi;

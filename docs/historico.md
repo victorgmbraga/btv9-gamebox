@@ -499,8 +499,18 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   skin) e 18,2 ms de GPU. Parado, redesenhava a 30/s, e esse uso de memória derrubava o Wi-Fi do aparelho.
 - **Kodi próprio** (`build/build-kodi.sh`), da mesma versão do Debian, que fica de reserva. Números e mudanças em
   [08-kodi.md](08-kodi.md).
-- **Limites que ficaram:** trocar de fileira na tela inicial ainda perde quadros (~30/s na maioria das medições), e o HEVC segue na CPU porque
+- **Limites que ficaram:** trocar de fileira na tela inicial ainda perdia quadros (~30/s; ver 25/12), e o HEVC segue na CPU porque
   o driver trava no fim do vídeo.
 - **Descartado com medição:** interface em 900p ampliada pela saída de vídeo (ganho de 2 a 4 quadros/s, com perda de nitidez).
 - **Medição:** com o Kodi do Debian aberto, o SSH pelo Wi-Fi pode parecer travado. O aparelho segue funcionando: rode os
   testes soltos (`systemd-run`), gravando em arquivo.
+
+## 2026-12-25 — Kodi: troca de fileira
+
+- Medido alternando a versão de 24/12 com a nova, três vezes cada, no mesmo roteiro: a troca de fileira foi de 33 para 46
+  quadros/s em média (de 28–38 para 35–54) e o movimento para os lados, de 49 para 57. CPU por quadro na troca de
+  fileira: de ~24 para ~16 ms; GPU: de 16,5 para 14 ms. Mudanças em [08-kodi.md](08-kodi.md).
+- Capturas das duas versões comparadas pixel a pixel (início, menu de contexto, ajustes, lista, controles do vídeo): só
+  arredondamento, até 4 em 255.
+- **Limites que ficaram:** cada tecla ainda custa um quadro de 25 a 38 ms (a troca de foco), e a fileira cai para ~30/s
+  enquanto a memória está cheia (depois de vários vídeos seguidos, com ~120 MB no swap).

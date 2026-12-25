@@ -10,6 +10,38 @@ index aa42c97..b1a83c5 100644
        m_guiRefreshTimer.Set(500ms);
      }
  
+diff --git a/xbmc/cores/RetroPlayer/rendering/RPRenderManager.cpp b/xbmc/cores/RetroPlayer/rendering/RPRenderManager.cpp
+index a09c5c2..47404cb 100644
+--- a/xbmc/cores/RetroPlayer/rendering/RPRenderManager.cpp
++++ b/xbmc/cores/RetroPlayer/rendering/RPRenderManager.cpp
+@@ -8,6 +8,9 @@
+ 
+ #include "RPRenderManager.h"
+ 
++#include "ServiceBroker.h"
++#include "rendering/RenderSystem.h"
++
+ #include "RenderContext.h"
+ #include "RenderSettings.h"
+ #include "RenderTranslator.h"
+@@ -330,6 +333,8 @@ void CRPRenderManager::Flush()
+ 
+ void CRPRenderManager::RenderWindow(bool bClear, const RESOLUTION_INFO& coordsRes)
+ {
++  CServiceBroker::GetRenderSystem()->FlushBackground();
++
+   // Get a renderer for the fullscreen window
+   std::shared_ptr<CRPBaseRenderer> renderer = GetRendererForSettings(nullptr);
+   if (!renderer)
+@@ -382,6 +387,8 @@ void CRPRenderManager::RenderControl(bool bClear,
+                                      const CRect& renderRegion,
+                                      const IGUIRenderSettings* renderSettings)
+ {
++  CServiceBroker::GetRenderSystem()->FlushBackground();
++
+   // Get a renderer for the control
+   std::shared_ptr<CRPBaseRenderer> renderer = GetRendererForSettings(renderSettings);
+   if (!renderer)
 diff --git a/xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecDRMPRIME.cpp b/xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecDRMPRIME.cpp
 index 4da0722..a2575ea 100644
 --- a/xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecDRMPRIME.cpp
@@ -29,17 +61,554 @@ index 4da0722..a2575ea 100644
    if (!(hints.codecOptions & CODEC_FORCE_SOFTWARE))
      while ((codec = av_codec_iterate(&i)))
      {
+diff --git a/xbmc/cores/VideoPlayer/VideoRenderers/RenderManager.cpp b/xbmc/cores/VideoPlayer/VideoRenderers/RenderManager.cpp
+index 51bbbc5..9e4ea48 100644
+--- a/xbmc/cores/VideoPlayer/VideoRenderers/RenderManager.cpp
++++ b/xbmc/cores/VideoPlayer/VideoRenderers/RenderManager.cpp
+@@ -699,6 +699,8 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
+   if (!gui && m_pRenderer->IsGuiLayer())
+     return;
+ 
++  CServiceBroker::GetRenderSystem()->FlushBackground();
++
+   if (!gui || m_pRenderer->IsGuiLayer())
+   {
+     SPresent& m = m_Queue[m_presentsource];
+diff --git a/xbmc/guilib/CMakeLists.txt b/xbmc/guilib/CMakeLists.txt
+index 3e936cd..638142e 100644
+--- a/xbmc/guilib/CMakeLists.txt
++++ b/xbmc/guilib/CMakeLists.txt
+@@ -172,9 +172,13 @@ if(TARGET OpenGL::GL OR TARGET OpenGL::GLES)
+ 
+   if(TARGET OpenGL::GLES)
+     list(APPEND SOURCES GUIFontTTFGLES.cpp
+-                        GUITextureGLES.cpp)
++                        GUITextureGLES.cpp
++                        GUIBackgroundCacheGLES.cpp
++                        GUIBatchGLES.cpp)
+     list(APPEND HEADERS GUIFontTTFGLES.h
+-                        GUITextureGLES.h)
++                        GUITextureGLES.h
++                        GUIBackgroundCacheGLES.h
++                        GUIBatchGLES.h)
+   endif()
+ 
+ endif()
+diff --git a/xbmc/guilib/GUIBackgroundCacheGLES.cpp b/xbmc/guilib/GUIBackgroundCacheGLES.cpp
+new file mode 100644
+index 0000000..f6b2d42
+--- /dev/null
++++ b/xbmc/guilib/GUIBackgroundCacheGLES.cpp
+@@ -0,0 +1,212 @@
++/*
++ *  Copyright (C) 2026 Team Kodi
++ *  This file is part of Kodi - https://kodi.tv
++ *
++ *  SPDX-License-Identifier: GPL-2.0-or-later
++ *  See LICENSES/README.md for more information.
++ */
++
++#include "GUIBackgroundCacheGLES.h"
++
++#include "ServiceBroker.h"
++#include "guilib/Texture.h"
++#include "rendering/gles/RenderSystemGLES.h"
++#include "utils/log.h"
++#include "windowing/WinSystem.h"
++
++#include <cmath>
++#include <cstddef>
++
++namespace
++{
++void DrawVertices(CRenderSystemGLES& render, const CGUIBackgroundCacheGLES::Vertex* vertices)
++{
++  static const GLubyte idx[6] = {0, 1, 2, 2, 3, 0};
++  const GLint pos = render.GUIShaderGetPos();
++  const GLint tex = render.GUIShaderGetCoord0();
++  glVertexAttribPointer(pos, 3, GL_FLOAT, 0, sizeof(*vertices), &vertices->x);
++  glEnableVertexAttribArray(pos);
++  glVertexAttribPointer(tex, 2, GL_FLOAT, 0, sizeof(*vertices), &vertices->u);
++  glEnableVertexAttribArray(tex);
++  glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_BYTE, idx);
++  glDisableVertexAttribArray(pos);
++  glDisableVertexAttribArray(tex);
++}
++} // namespace
++
++CGUIBackgroundCacheGLES& CGUIBackgroundCacheGLES::Get()
++{
++  static CGUIBackgroundCacheGLES cache;
++  return cache;
++}
++
++bool CGUIBackgroundCacheGLES::Covers(const std::array<Vertex, 4>& v, float width, float height)
++{
++  return v[0].x <= 0.5f && v[0].y <= 0.5f && v[2].x >= width - 0.5f && v[2].y >= height - 0.5f &&
++         v[1].x == v[2].x && v[1].y == v[0].y && v[3].x == v[0].x && v[3].y == v[2].y;
++}
++
++bool CGUIBackgroundCacheGLES::Add(CRenderSystemGLES& render,
++                                  CTexture* texture,
++                                  const std::array<GLubyte, 4>& color,
++                                  bool blend,
++                                  const std::array<Vertex, 4>& v)
++{
++  if (!m_open || m_drawing || m_failed || !render.IsFullView())
++    return false;
++
++  CRect view;
++  render.GetViewPort(view);
++  if (std::abs((v[2].x - v[0].x) * (v[2].y - v[0].y)) < 0.25f * view.Area())
++    return false;
++
++  m_layers.push_back({texture, texture->m_uploadId, color, blend, v});
++  return true;
++}
++
++uint64_t CGUIBackgroundCacheGLES::Hash(size_t first) const
++{
++  uint64_t hash = 14695981039346656037ull;
++  auto add = [&hash](const void* data, size_t size)
++  {
++    const unsigned char* p = static_cast<const unsigned char*>(data);
++    for (size_t i = 0; i < size; i++)
++      hash = (hash ^ p[i]) * 1099511628211ull;
++  };
++  for (size_t i = first; i < m_layers.size(); i++)
++  {
++    const Layer& layer = m_layers[i];
++    add(&layer.uploadId, sizeof(layer.uploadId));
++    add(layer.color.data(), layer.color.size());
++    add(&layer.blend, sizeof(layer.blend));
++    add(layer.vertices.data(), sizeof(layer.vertices));
++  }
++  return hash;
++}
++
++void CGUIBackgroundCacheGLES::Draw(CRenderSystemGLES& render, const Layer& layer)
++{
++  layer.texture->BindToUnit(0);
++  const auto& c = layer.color;
++  const bool white = c[0] == 255 && c[1] == 255 && c[2] == 255 && c[3] == 255;
++  render.EnableGUIShader(white ? ShaderMethodGLES::SM_TEXTURE_NOBLEND
++                               : ShaderMethodGLES::SM_TEXTURE);
++  if (!white)
++    glUniform4f(render.GUIShaderGetUniCol(), c[0] / 255.0f, c[1] / 255.0f, c[2] / 255.0f,
++                c[3] / 255.0f);
++  if (layer.blend)
++  {
++    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE_MINUS_DST_ALPHA, GL_ONE);
++    glEnable(GL_BLEND);
++  }
++  else
++    glDisable(GL_BLEND);
++  DrawVertices(render, layer.vertices.data());
++  render.DisableGUIShader();
++}
++
++bool CGUIBackgroundCacheGLES::Store(CRenderSystemGLES& render, size_t first, int width, int height)
++{
++  if (!m_texture || m_width != width || m_height != height)
++  {
++    Release();
++    glGenTextures(1, &m_texture);
++    glActiveTexture(GL_TEXTURE0);
++    glBindTexture(GL_TEXTURE_2D, m_texture);
++    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++    glGenFramebuffers(1, &m_fbo);
++    m_width = width;
++    m_height = height;
++  }
++
++  GLint previous = 0;
++  glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previous);
++  glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
++  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_texture, 0);
++  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
++  {
++    glBindFramebuffer(GL_FRAMEBUFFER, previous);
++    Release();
++    m_failed = true;
++    CLog::Log(LOGWARNING, "GLES: sem textura para guardar o fundo da tela");
++    return false;
++  }
++  glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
++  glClear(GL_COLOR_BUFFER_BIT);
++  for (size_t i = first; i < m_layers.size(); i++)
++    Draw(render, m_layers[i]);
++  glBindFramebuffer(GL_FRAMEBUFFER, previous);
++  return true;
++}
++
++void CGUIBackgroundCacheGLES::Flush(CRenderSystemGLES& render)
++{
++  if (m_drawing || m_layers.empty())
++    return;
++  m_open = false;
++  m_drawing = true;
++
++  CRect view;
++  render.GetViewPort(view);
++
++  // o que está sob uma camada opaca de tela cheia não aparece
++  const size_t count = m_layers.size();
++  size_t first = count;
++  for (size_t i = count; i > 0 && first == count; i--)
++  {
++    if (!m_layers[i - 1].blend && Covers(m_layers[i - 1].vertices, view.Width(), view.Height()))
++      first = i - 1;
++  }
++  const bool opaque = first < count; // senão há vídeo ou outra coisa por baixo
++
++  bool stored = false;
++  if (opaque && first + 1 < count && !render.IsLimitedColor())
++  {
++    const uint64_t hash = Hash(first);
++    if (hash == m_storedHash && m_texture)
++      stored = true;
++    else if (hash == m_lastHash)
++    {
++      stored = Store(render, first, static_cast<int>(view.Width()), static_cast<int>(view.Height()));
++      m_storedHash = stored ? hash : 0;
++    }
++    m_lastHash = hash;
++  }
++
++  if (stored)
++  {
++    const float w = view.Width();
++    const float h = view.Height();
++    const Vertex quad[4] = {
++        {0, 0, 0, 0, 1}, {w, 0, 0, 1, 1}, {w, h, 0, 1, 0}, {0, h, 0, 0, 0}};
++    glActiveTexture(GL_TEXTURE0);
++    glBindTexture(GL_TEXTURE_2D, m_texture);
++    glDisable(GL_BLEND);
++    render.EnableGUIShader(ShaderMethodGLES::SM_TEXTURE_NOBLEND);
++    DrawVertices(render, quad);
++    render.DisableGUIShader();
++  }
++  else
++  {
++    for (size_t i = opaque ? first : 0; i < count; i++)
++      Draw(render, m_layers[i]);
++  }
++  glEnable(GL_BLEND);
++  m_layers.clear();
++  m_drawing = false;
++}
++
++void CGUIBackgroundCacheGLES::Release()
++{
++  if (m_fbo)
++    glDeleteFramebuffers(1, &m_fbo);
++  if (m_texture)
++    glDeleteTextures(1, &m_texture);
++  m_fbo = 0;
++  m_texture = 0;
++  m_storedHash = 0;
++}
+diff --git a/xbmc/guilib/GUIBackgroundCacheGLES.h b/xbmc/guilib/GUIBackgroundCacheGLES.h
+new file mode 100644
+index 0000000..c5cd60d
+--- /dev/null
++++ b/xbmc/guilib/GUIBackgroundCacheGLES.h
+@@ -0,0 +1,74 @@
++/*
++ *  Copyright (C) 2026 Team Kodi
++ *  This file is part of Kodi - https://kodi.tv
++ *
++ *  SPDX-License-Identifier: GPL-2.0-or-later
++ *  See LICENSES/README.md for more information.
++ */
++
++#pragma once
++
++#include <array>
++#include <cstdint>
++#include <vector>
++
++#include "system_gl.h"
++
++class CRenderSystemGLES;
++class CTexture;
++
++/*!
++ \brief BTV9: guarda pronto o fundo da tela (imagem, escurecimentos e degradês, 4 a 5 telas cheias por quadro).
++
++ As primeiras camadas grandes de cada quadro ficam em espera. No primeiro desenho pequeno, elas são comparadas com as do
++ quadro anterior: iguais por dois quadros, são desenhadas numa textura do tamanho da tela, que substitui todas dali em
++ diante. Qualquer mudança (outra imagem, cor ou posição) volta ao desenho direto.
++ */
++class CGUIBackgroundCacheGLES
++{
++public:
++  struct Vertex
++  {
++    float x, y, z, u, v;
++  };
++
++  static CGUIBackgroundCacheGLES& Get();
++
++  void BeginFrame() { m_open = true; m_layers.clear(); }
++  /*! \brief guarda a camada; false se ela tem de ser desenhada já */
++  bool Add(CRenderSystemGLES& render,
++           CTexture* texture,
++           const std::array<GLubyte, 4>& color,
++           bool blend,
++           const std::array<Vertex, 4>& vertices);
++  bool IsPending() const { return !m_layers.empty(); }
++  /*! \brief desenha o que está em espera (não preserva textura, shader nem mistura) e fecha até o próximo quadro */
++  void Flush(CRenderSystemGLES& render);
++  void Release();
++
++private:
++  struct Layer
++  {
++    CTexture* texture;
++    unsigned int uploadId;
++    std::array<GLubyte, 4> color;
++    bool blend;
++    std::array<Vertex, 4> vertices;
++  };
++
++  static void Draw(CRenderSystemGLES& render, const Layer& layer);
++  static bool Covers(const std::array<Vertex, 4>& v, float width, float height);
++  bool Store(CRenderSystemGLES& render, size_t first, int width, int height);
++  uint64_t Hash(size_t first) const;
++
++  bool m_open{false};
++  bool m_drawing{false};
++  bool m_failed{false};
++  std::vector<Layer> m_layers;
++  uint64_t m_lastHash{0};
++  uint64_t m_storedHash{0};
++  GLuint m_fbo{0};
++  GLuint m_texture{0};
++  int m_width{0};
++  int m_height{0};
++};
+diff --git a/xbmc/guilib/GUIBatchGLES.cpp b/xbmc/guilib/GUIBatchGLES.cpp
+new file mode 100644
+index 0000000..04c2d26
+--- /dev/null
++++ b/xbmc/guilib/GUIBatchGLES.cpp
+@@ -0,0 +1,141 @@
++/*
++ *  Copyright (C) 2026 Team Kodi
++ *  This file is part of Kodi - https://kodi.tv
++ *
++ *  SPDX-License-Identifier: GPL-2.0-or-later
++ *  See LICENSES/README.md for more information.
++ */
++
++#include "GUIBatchGLES.h"
++
++#include "guilib/Texture.h"
++#include "rendering/gles/RenderSystemGLES.h"
++
++#include <algorithm>
++#include <cstddef>
++
++namespace
++{
++constexpr size_t MAX_VERTICES = 65532; // índices de 16 bits
++
++bool Overlaps(const CRect& a, const CRect& b)
++{
++  return a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
++}
++} // namespace
++
++CGUIBatchGLES& CGUIBatchGLES::Get()
++{
++  static CGUIBatchGLES batch;
++  return batch;
++}
++
++void CGUIBatchGLES::Add(CTexture* texture,
++                        CTexture* diffuse,
++                        const std::array<GLubyte, 4>& color,
++                        bool blend,
++                        const PackedVertices& vertices)
++{
++  CRect rect(vertices[0].x, vertices[0].y, vertices[0].x, vertices[0].y);
++  for (const PackedVertex& v : vertices)
++  {
++    rect.x1 = std::min(rect.x1, v.x);
++    rect.y1 = std::min(rect.y1, v.y);
++    rect.x2 = std::max(rect.x2, v.x);
++    rect.y2 = std::max(rect.y2, v.y);
++  }
++
++  for (size_t i = m_count; i > 0; i--)
++  {
++    Batch& batch = m_batches[i - 1];
++    if (batch.texture == texture && batch.diffuse == diffuse && batch.color == color &&
++        batch.blend == blend && batch.vertices.size() + vertices.size() <= MAX_VERTICES)
++    {
++      batch.vertices.insert(batch.vertices.end(), vertices.begin(), vertices.end());
++      batch.rects.push_back(rect);
++      return;
++    }
++    if (std::any_of(batch.rects.begin(), batch.rects.end(),
++                    [&rect](const CRect& other) { return Overlaps(rect, other); }))
++      break;
++  }
++
++  if (m_count == m_batches.size())
++    m_batches.emplace_back();
++  Batch& batch = m_batches[m_count++];
++  batch.texture = texture;
++  batch.diffuse = diffuse;
++  batch.color = color;
++  batch.blend = blend;
++  batch.vertices.assign(vertices.begin(), vertices.end());
++  batch.rects.assign(1, rect);
++}
++
++void CGUIBatchGLES::Flush(CRenderSystemGLES& render)
++{
++  if (!m_count)
++    return;
++  const size_t count = m_count;
++  m_count = 0; // o EnableGUIShader chama esta função
++  for (size_t i = 0; i < count; i++)
++    Draw(render, m_batches[i]);
++  glActiveTexture(GL_TEXTURE0);
++  glEnable(GL_BLEND);
++}
++
++void CGUIBatchGLES::Draw(CRenderSystemGLES& render, const Batch& batch)
++{
++  const auto& c = batch.color;
++  const bool white = c[0] == 255 && c[1] == 255 && c[2] == 255 && c[3] == 255;
++
++  batch.texture->BindToUnit(0);
++  if (batch.diffuse)
++  {
++    batch.diffuse->BindToUnit(1);
++    render.EnableGUIShader(white ? ShaderMethodGLES::SM_MULTI
++                                 : ShaderMethodGLES::SM_MULTI_BLENDCOLOR);
++  }
++  else
++    render.EnableGUIShader(white ? ShaderMethodGLES::SM_TEXTURE_NOBLEND
++                                 : ShaderMethodGLES::SM_TEXTURE);
++
++  if (batch.blend)
++  {
++    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE_MINUS_DST_ALPHA, GL_ONE);
++    glEnable(GL_BLEND);
++  }
++  else
++    glDisable(GL_BLEND);
++
++  const GLint pos = render.GUIShaderGetPos();
++  const GLint tex0 = render.GUIShaderGetCoord0();
++  const GLint tex1 = render.GUIShaderGetCoord1();
++  const GLint color = render.GUIShaderGetUniCol();
++  if (color >= 0)
++    glUniform4f(color, c[0] / 255.0f, c[1] / 255.0f, c[2] / 255.0f, c[3] / 255.0f);
++
++  const char* data = reinterpret_cast<const char*>(batch.vertices.data());
++  if (batch.diffuse)
++  {
++    glVertexAttribPointer(tex1, 2, GL_FLOAT, 0, sizeof(PackedVertex), data + offsetof(PackedVertex, u2));
++    glEnableVertexAttribArray(tex1);
++  }
++  glVertexAttribPointer(pos, 3, GL_FLOAT, 0, sizeof(PackedVertex), data + offsetof(PackedVertex, x));
++  glEnableVertexAttribArray(pos);
++  glVertexAttribPointer(tex0, 2, GL_FLOAT, 0, sizeof(PackedVertex), data + offsetof(PackedVertex, u1));
++  glEnableVertexAttribArray(tex0);
++
++  const size_t quads = batch.vertices.size() / 4;
++  for (size_t i = m_idx.size() / 6; i < quads; i++)
++  {
++    for (const int corner : {0, 1, 2, 2, 3, 0})
++      m_idx.push_back(static_cast<GLushort>(i * 4 + corner));
++  }
++  glDrawElements(GL_TRIANGLES, quads * 6, GL_UNSIGNED_SHORT, m_idx.data());
++
++  if (batch.diffuse)
++    glDisableVertexAttribArray(tex1);
++  glDisableVertexAttribArray(pos);
++  glDisableVertexAttribArray(tex0);
++  render.DisableGUIShader();
++}
+diff --git a/xbmc/guilib/GUIBatchGLES.h b/xbmc/guilib/GUIBatchGLES.h
+new file mode 100644
+index 0000000..d2bcaa1
+--- /dev/null
++++ b/xbmc/guilib/GUIBatchGLES.h
+@@ -0,0 +1,52 @@
++/*
++ *  Copyright (C) 2026 Team Kodi
++ *  This file is part of Kodi - https://kodi.tv
++ *
++ *  SPDX-License-Identifier: GPL-2.0-or-later
++ *  See LICENSES/README.md for more information.
++ */
++
++#pragma once
++
++#include "GUITextureGLES.h"
++#include "utils/Geometry.h"
++
++#include <array>
++#include <vector>
++
++/*!
++ \brief BTV9: junta num envio só os desenhos com a mesma textura, cor e mistura (as sombras e molduras das capas).
++
++ Um desenho entra num lote anterior apenas se não cruza nada do que veio depois dele, então a imagem não muda. Todo
++ outro desenho da interface (texto, vídeo...) esvazia os lotes antes.
++ */
++class CGUIBatchGLES
++{
++public:
++  static CGUIBatchGLES& Get();
++
++  void Add(CTexture* texture,
++           CTexture* diffuse,
++           const std::array<GLubyte, 4>& color,
++           bool blend,
++           const PackedVertices& vertices);
++  bool IsPending() const { return m_count > 0; }
++  void Flush(CRenderSystemGLES& render);
++
++private:
++  struct Batch
++  {
++    CTexture* texture;
++    CTexture* diffuse;
++    std::array<GLubyte, 4> color;
++    bool blend;
++    PackedVertices vertices;
++    std::vector<CRect> rects;
++  };
++
++  void Draw(CRenderSystemGLES& render, const Batch& batch);
++
++  std::vector<Batch> m_batches; ///< reaproveitados entre quadros; só os m_count primeiros valem
++  size_t m_count{0};
++  std::vector<GLushort> m_idx;
++};
 diff --git a/xbmc/guilib/GUIControl.cpp b/xbmc/guilib/GUIControl.cpp
-index 689c55f..416f517 100644
+index 689c55f..79f4bd2 100644
 --- a/xbmc/guilib/GUIControl.cpp
 +++ b/xbmc/guilib/GUIControl.cpp
-@@ -80,12 +80,19 @@ CGUIControl::CGUIControl(int parentID, int controlID, float posX, float posY, fl
+@@ -80,12 +80,20 @@ CGUIControl::CGUIControl(int parentID, int controlID, float posX, float posY, fl
    m_controlStats = nullptr;
  }
  
 +bool CGUIControl::ms_updateInfo = true;
 +bool CGUIControl::ms_forceInfo = true;
 +unsigned int CGUIControl::ms_infoFrame = 0;
++unsigned int CGUIControl::ms_infoMask = 15;
 +
  CGUIControl::CGUIControl(const CGUIControl &) = default;
  
@@ -53,7 +622,7 @@ index 689c55f..416f517 100644
    m_hasProcessed = false;
    m_bInvalidated = true;
    m_bAllocated=true;
-@@ -125,8 +132,27 @@ void CGUIControl::DoProcess(unsigned int currentTime, CDirtyRegionList &dirtyreg
+@@ -125,8 +133,27 @@ void CGUIControl::DoProcess(unsigned int currentTime, CDirtyRegionList &dirtyreg
    bool changed = (m_controlDirtyState & DIRTY_STATE_CONTROL) != 0 || (m_bInvalidated && IsVisible());
    m_controlDirtyState = 0;
  
@@ -83,7 +652,7 @@ index 689c55f..416f517 100644
  
    // if the control changed culling state from true to false, mark it
    const bool culled = m_transform.alpha <= 0.01f;
-@@ -137,8 +163,14 @@ void CGUIControl::DoProcess(unsigned int currentTime, CDirtyRegionList &dirtyreg
+@@ -137,8 +164,14 @@ void CGUIControl::DoProcess(unsigned int currentTime, CDirtyRegionList &dirtyreg
    }
    m_isCulled = culled;
  
@@ -99,7 +668,7 @@ index 689c55f..416f517 100644
      m_cachedTransform = CServiceBroker::GetWinSystem()->GetGfxContext().AddTransform(m_transform);
      if (m_hasCamera)
        CServiceBroker::GetWinSystem()->GetGfxContext().SetCameraPosition(m_camera);
-@@ -146,6 +178,19 @@ void CGUIControl::DoProcess(unsigned int currentTime, CDirtyRegionList &dirtyreg
+@@ -146,6 +179,19 @@ void CGUIControl::DoProcess(unsigned int currentTime, CDirtyRegionList &dirtyreg
      Process(currentTime, dirtyregions);
      m_bInvalidated = false;
  
@@ -119,7 +688,7 @@ index 689c55f..416f517 100644
      if (dirtyRegion != m_renderRegion)
      {
        dirtyRegion.Union(m_renderRegion);
-@@ -155,7 +200,9 @@ void CGUIControl::DoProcess(unsigned int currentTime, CDirtyRegionList &dirtyreg
+@@ -155,7 +201,9 @@ void CGUIControl::DoProcess(unsigned int currentTime, CDirtyRegionList &dirtyreg
      if (m_hasCamera)
        CServiceBroker::GetWinSystem()->GetGfxContext().RestoreCameraPosition();
      CServiceBroker::GetWinSystem()->GetGfxContext().RemoveTransform();
@@ -129,7 +698,7 @@ index 689c55f..416f517 100644
  
    UpdateControlStats();
  
-@@ -180,7 +227,7 @@ void CGUIControl::Process(unsigned int currentTime, CDirtyRegionList &dirtyregio
+@@ -180,7 +228,7 @@ void CGUIControl::Process(unsigned int currentTime, CDirtyRegionList &dirtyregio
  // 3. reset the animation transform
  void CGUIControl::DoRender()
  {
@@ -138,7 +707,46 @@ index 689c55f..416f517 100644
    {
      bool hasStereo =
          m_stereo != 0.0f &&
-@@ -487,7 +534,7 @@ float CGUIControl::GetHeight() const
+@@ -215,6 +263,38 @@ void CGUIControl::DoRender()
+   }
+ }
+ 
++void CGUIControl::Shift(const CShift& shift)
++{
++  if (!m_wasVisible)
++    return;
++  m_cachedTransform.m[0][3] += shift.x;
++  m_cachedTransform.m[1][3] += shift.y;
++  m_cachedTransform.m[2][3] += shift.z;
++  m_cachedTransform.alpha *= shift.alpha;
++  m_cachedTransform.identity = false;
++  bool offscreen = false;
++  if (!m_renderRegion.IsEmpty())
++  {
++    m_renderRegion += shift.region;
++    offscreen = CRect(m_renderRegion).Intersect(shift.screen).IsEmpty();
++  }
++  m_isUnseen = m_cachedTransform.alpha <= 0.01f || offscreen;
++}
++
++bool CGUIControl::IsSettled() const
++{
++  if (m_controlDirtyState || (m_bInvalidated && m_wasVisible) || m_hasCamera || IsVisible() != m_wasVisible)
++    return false;
++  for (const auto& anim : m_animations)
++  {
++    if (anim.IsActive())
++      return false;
++  }
++  return !m_wasVisible || ControlType == GUICONTROL_GROUP || ControlType == GUICONTROL_LISTGROUP ||
++         ControlType == GUICONTROL_IMAGE || ControlType == GUICONTROL_BORDEREDIMAGE ||
++         ControlType == GUICONTROL_LISTLABEL || ControlType == GUICONTROL_PROGRESS;
++}
++
+ bool CGUIControl::OnAction(const CAction &action)
+ {
+   if (HasFocus())
+@@ -487,7 +567,7 @@ float CGUIControl::GetHeight() const
  void CGUIControl::MarkDirtyRegion(const unsigned int dirtyState)
  {
    // if the control is culled, bail
@@ -147,7 +755,7 @@ index 689c55f..416f517 100644
      return;
    if (!m_controlDirtyState && m_parentControl)
      m_parentControl->MarkDirtyRegion(DIRTY_STATE_CHILD);
-@@ -606,6 +653,10 @@ bool CGUIControl::OnMouseOver(const CPoint &point)
+@@ -606,6 +686,10 @@ bool CGUIControl::OnMouseOver(const CPoint &point)
  
  void CGUIControl::UpdateVisibility(const CGUIListItem *item)
  {
@@ -159,10 +767,30 @@ index 689c55f..416f517 100644
    {
      bool bWasVisible = m_visibleFromSkinCondition;
 diff --git a/xbmc/guilib/GUIControl.h b/xbmc/guilib/GUIControl.h
-index 4cedee0..c98693e 100644
+index 4cedee0..3dd1975 100644
 --- a/xbmc/guilib/GUIControl.h
 +++ b/xbmc/guilib/GUIControl.h
-@@ -383,6 +383,19 @@ protected:
+@@ -92,6 +92,19 @@ public:
+   virtual void DoProcess(unsigned int currentTime, CDirtyRegionList &dirtyregions);
+   virtual void Process(unsigned int currentTime, CDirtyRegionList &dirtyregions);
+   virtual void DoRender();
++
++  /*! \brief BTV9: a posição (e a transparência) de quem contém este controle mudou, e nada mais */
++  struct CShift
++  {
++    float x, y, z; ///< deslocamento da matriz
++    float alpha; ///< fator da transparência
++    CPoint region; ///< deslocamento em pixels da tela
++    CRect screen;
++  };
++  /*! \brief aplica o deslocamento ao que o último Process calculou, no lugar de processar de novo */
++  virtual void Shift(const CShift& shift);
++  /*! \brief sem animação, rolagem ou imagem a caminho: outro Process daria o mesmo resultado */
++  virtual bool IsSettled() const;
+   virtual void Render() {}
+   // Called after the actual rendering is completed to trigger additional
+   // non GUI rendering operations
+@@ -383,6 +396,20 @@ protected:
    TransformMatrix m_cachedTransform; // Contains the absolute transform the control
    bool m_isCulled{true};
  
@@ -173,6 +801,7 @@ index 4cedee0..c98693e 100644
 +  static bool ms_updateInfo;
 +  static bool ms_forceInfo;
 +  static unsigned int ms_infoFrame;
++  static unsigned int ms_infoMask; ///< rodízio dos itens: cada um é reavaliado a cada ms_infoMask + 1 quadros
 +
 +protected:
 +  bool m_infoEvaluated{false};
@@ -182,6 +811,97 @@ index 4cedee0..c98693e 100644
    static const unsigned int DIRTY_STATE_CONTROL = 1; //This control is dirty
    static const unsigned int DIRTY_STATE_CHILD = 2; //One / more children are dirty
  
+diff --git a/xbmc/guilib/GUIControlGroup.cpp b/xbmc/guilib/GUIControlGroup.cpp
+index 11af2ea..8a978fc 100644
+--- a/xbmc/guilib/GUIControlGroup.cpp
++++ b/xbmc/guilib/GUIControlGroup.cpp
+@@ -103,6 +103,29 @@ void CGUIControlGroup::Process(unsigned int currentTime, CDirtyRegionList &dirty
+   m_renderRegion = rect;
+ }
+ 
++void CGUIControlGroup::Shift(const CShift& shift)
++{
++  if (!m_wasVisible)
++    return;
++  CGUIControl::Shift(shift);
++  for (auto* control : m_children)
++    control->Shift(shift);
++}
++
++bool CGUIControlGroup::IsSettled() const
++{
++  if (!CGUIControl::IsSettled())
++    return false;
++  if (!m_wasVisible)
++    return true;
++  for (const auto* control : m_children)
++  {
++    if (!control->IsSettled())
++      return false;
++  }
++  return true;
++}
++
+ void CGUIControlGroup::Render()
+ {
+   CPoint pos(GetPosition());
+diff --git a/xbmc/guilib/GUIControlGroup.h b/xbmc/guilib/GUIControlGroup.h
+index 5c13466..3e72d75 100644
+--- a/xbmc/guilib/GUIControlGroup.h
++++ b/xbmc/guilib/GUIControlGroup.h
+@@ -32,6 +32,8 @@ public:
+ 
+   void Process(unsigned int currentTime, CDirtyRegionList &dirtyregions) override;
+   void Render() override;
++  void Shift(const CShift& shift) override;
++  bool IsSettled() const override;
+   void RenderEx() override;
+   bool OnAction(const CAction &action) override;
+   bool OnMessage(CGUIMessage& message) override;
+diff --git a/xbmc/guilib/GUIImage.cpp b/xbmc/guilib/GUIImage.cpp
+index 9b7ad23..3bc615a 100644
+--- a/xbmc/guilib/GUIImage.cpp
++++ b/xbmc/guilib/GUIImage.cpp
+@@ -177,6 +177,15 @@ void CGUIImage::Process(unsigned int currentTime, CDirtyRegionList &dirtyregions
+   CGUIControl::Process(currentTime, dirtyregions);
+ }
+ 
++bool CGUIImage::IsSettled() const
++{
++  if (!CGUIControl::IsSettled())
++    return false;
++  return !m_wasVisible ||
++         (m_fadingTextures.empty() && (!m_crossFadeTime || m_currentFadeTime >= m_crossFadeTime) &&
++          m_texture->IsSettled());
++}
++
+ void CGUIImage::Render()
+ {
+   if (!IsVisible()) return;
+diff --git a/xbmc/guilib/GUIImage.h b/xbmc/guilib/GUIImage.h
+index e9e9347..424a72f 100644
+--- a/xbmc/guilib/GUIImage.h
++++ b/xbmc/guilib/GUIImage.h
+@@ -59,6 +59,7 @@ public:
+ 
+   void Process(unsigned int currentTime, CDirtyRegionList &dirtyregions) override;
+   void Render() override;
++  bool IsSettled() const override;
+   void UpdateVisibility(const CGUIListItem *item = NULL) override;
+   bool OnAction(const CAction &action) override ;
+   bool OnMessage(CGUIMessage& message) override;
+diff --git a/xbmc/guilib/GUILabel.h b/xbmc/guilib/GUILabel.h
+index 6277ea6..8e1d513 100644
+--- a/xbmc/guilib/GUILabel.h
++++ b/xbmc/guilib/GUILabel.h
+@@ -97,6 +97,7 @@ public:
+    \return bool stating if process caused control to change
+    */
+   bool Process(unsigned int currentTime);
++  bool IsScrolling() const { return m_scrolling; }
+ 
+   /*! \brief Render the label on screen
+    */
 diff --git a/xbmc/guilib/GUIListGroup.cpp b/xbmc/guilib/GUIListGroup.cpp
 index 8883d94..6553e4e 100644
 --- a/xbmc/guilib/GUIListGroup.cpp
@@ -201,8 +921,21 @@ index 8883d94..6553e4e 100644
    // now we have to check our overlapping label pairs
    for (unsigned int i = 0; i < m_children.size(); i++)
    {
+diff --git a/xbmc/guilib/GUIListGroup.h b/xbmc/guilib/GUIListGroup.h
+index 548cdec..aa648a4 100644
+--- a/xbmc/guilib/GUIListGroup.h
++++ b/xbmc/guilib/GUIListGroup.h
+@@ -29,6 +29,8 @@ public:
+ 
+   void AddControl(CGUIControl *control, int position = -1) override;
+ 
++  /*! \brief nada foi marcado para redesenho nem animação desde o último Process */
++  bool IsShiftable() const { return m_wasVisible && !m_controlDirtyState && !m_bInvalidated; }
+   void Process(unsigned int currentTime, CDirtyRegionList &dirtyregions) override;
+   void ResetAnimation(ANIMATION_TYPE type) override;
+   void UpdateVisibility(const CGUIListItem *item = NULL) override;
 diff --git a/xbmc/guilib/GUIListItemLayout.cpp b/xbmc/guilib/GUIListItemLayout.cpp
-index 3b0f774..bdad8c1 100644
+index 3b0f774..e19f3d7 100644
 --- a/xbmc/guilib/GUIListItemLayout.cpp
 +++ b/xbmc/guilib/GUIListItemLayout.cpp
 @@ -8,6 +8,10 @@
@@ -225,11 +958,11 @@ index 3b0f774..bdad8c1 100644
    m_group.SetParentControl(control);
    m_infoUpdateTimeout.Set(m_infoUpdateMillis);
  
-@@ -62,6 +68,22 @@ float CGUIListItemLayout::Size(ORIENTATION orientation) const
+@@ -62,6 +68,28 @@ float CGUIListItemLayout::Size(ORIENTATION orientation) const
  
  void CGUIListItemLayout::Process(CGUIListItem *item, int parentID, unsigned int currentTime, CDirtyRegionList &dirtyregions)
  {
-+  // fora da tela (com folga de um item): só uma passada a cada 16 quadros
++  // fora da tela (com folga de um item): só uma passada a cada 32 quadros
 +  const CGraphicContext& gfx = CServiceBroker::GetWinSystem()->GetGfxContext();
 +  const CRect screen(0, 0, gfx.GetWidth(), gfx.GetHeight());
 +  const bool offscreen =
@@ -237,18 +970,24 @@ index 3b0f774..bdad8c1 100644
 +  const bool wasOffscreen = m_offscreen;
 +  m_offscreen = offscreen;
 +  if (offscreen && wasOffscreen && !CGUIControl::ms_forceInfo && !m_invalidated &&
-+      ((CGUIControl::ms_infoFrame + m_infoPhase) & 15) != 0)
++      ((CGUIControl::ms_infoFrame + m_infoPhase) & (CGUIControl::ms_infoMask == 15 ? 31 : 3)) != 0)
 +    return;
 +
-+  // item em foco: junto com a janela; os demais se revezam, 1/4 por quadro
++  // item em foco: junto com a janela; os demais se revezam, 1/16 por quadro
 +  const bool updateInfo = CGUIControl::ms_updateInfo;
-+  CGUIControl::ms_updateInfo = CGUIControl::ms_forceInfo || m_invalidated || (m_focused && updateInfo) ||
-+                               ((CGUIControl::ms_infoFrame + m_infoPhase) & 3) == 0;
++  CGUIControl::ms_updateInfo = CGUIControl::ms_forceInfo || m_invalidated || (m_focused && !m_unfocused && updateInfo) ||
++                               ((CGUIControl::ms_infoFrame + m_infoPhase) & CGUIControl::ms_infoMask) == 0;
++
++  if (!CGUIControl::ms_updateInfo && !m_infoUpdateTimeout.IsTimePast() && ShiftOnly(dirtyregions))
++  {
++    CGUIControl::ms_updateInfo = updateInfo;
++    return;
++  }
 +
    if (m_invalidated)
    { // need to update our item
      m_invalidated = false;
-@@ -86,9 +108,16 @@ void CGUIListItemLayout::Process(CGUIListItem *item, int parentID, unsigned int
+@@ -86,9 +114,64 @@ void CGUIListItemLayout::Process(CGUIListItem *item, int parentID, unsigned int
    }
  
    // update visibility, and render
@@ -262,15 +1001,95 @@ index 3b0f774..bdad8c1 100644
 +  }
    m_group.UpdateVisibility(item);
    m_group.DoProcess(currentTime, dirtyregions);
++
++  const CRect corner = gfx.GenerateAABB(CRect(0, 0, 0, 0));
++  m_lastCorner = CPoint(corner.x1, corner.y1);
++  m_lastMatrix = gfx.GetGUIMatrix();
++  m_settled = m_group.IsSettled();
 +  CGUIControl::ms_updateInfo = updateInfo;
++}
++
++bool CGUIListItemLayout::ShiftOnly(CDirtyRegionList& dirtyregions)
++{
++  // algo pode ter mudado por fora (foco, imagem nova) desde a última passada
++  if (!m_settled || !m_group.IsShiftable())
++    return false;
++
++  const CGraphicContext& gfx = CServiceBroker::GetWinSystem()->GetGfxContext();
++  const TransformMatrix& now = gfx.GetGUIMatrix();
++  const TransformMatrix& last = m_lastMatrix;
++  for (int i = 0; i < 3; i++)
++  {
++    for (int j = 0; j < 3; j++)
++    {
++      if (now.m[i][j] != last.m[i][j])
++        return false;
++    }
++  }
++  if (now.red != last.red || now.green != last.green || now.blue != last.blue ||
++      (now.alpha != last.alpha && (now.alpha <= 0.01f || last.alpha <= 0.01f)))
++    return false;
++
++  CGUIControl::CShift shift;
++  shift.x = now.m[0][3] - last.m[0][3];
++  shift.y = now.m[1][3] - last.m[1][3];
++  shift.z = now.m[2][3] - last.m[2][3];
++  shift.alpha = now.alpha == last.alpha ? 1.0f : now.alpha / last.alpha;
++  if (shift.x == 0.0f && shift.y == 0.0f && shift.z == 0.0f && shift.alpha == 1.0f)
++    return true;
++
++  const CRect corner = gfx.GenerateAABB(CRect(0, 0, 0, 0));
++  shift.region = CPoint(corner.x1, corner.y1) - m_lastCorner;
++  shift.screen = CRect(0, 0, gfx.GetWidth(), gfx.GetHeight());
++  CRect dirty = m_group.GetRenderRegion();
++  m_group.Shift(shift);
++  dirty.Union(m_group.GetRenderRegion());
++  if (!CRect(dirty).Intersect(shift.screen).IsEmpty())
++    dirtyregions.emplace_back(dirty);
++
++  m_lastMatrix = now;
++  m_lastCorner = CPoint(corner.x1, corner.y1);
++  return true;
  }
  
  void CGUIListItemLayout::Render(CGUIListItem *item, int parentID)
+@@ -98,7 +181,11 @@ void CGUIListItemLayout::Render(CGUIListItem *item, int parentID)
+ 
+ void CGUIListItemLayout::SetFocusedItem(unsigned int focus)
+ {
++  // as listas repetem isto em todos os itens a cada quadro
++  if (focus == 0 && m_unfocused)
++    return;
+   m_group.SetFocusedItem(focus);
++  m_unfocused = focus == 0;
+ }
+ 
+ unsigned int CGUIListItemLayout::GetFocusedItem() const
+@@ -128,16 +215,19 @@ void CGUIListItemLayout::SetHeight(float height)
+ 
+ void CGUIListItemLayout::SelectItemFromPoint(const CPoint &point)
+ {
++  m_unfocused = false;
+   m_group.SelectItemFromPoint(point);
+ }
+ 
+ bool CGUIListItemLayout::MoveLeft()
+ {
++  m_unfocused = false;
+   return m_group.MoveLeft();
+ }
+ 
+ bool CGUIListItemLayout::MoveRight()
+ {
++  m_unfocused = false;
+   return m_group.MoveRight();
+ }
+ 
 diff --git a/xbmc/guilib/GUIListItemLayout.h b/xbmc/guilib/GUIListItemLayout.h
-index 69d4c4f..a9e6a86 100644
+index 69d4c4f..365367e 100644
 --- a/xbmc/guilib/GUIListItemLayout.h
 +++ b/xbmc/guilib/GUIListItemLayout.h
-@@ -58,6 +58,10 @@ protected:
+@@ -58,6 +58,15 @@ protected:
    float m_height{0};
    bool m_focused{false};
    bool m_invalidated{true};
@@ -278,47 +1097,287 @@ index 69d4c4f..a9e6a86 100644
 +  bool m_stateSet{false};
 +  bool m_lastSelected{false};
 +  unsigned int m_infoPhase{0};
++  bool ShiftOnly(CDirtyRegionList& dirtyregions);
++  bool m_unfocused{false};
++  bool m_settled{false}; ///< a última passada completa terminou sem nada em movimento
++  TransformMatrix m_lastMatrix;
++  CPoint m_lastCorner;
  
    INFO::InfoPtr m_condition;
    KODI::GUILIB::GUIINFO::CGUIInfoBool m_isPlaying;
+diff --git a/xbmc/guilib/GUIListLabel.h b/xbmc/guilib/GUIListLabel.h
+index 64db806..7dc351b 100644
+--- a/xbmc/guilib/GUIListLabel.h
++++ b/xbmc/guilib/GUIListLabel.h
+@@ -32,6 +32,7 @@ public:
+ 
+   void Process(unsigned int currentTime, CDirtyRegionList &dirtyregions) override;
+   void Render() override;
++  bool IsSettled() const override { return CGUIControl::IsSettled() && (!m_wasVisible || !m_label.IsScrolling()); }
+   bool CanFocus() const override { return false; }
+   void UpdateInfo(const CGUIListItem *item = NULL) override;
+   void SetFocus(bool focus) override;
+diff --git a/xbmc/guilib/GUITexture.cpp b/xbmc/guilib/GUITexture.cpp
+index 7f2f51d..c0122a1 100644
+--- a/xbmc/guilib/GUITexture.cpp
++++ b/xbmc/guilib/GUITexture.cpp
+@@ -280,20 +280,19 @@ void CGUITexture::Render(float left,
+ 
+   float x[4], y[4], z[4];
+ 
+-#define ROUND_TO_PIXEL(x) static_cast<float>(MathUtils::round_int(static_cast<double>(x)))
+-
+-  x[0] = ROUND_TO_PIXEL(CServiceBroker::GetWinSystem()->GetGfxContext().ScaleFinalXCoord(vertex.x1, vertex.y1));
+-  y[0] = ROUND_TO_PIXEL(CServiceBroker::GetWinSystem()->GetGfxContext().ScaleFinalYCoord(vertex.x1, vertex.y1));
+-  z[0] = ROUND_TO_PIXEL(CServiceBroker::GetWinSystem()->GetGfxContext().ScaleFinalZCoord(vertex.x1, vertex.y1));
+-  x[1] = ROUND_TO_PIXEL(CServiceBroker::GetWinSystem()->GetGfxContext().ScaleFinalXCoord(vertex.x2, vertex.y1));
+-  y[1] = ROUND_TO_PIXEL(CServiceBroker::GetWinSystem()->GetGfxContext().ScaleFinalYCoord(vertex.x2, vertex.y1));
+-  z[1] = ROUND_TO_PIXEL(CServiceBroker::GetWinSystem()->GetGfxContext().ScaleFinalZCoord(vertex.x2, vertex.y1));
+-  x[2] = ROUND_TO_PIXEL(CServiceBroker::GetWinSystem()->GetGfxContext().ScaleFinalXCoord(vertex.x2, vertex.y2));
+-  y[2] = ROUND_TO_PIXEL(CServiceBroker::GetWinSystem()->GetGfxContext().ScaleFinalYCoord(vertex.x2, vertex.y2));
+-  z[2] = ROUND_TO_PIXEL(CServiceBroker::GetWinSystem()->GetGfxContext().ScaleFinalZCoord(vertex.x2, vertex.y2));
+-  x[3] = ROUND_TO_PIXEL(CServiceBroker::GetWinSystem()->GetGfxContext().ScaleFinalXCoord(vertex.x1, vertex.y2));
+-  y[3] = ROUND_TO_PIXEL(CServiceBroker::GetWinSystem()->GetGfxContext().ScaleFinalYCoord(vertex.x1, vertex.y2));
+-  z[3] = ROUND_TO_PIXEL(CServiceBroker::GetWinSystem()->GetGfxContext().ScaleFinalZCoord(vertex.x1, vertex.y2));
++  // BTV9: a matriz é a mesma nos quatro cantos; buscá-la a cada coordenada pesava nas bordas em nove partes
++  const TransformMatrix& matrix = CServiceBroker::GetWinSystem()->GetGfxContext().GetGUIMatrix();
++  const float cornerX[4] = {vertex.x1, vertex.x2, vertex.x2, vertex.x1};
++  const float cornerY[4] = {vertex.y1, vertex.y1, vertex.y2, vertex.y2};
++  for (int i = 0; i < 4; i++)
++  {
++    x[i] = static_cast<float>(MathUtils::round_int(
++        static_cast<double>(matrix.TransformXCoord(cornerX[i], cornerY[i], 0))));
++    y[i] = static_cast<float>(MathUtils::round_int(
++        static_cast<double>(matrix.TransformYCoord(cornerX[i], cornerY[i], 0))));
++    z[i] = static_cast<float>(MathUtils::round_int(
++        static_cast<double>(matrix.TransformZCoord(cornerX[i], cornerY[i], 0))));
++  }
+ 
+   if (y[2] == y[0]) y[2] += 1.0f;
+   if (x[2] == x[0]) x[2] += 1.0f;
+diff --git a/xbmc/guilib/GUITexture.h b/xbmc/guilib/GUITexture.h
+index c34dedc..08d9fa6 100644
+--- a/xbmc/guilib/GUITexture.h
++++ b/xbmc/guilib/GUITexture.h
+@@ -132,6 +132,7 @@ public:
+     return m_isAllocated == NORMAL_FAILED || m_isAllocated == LARGE_FAILED;
+   }
+   bool ReadyToRender() const;
++  bool IsSettled() const { return m_info.filename.empty() || (m_texture.size() == 1 && !m_invalid); }
+ 
+ protected:
+   CGUITexture(float posX, float posY, float width, float height, const CTextureInfo& texture);
+diff --git a/xbmc/guilib/GUITextureGLES.cpp b/xbmc/guilib/GUITextureGLES.cpp
+index d92201a..4a03372 100644
+--- a/xbmc/guilib/GUITextureGLES.cpp
++++ b/xbmc/guilib/GUITextureGLES.cpp
+@@ -8,6 +8,9 @@
+ 
+ #include "GUITextureGLES.h"
+ 
++#include "GUIBackgroundCacheGLES.h"
++#include "GUIBatchGLES.h"
++
+ #include "ServiceBroker.h"
+ #include "Texture.h"
+ #include "rendering/gles/RenderSystemGLES.h"
+@@ -49,100 +52,45 @@ void CGUITextureGLES::Begin(UTILS::COLOR::Color color)
+   if (m_diffuse.size())
+     m_diffuse.m_textures[0]->LoadToGPU();
+ 
+-  texture->BindToUnit(0);
+-
+   // Setup Colors
+   m_col[0] = KODI::UTILS::GL::GetChannelFromARGB(KODI::UTILS::GL::ColorChannel::R, color);
+   m_col[1] = KODI::UTILS::GL::GetChannelFromARGB(KODI::UTILS::GL::ColorChannel::G, color);
+   m_col[2] = KODI::UTILS::GL::GetChannelFromARGB(KODI::UTILS::GL::ColorChannel::B, color);
+   m_col[3] = KODI::UTILS::GL::GetChannelFromARGB(KODI::UTILS::GL::ColorChannel::A, color);
+ 
+-  if (CServiceBroker::GetWinSystem()->UseLimitedColor())
++  if (m_renderSystem->IsLimitedColor()) // BTV9: lido uma vez por quadro
+   {
+     m_col[0] = (235 - 16) * m_col[0] / 255 + 16;
+     m_col[1] = (235 - 16) * m_col[1] / 255 + 16;
+     m_col[2] = (235 - 16) * m_col[2] / 255 + 16;
+   }
+ 
+-  bool hasAlpha = m_texture.m_textures[m_currentFrame]->HasAlpha() || m_col[3] < 255;
+-
+-  if (m_diffuse.size())
+-  {
+-    if (m_col[0] == 255 && m_col[1] == 255 && m_col[2] == 255 && m_col[3] == 255 )
+-    {
+-      m_renderSystem->EnableGUIShader(ShaderMethodGLES::SM_MULTI);
+-    }
+-    else
+-    {
+-      m_renderSystem->EnableGUIShader(ShaderMethodGLES::SM_MULTI_BLENDCOLOR);
+-    }
+-
+-    hasAlpha |= m_diffuse.m_textures[0]->HasAlpha();
+-
+-    m_diffuse.m_textures[0]->BindToUnit(1);
+-
+-  }
+-  else
+-  {
+-    if (m_col[0] == 255 && m_col[1] == 255 && m_col[2] == 255 && m_col[3] == 255)
+-    {
+-      m_renderSystem->EnableGUIShader(ShaderMethodGLES::SM_TEXTURE_NOBLEND);
+-    }
+-    else
+-    {
+-      m_renderSystem->EnableGUIShader(ShaderMethodGLES::SM_TEXTURE);
+-    }
+-  }
+-
+-  if ( hasAlpha )
+-  {
+-    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE_MINUS_DST_ALPHA, GL_ONE);
+-    glEnable( GL_BLEND );
+-  }
+-  else
+-  {
+-    glDisable(GL_BLEND);
+-  }
+   m_packedVertices.clear();
+ }
+ 
+ void CGUITextureGLES::End()
+ {
+-  if (m_packedVertices.size())
+-  {
+-    GLint posLoc  = m_renderSystem->GUIShaderGetPos();
+-    GLint tex0Loc = m_renderSystem->GUIShaderGetCoord0();
+-    GLint tex1Loc = m_renderSystem->GUIShaderGetCoord1();
+-    GLint uniColLoc = m_renderSystem->GUIShaderGetUniCol();
++  if (m_packedVertices.empty())
++    return;
+ 
+-    if(uniColLoc >= 0)
+-    {
+-      glUniform4f(uniColLoc,(m_col[0] / 255.0f), (m_col[1] / 255.0f), (m_col[2] / 255.0f), (m_col[3] / 255.0f));
+-    }
++  // BTV9: não desenha já; ver CGUIBackgroundCacheGLES (fundo guardado) e CGUIBatchGLES (desenhos iguais num envio só)
++  CTexture* texture = m_texture.m_textures[m_currentFrame].get();
++  CTexture* diffuse = m_diffuse.size() ? m_diffuse.m_textures[0].get() : nullptr;
++  const bool blend = texture->HasAlpha() || m_col[3] < 255 || (diffuse && diffuse->HasAlpha());
+ 
+-    if(m_diffuse.size())
++  if (m_packedVertices.size() == 4 && !diffuse && !CGUIBatchGLES::Get().IsPending())
++  {
++    std::array<CGUIBackgroundCacheGLES::Vertex, 4> v;
++    for (int i = 0; i < 4; i++)
+     {
+-      glVertexAttribPointer(tex1Loc, 2, GL_FLOAT, 0, sizeof(PackedVertex), (char*)&m_packedVertices[0] + offsetof(PackedVertex, u2));
+-      glEnableVertexAttribArray(tex1Loc);
++      const PackedVertex& p = m_packedVertices[i];
++      v[i] = {p.x, p.y, p.z, p.u1, p.v1};
+     }
+-    glVertexAttribPointer(posLoc, 3, GL_FLOAT, 0, sizeof(PackedVertex), (char*)&m_packedVertices[0] + offsetof(PackedVertex, x));
+-    glEnableVertexAttribArray(posLoc);
+-    glVertexAttribPointer(tex0Loc, 2, GL_FLOAT, 0, sizeof(PackedVertex), (char*)&m_packedVertices[0] + offsetof(PackedVertex, u1));
+-    glEnableVertexAttribArray(tex0Loc);
+-
+-    glDrawElements(GL_TRIANGLES, m_packedVertices.size()*6 / 4, GL_UNSIGNED_SHORT, m_idx.data());
+-
+-    if (m_diffuse.size())
+-      glDisableVertexAttribArray(tex1Loc);
+-
+-    glDisableVertexAttribArray(posLoc);
+-    glDisableVertexAttribArray(tex0Loc);
++    if (CGUIBackgroundCacheGLES::Get().Add(*m_renderSystem, texture, m_col, blend, v))
++      return;
+   }
+-
+-  if (m_diffuse.size())
+-    glActiveTexture(GL_TEXTURE0);
+-  glEnable(GL_BLEND);
+-  m_renderSystem->DisableGUIShader();
++  CGUIBackgroundCacheGLES::Get().Flush(*m_renderSystem);
++  CGUIBatchGLES::Get().Add(texture, diffuse, m_col, blend, m_packedVertices);
+ }
+ 
+ void CGUITextureGLES::Draw(float *x, float *y, float *z, const CRect &texture, const CRect &diffuse, int orientation)
+@@ -218,17 +166,6 @@ void CGUITextureGLES::Draw(float *x, float *y, float *z, const CRect &texture, c
+     vertices[i].z = z[i];
+     m_packedVertices.push_back(vertices[i]);
+   }
+-
+-  if ((m_packedVertices.size() / 4) > (m_idx.size() / 6))
+-  {
+-    size_t i = m_packedVertices.size() - 4;
+-    m_idx.push_back(i+0);
+-    m_idx.push_back(i+1);
+-    m_idx.push_back(i+2);
+-    m_idx.push_back(i+2);
+-    m_idx.push_back(i+3);
+-    m_idx.push_back(i+0);
+-  }
+ }
+ 
+ void CGUITextureGLES::DrawQuad(const CRect& rect,
+@@ -237,6 +174,7 @@ void CGUITextureGLES::DrawQuad(const CRect& rect,
+                                const CRect* texCoords)
+ {
+   CRenderSystemGLES *renderSystem = dynamic_cast<CRenderSystemGLES*>(CServiceBroker::GetRenderSystem());
++  renderSystem->FlushBackground();
+   if (texture)
+   {
+     texture->LoadToGPU();
+diff --git a/xbmc/guilib/GUITextureGLES.h b/xbmc/guilib/GUITextureGLES.h
+index a9b3610..ced9b8f 100644
+--- a/xbmc/guilib/GUITextureGLES.h
++++ b/xbmc/guilib/GUITextureGLES.h
+@@ -54,7 +54,6 @@ private:
+   std::array<GLubyte, 4> m_col;
+ 
+   PackedVertices m_packedVertices;
+-  std::vector<GLushort> m_idx;
+   CRenderSystemGLES *m_renderSystem;
+ };
+ 
 diff --git a/xbmc/guilib/GUIWindow.cpp b/xbmc/guilib/GUIWindow.cpp
-index ebb133d..cb5d6a6 100644
+index ebb133d..38c1b56 100644
 --- a/xbmc/guilib/GUIWindow.cpp
 +++ b/xbmc/guilib/GUIWindow.cpp
-@@ -326,13 +326,23 @@ void CGUIWindow::CenterWindow()
+@@ -326,13 +326,26 @@ void CGUIWindow::CenterWindow()
  
  void CGUIWindow::DoProcess(unsigned int currentTime, CDirtyRegionList &dirtyregions)
  {
 +  const bool updateInfo = ms_updateInfo;
-+  const bool forceInfo = ms_forceInfo;
++  const unsigned int infoMask = ms_infoMask;
    if (!IsControlDirty() && CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_guiSmartRedraw)
 -    return;
 +  {
 +    if (!m_infoPending)
 +      return;
-+    // a animação acabou: uma última passada com todas as condições em dia
-+    ms_updateInfo = ms_forceInfo = true;
++    // a animação acabou: mais quatro passadas põem em dia as condições de todos os itens. Numa só, o quadro atrasava
++    m_infoPending--;
++    ms_updateInfo = true;
++    ms_infoMask = 3;
 +  }
-+  m_infoPending = !ms_forceInfo;
++  else
++    m_infoPending = ms_forceInfo ? 0 : 4;
  
    CServiceBroker::GetWinSystem()->GetGfxContext().SetRenderingResolution(m_coordsRes, m_needsScaling);
    CServiceBroker::GetWinSystem()->GetGfxContext().AddGUITransform();
    CGUIControlGroup::DoProcess(currentTime, dirtyregions);
    CServiceBroker::GetWinSystem()->GetGfxContext().RemoveTransform();
 +  ms_updateInfo = updateInfo;
-+  ms_forceInfo = forceInfo;
++  ms_infoMask = infoMask;
  
    // check if currently focused control can have it
    // and fallback to default control if not
 diff --git a/xbmc/guilib/GUIWindow.h b/xbmc/guilib/GUIWindow.h
-index 4187578..81d2cf9 100644
+index 4187578..e06ed43 100644
 --- a/xbmc/guilib/GUIWindow.h
 +++ b/xbmc/guilib/GUIWindow.h
 @@ -242,6 +242,7 @@ protected:
    std::vector<int> m_idRange;
    RESOLUTION_INFO m_coordsRes; // resolution that the window coordinates are in.
    bool m_needsScaling;
-+  bool m_infoPending{false}; ///< BTV9: o último quadro não reavaliou todas as condições
++  unsigned int m_infoPending{0}; ///< BTV9: passadas que faltam para todas as condições ficarem em dia
    bool m_windowLoaded;  // true if the window's xml file has been loaded
    LOAD_TYPE m_loadType;
    bool m_dynamicResourceAlloc;
@@ -383,8 +1442,22 @@ index 9bbd281..a1ade48 100644
    mutable bool m_touchGestureActive{false};
    mutable bool m_inhibitTouchGestureEvents{false};
  
+diff --git a/xbmc/guilib/Texture.h b/xbmc/guilib/Texture.h
+index 5e32e60..f9a8960 100644
+--- a/xbmc/guilib/Texture.h
++++ b/xbmc/guilib/Texture.h
+@@ -151,6 +151,9 @@ protected:
+ 
+   unsigned char* m_pixels;
+   bool m_loadedToGPU;
++public:
++  unsigned int m_uploadId{0}; ///< BTV9: muda a cada envio para a GPU (identifica a imagem no fundo guardado)
++protected:
+   XB_FMT m_format;
+   int m_orientation;
+   bool m_hasAlpha =  true ;
 diff --git a/xbmc/guilib/TextureGL.cpp b/xbmc/guilib/TextureGL.cpp
-index a2cf428..1820571 100644
+index a2cf428..f433890 100644
 --- a/xbmc/guilib/TextureGL.cpp
 +++ b/xbmc/guilib/TextureGL.cpp
 @@ -8,6 +8,10 @@
@@ -516,6 +1589,15 @@ index a2cf428..1820571 100644
  
    if (IsMipmapped())
    {
+@@ -215,6 +319,8 @@ void CGLTexture::LoadToGPU()
+     m_pixels = NULL;
+   }
+ 
++  static unsigned int uploads = 0;
++  m_uploadId = ++uploads;
+   m_loadedToGPU = true;
+ }
+ 
 diff --git a/xbmc/guilib/VisibleEffect.h b/xbmc/guilib/VisibleEffect.h
 index 1cc4a09..cac29de 100644
 --- a/xbmc/guilib/VisibleEffect.h
@@ -567,6 +1649,224 @@ index 5fdd176..744f817 100644
      setenv("PYTHONOPTIMIZE", "1", 1);
  #endif
      // Info about interesting python envvars available
+diff --git a/xbmc/pictures/SlideShowPictureGLES.cpp b/xbmc/pictures/SlideShowPictureGLES.cpp
+index ce02006..090efae 100644
+--- a/xbmc/pictures/SlideShowPictureGLES.cpp
++++ b/xbmc/pictures/SlideShowPictureGLES.cpp
+@@ -23,6 +23,7 @@ void CSlideShowPicGLES::Render(float* x, float* y, CTexture* pTexture, UTILS::CO
+ {
+   CRenderSystemGLES* renderSystem =
+       dynamic_cast<CRenderSystemGLES*>(CServiceBroker::GetRenderSystem());
++  renderSystem->FlushBackground();
+   if (pTexture)
+   {
+     pTexture->LoadToGPU();
+diff --git a/xbmc/rendering/RenderSystem.h b/xbmc/rendering/RenderSystem.h
+index 334b74b..bade5f3 100644
+--- a/xbmc/rendering/RenderSystem.h
++++ b/xbmc/rendering/RenderSystem.h
+@@ -50,6 +50,7 @@ public:
+   virtual void ResetScissors() = 0;
+ 
+   virtual void CaptureStateBlock() = 0;
++  virtual void FlushBackground() {} ///< BTV9: chamar antes de desenhar direto na tela
+   virtual void ApplyStateBlock() = 0;
+ 
+   virtual void SetCameraPosition(const CPoint &camera, int screenWidth, int screenHeight, float stereoFactor = 0.f) = 0;
+diff --git a/xbmc/rendering/gles/GLESShader.cpp b/xbmc/rendering/gles/GLESShader.cpp
+index 961c3f7..25f579e 100644
+--- a/xbmc/rendering/gles/GLESShader.cpp
++++ b/xbmc/rendering/gles/GLESShader.cpp
+@@ -14,6 +14,8 @@
+ #include "utils/log.h"
+ #include "windowing/GraphicContext.h"
+ 
++#include <cstring>
++
+ using namespace Shaders;
+ 
+ CGLESShader::CGLESShader(const char* shader, const std::string& prefix)
+@@ -84,8 +86,18 @@ bool CGLESShader::OnEnabled()
+ 
+   const GLfloat *projMatrix = glMatrixProject.Get();
+   const GLfloat *modelMatrix = glMatrixModview.Get();
+-  glUniformMatrix4fv(m_hProj,  1, GL_FALSE, projMatrix);
+-  glUniformMatrix4fv(m_hModel, 1, GL_FALSE, modelMatrix);
++  // BTV9: as matrizes quase nunca mudam entre um desenho e outro
++  if (!m_matricesSet || memcmp(m_lastProj, projMatrix, sizeof(m_lastProj)) != 0)
++  {
++    memcpy(m_lastProj, projMatrix, sizeof(m_lastProj));
++    glUniformMatrix4fv(m_hProj, 1, GL_FALSE, projMatrix);
++  }
++  // o texto muda esta por fora e devolve no fim
++  if (!m_matricesSet || memcmp(m_lastModel, modelMatrix, sizeof(m_lastModel)) != 0)
++  {
++    memcpy(m_lastModel, modelMatrix, sizeof(m_lastModel));
++    glUniformMatrix4fv(m_hModel, 1, GL_FALSE, modelMatrix);
++  }
+ 
+   const TransformMatrix &guiMatrix = CServiceBroker::GetWinSystem()->GetGfxContext().GetGUIMatrix();
+   CRect viewPort; // absolute positions of corners
+@@ -165,8 +177,12 @@ bool CGLESShader::OnEnabled()
+     m_clipYOffset = m_clipYOffset * yMult + (viewPort.y2 + viewPort.y1) / 2;
+   }
+ 
+-  glUniform1f(m_hBrightness, 0.0f);
+-  glUniform1f(m_hContrast, 1.0f);
++  if (!m_matricesSet)
++  {
++    glUniform1f(m_hBrightness, 0.0f);
++    glUniform1f(m_hContrast, 1.0f);
++  }
++  m_matricesSet = true;
+ 
+   const float sdrPeak = CServiceBroker::GetWinSystem()->GetGuiSdrPeakLuminance();
+   glUniform1f(m_sdrPeak, sdrPeak);
+diff --git a/xbmc/rendering/gles/GLESShader.h b/xbmc/rendering/gles/GLESShader.h
+index 1f59895..54a9e96 100644
+--- a/xbmc/rendering/gles/GLESShader.h
++++ b/xbmc/rendering/gles/GLESShader.h
+@@ -64,4 +64,8 @@ protected:
+   GLfloat m_clipYOffset;
+ 
+   GLfloat m_sdrPeak;
++
++  bool m_matricesSet{false};
++  GLfloat m_lastProj[16];
++  GLfloat m_lastModel[16];
+ };
+diff --git a/xbmc/rendering/gles/RenderSystemGLES.cpp b/xbmc/rendering/gles/RenderSystemGLES.cpp
+index 476bde7..4380532 100644
+--- a/xbmc/rendering/gles/RenderSystemGLES.cpp
++++ b/xbmc/rendering/gles/RenderSystemGLES.cpp
+@@ -17,6 +17,8 @@
+ #include "utils/GLUtils.h"
+ #include "utils/MathUtils.h"
+ #include "utils/SystemInfo.h"
++#include "guilib/GUIBackgroundCacheGLES.h"
++#include "guilib/GUIBatchGLES.h"
+ #include "utils/TimeUtils.h"
+ #include "utils/XTimeUtils.h"
+ #include "utils/log.h"
+@@ -157,6 +159,7 @@ bool CRenderSystemGLES::DestroyRenderSystem()
+   CDirtyRegion dirtyWindow(CServiceBroker::GetWinSystem()->GetGfxContext().GetViewWindow());
+   dirtyRegions.push_back(dirtyWindow);
+ 
++  CGUIBackgroundCacheGLES::Get().Release();
+   ClearBuffers(0);
+   glFinish();
+   PresentRenderImpl(true);
+@@ -185,6 +188,8 @@ bool CRenderSystemGLES::BeginRender()
+     InitialiseShaders();
+   }
+ 
++  CGUIBackgroundCacheGLES::Get().BeginFrame();
++
+   return true;
+ }
+ 
+@@ -193,6 +198,8 @@ bool CRenderSystemGLES::EndRender()
+   if (!m_bRenderCreated)
+     return false;
+ 
++  FlushBackground();
++
+   return true;
+ }
+ 
+@@ -201,6 +208,8 @@ bool CRenderSystemGLES::ClearBuffers(UTILS::COLOR::Color color)
+   if (!m_bRenderCreated)
+     return false;
+ 
++  FlushBackground();
++
+   float r = KODI::UTILS::GL::GetChannelFromARGB(KODI::UTILS::GL::ColorChannel::R, color) / 255.0f;
+   float g = KODI::UTILS::GL::GetChannelFromARGB(KODI::UTILS::GL::ColorChannel::G, color) / 255.0f;
+   float b = KODI::UTILS::GL::GetChannelFromARGB(KODI::UTILS::GL::ColorChannel::B, color) / 255.0f;
+@@ -264,11 +273,19 @@ void CRenderSystemGLES::SetVSync(bool enable)
+   SetVSyncImpl(enable);
+ }
+ 
++void CRenderSystemGLES::FlushBackground()
++{
++  CGUIBackgroundCacheGLES::Get().Flush(*this);
++  CGUIBatchGLES::Get().Flush(*this);
++}
++
+ void CRenderSystemGLES::CaptureStateBlock()
+ {
+   if (!m_bRenderCreated)
+     return;
+ 
++  FlushBackground();
++
+   glMatrixProject.Push();
+   glMatrixModview.Push();
+   glMatrixTexture.Push();
+@@ -298,6 +315,8 @@ void CRenderSystemGLES::SetCameraPosition(const CPoint &camera, int screenWidth,
+   if (!m_bRenderCreated)
+     return;
+ 
++  FlushBackground();
++
+   CPoint offset = camera - CPoint(screenWidth*0.5f, screenHeight*0.5f);
+ 
+   float w = (float)m_viewPort[2]*0.5f;
+@@ -346,6 +365,9 @@ void CRenderSystemGLES::SetViewPort(const CRect& viewPort)
+   if (!m_bRenderCreated)
+     return;
+ 
++  FlushBackground();
++
++  m_fullScissor = viewPort == CRect(0, 0, m_width, m_height);
+   glScissor((GLint) viewPort.x1, (GLint) (m_height - viewPort.y1 - viewPort.Height()), (GLsizei) viewPort.Width(), (GLsizei) viewPort.Height());
+   glViewport((GLint) viewPort.x1, (GLint) (m_height - viewPort.y1 - viewPort.Height()), (GLsizei) viewPort.Width(), (GLsizei) viewPort.Height());
+   m_viewPort[0] = viewPort.x1;
+@@ -384,6 +406,8 @@ void CRenderSystemGLES::SetScissors(const CRect &rect)
+   GLint y1 = MathUtils::round_int(static_cast<double>(rect.y1));
+   GLint x2 = MathUtils::round_int(static_cast<double>(rect.x2));
+   GLint y2 = MathUtils::round_int(static_cast<double>(rect.y2));
++  FlushBackground();
++  m_fullScissor = x1 <= 0 && y1 <= 0 && x2 >= m_width && y2 >= m_height;
+   glScissor(x1, m_height - y2, x2-x1, y2-y1);
+ }
+ 
+@@ -572,6 +596,8 @@ void CRenderSystemGLES::ReleaseShaders()
+ 
+ void CRenderSystemGLES::EnableGUIShader(ShaderMethodGLES method)
+ {
++  // qualquer outro desenho da interface passa por aqui: o fundo em espera vem antes
++  FlushBackground();
+   m_method = method;
+   if (m_pShader[m_method])
+   {
+diff --git a/xbmc/rendering/gles/RenderSystemGLES.h b/xbmc/rendering/gles/RenderSystemGLES.h
+index e0cd72b..48f746f 100644
+--- a/xbmc/rendering/gles/RenderSystemGLES.h
++++ b/xbmc/rendering/gles/RenderSystemGLES.h
+@@ -98,6 +98,7 @@ public:
+   void ResetScissors() override;
+ 
+   void CaptureStateBlock() override;
++  void FlushBackground() override;
+   void ApplyStateBlock() override;
+ 
+   void SetCameraPosition(const CPoint &camera, int screenWidth, int screenHeight, float stereoFactor = 0.0f) override;
+@@ -111,6 +112,8 @@ public:
+   void InitialiseShaders();
+   void ReleaseShaders();
+   void EnableGUIShader(ShaderMethodGLES method);
++  bool IsLimitedColor() const { return m_limitedColorRange; }
++  bool IsFullView() const { return m_fullScissor && m_viewPort[0] == 0 && m_viewPort[1] == 0 && m_viewPort[2] == m_width && m_viewPort[3] == m_height; }
+   void DisableGUIShader();
+ 
+   GLint GUIShaderGetPos();
+@@ -140,4 +143,5 @@ protected:
+   ShaderMethodGLES m_method = ShaderMethodGLES::SM_DEFAULT;
+ 
+   GLint      m_viewPort[4];
++  bool m_fullScissor{false};
+ };
 diff --git a/xbmc/utils/StringUtils.cpp b/xbmc/utils/StringUtils.cpp
 index b74217f..e2ca45a 100644
 --- a/xbmc/utils/StringUtils.cpp

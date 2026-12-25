@@ -68,7 +68,7 @@ PACOTES=(
   libretro-nestopia libretro-snes9x libretro-gambatte libretro-mgba libretro-genesisplusgx
   # bibliotecas do Lighthouse (Banjo-Kazooie), se você compilar ele
   libtinyxml2-11 libspdlog1.15 libfmt10 libsdl2-net-2.0-0 libzip5 libopengl0
-  # bibliotecas do re3, se você compilar ele
+  # bibliotecas do re3 e do reVC, se você compilar eles
   libopenal1 libmpg123-0t64
   # bibliotecas do mupen64plus (Nintendo 64), se você compilar ele
   libminizip1t64 libspeexdsp1 libpng16-16t64 libgles2
@@ -297,6 +297,7 @@ nativo_ok() {
     "GTA 2.sh") [ -x /opt/btv9/gta2/gta2.aarch64 ] && [ -d "$CARD/nativos/gta2/data" ];;
     "Crash - The Wrath of Cortex.sh") [ -x /opt/btv9/nuworld/NuWorld ] && [ -d "$CARD/nativos/nuworld/disc" ];;
     "re3.sh") [ -x /opt/btv9/re3/re3 ] && [ -d "$CARD/nativos/re3/models" ];;
+    "reVC.sh") [ -x /opt/btv9/revc/reVC ] && [ -d "$CARD/nativos/revc/models" ];;
     *) true;;
   esac
 }

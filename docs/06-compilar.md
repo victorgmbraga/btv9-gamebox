@@ -29,6 +29,7 @@ export BTV9_WORK=~/btv9-work             # opcional: onde ficam fontes e compila
 | `build/build-sm64.sh ROM [--deploy]` | Super Mario 64 (sm64ex `d7ca2c0` + patch) |
 | `build/build-lighthouse.sh [--deploy]` | Banjo-Kazooie (Lighthouse `9ad3b27` + patch GL 2.1, `-mcpu=cortex-a53`) |
 | `build/build-re3.sh PASTA [--deploy]` | re3, a partir da sua pasta dele (o script não baixa), em `/opt/btv9/re3`; `--rollback` volta |
+| `build/build-revc.sh PASTA [--deploy]` | reVC, do mesmo jeito, em `/opt/btv9/revc`; `--rollback` volta |
 | `build/build-nuworld.sh [--deploy]` | protótipo do Crash: The Wrath of Cortex (NuWorld) em `/opt/btv9/nuworld`; baixa o ramo [`btv9-gl21`](https://github.com/victorgmbraga/crashwoc-nuworld-wasm/tree/btv9-gl21) para `work/src/nuworld` se ele não estiver lá |
 | `build/build-mupen64plus.sh [--deploy]` | Nintendo 64: mupen64plus 2.6.0 em `/opt/btv9/mupen64plus` (recompilador ARM64, vídeo Rice GLES2 + patch 4:3, RSP HLE, sem Vulkan) |
 
@@ -36,8 +37,8 @@ export BTV9_WORK=~/btv9-work             # opcional: onde ficam fontes e compila
 do buildbot do libretro; os compilados aqui (em `/usr/local/lib/libretro`) têm prioridade, então o
 `build-cores.sh --deploy tyrquake` basta para trocar só o TyrQuake.
 
-Patches de jogos específicos ficam em `build/patches/jogos/<jogo>/`: `sm64ex` (Super Mario 64), `lighthouse` (Banjo-Kazooie), `openmw` (Morrowind, sem script de compilação) e
-[`re3`](../build/patches/jogos/re3/LEIA-ME.md). Os de uso geral ficam em `build/patches/`.
+Patches de jogos específicos ficam em `build/patches/jogos/<jogo>/`: `sm64ex` (Super Mario 64), `lighthouse` (Banjo-Kazooie), `openmw` (Morrowind, sem script de compilação),
+[`re3`](../build/patches/jogos/re3/LEIA-ME.md) e [`revc`](../build/patches/jogos/revc/LEIA-ME.md). Os de uso geral ficam em `build/patches/`.
 
 ## Ferramentas
 

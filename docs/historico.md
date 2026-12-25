@@ -514,3 +514,19 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   arredondamento, até 4 em 255.
 - **Limites que ficaram:** cada tecla ainda custa um quadro de 25 a 38 ms (a troca de foco), e a fileira cai para ~30/s
   enquanto a memória está cheia (depois de vários vídeos seguidos, com ~120 MB no swap).
+
+## 2026-12-25 — O que limita a velocidade, e reVC
+
+- **Kernel e configurações não rendem mais nada nos jogos.** No re3 (4 cenas, 32 s), a base deu 34,6 e 33,5 quadros/s; o
+  governador `performance` da CPU, 33,7; as interrupções em outro núcleo, 33,8; `transparent_hugepage=always`, 33,5. O jogo
+  passa só ~15% do tempo no kernel, e o driver da Mali quase não muda do 6.12 para o 6.18.
+- **Clock real:** os 1512 MHz pedidos são ~1,41 GHz, em 1 a 4 núcleos, por decisão do firmware da Amlogic. A 80 °C a CPU
+  cai para 1200 MHz: um dissipador melhor segura o desempenho em partidas longas.
+- **Cartão ou memória interna:** o cartão lê a ~23 MB/s e a memória interna, a ~100. No reVC isso só encurta a abertura
+  (13,6 para 9,1 s); os engasgos não mudam.
+- **reVC** entrou no repositório (`build/patches/jogos/revc/`, `build/build-revc.sh` e o lançador `reVC.sh`), no formato do
+  re3. As travadas de vários segundos na troca de ilha eram falta de RAM: o jogo reservava metade da memória livre. Com o
+  limite fixo de 40 MB, foram de 9–18 s somados para ~1 s, e a média, de ~27 para 29,5 quadros/s. Números no
+  [LEIA-ME](../build/patches/jogos/revc/LEIA-ME.md).
+- **O re3 não precisa do limite:** reserva até 290 MB, mas só usa 55, mesmo depois de 9 km na mesma ilha.
+- **Não repetir:** ler `/sys/kernel/debug/regmap/dummy-ao-secure*/registers`. O aparelho sumiu da rede durante essa leitura.

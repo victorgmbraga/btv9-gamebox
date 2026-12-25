@@ -1,0 +1,109 @@
+Ganchos do BTV9 no reVC, sem linhas de contexto: só aplica nos arquivos de originais.sha256 (o build-revc.sh confere).
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -1,0 +2 @@
++#include "btv9.h"
+@@ -888,0 +890 @@
++		if(!Btv9BenchFreezeScripts())
+@@ -890,0 +893 @@
++		Btv9BenchProcess();
+--- a/src/core/main.cpp
++++ b/src/core/main.cpp
+@@ -1633 +1632,0 @@
+-		CPostFX::GetBackBuffer(Scene.camera);
+--- a/src/core/Streaming.cpp
++++ b/src/core/Streaming.cpp
+@@ -1,0 +2 @@
++#include "btv9.h"
+@@ -234,0 +236 @@
++	Btv9StreamingLimit(&ms_memoryAvailable, &desiredNumVehiclesLoaded);
+--- a/src/extras/screendroplets.cpp
++++ b/src/extras/screendroplets.cpp
+@@ -23,0 +24 @@
++#include "btv9.h"
+@@ -198,0 +200 @@
++	if(!Btv9DropletsBackBuffer()) return;
+@@ -744,0 +747,3 @@
++#ifndef RW_GL_USE_VAOS
++	return;	// BTV9: sem VBO/IBO, ver Btv9RenderIm2dUV2
++#endif
+@@ -776,0 +782,4 @@
++#ifndef RW_GL_USE_VAOS
++	Btv9RenderIm2dUV2(primTypeMap[primType], vertices, indices, numIndices, u_xform, im2d_UV2_attribDesc, 4);
++	return;
++#endif
+--- a/src/extras/shaders/default_UV2.vert
++++ b/src/extras/shaders/default_UV2.vert
+@@ -12 +12 @@
+-	gl_Position = u_proj * u_view * Vertex;
++	gl_Position = u_proj * (u_view * Vertex);	// BTV9: sem multiplicar matriz por matriz a cada vértice
+--- a/src/extras/shaders/im2d_UV2.vert
++++ b/src/extras/shaders/im2d_UV2.vert
+@@ -17,0 +18,2 @@
++	// BTV9: a Mali-450 (lima) descarta o z exatamente na borda (-1 ou 1)
++	gl_Position.z *= 0.999;
+--- a/src/extras/shaders/im2d.vert
++++ b/src/extras/shaders/im2d.vert
+@@ -16,0 +17,2 @@
++	// BTV9: a Mali-450 (lima) descarta o z exatamente na borda (-1 ou 1)
++	gl_Position.z *= 0.999;
+--- a/src/extras/shaders/neoGloss.vert
++++ b/src/extras/shaders/neoGloss.vert
+@@ -14 +14 @@
+-	gl_Position = u_proj * u_view * Vertex;
++	gl_Position = u_proj * (u_view * Vertex);	// BTV9: sem multiplicar matriz por matriz a cada vértice
+--- a/src/extras/shaders/neoRimSkin.vert
++++ b/src/extras/shaders/neoRimSkin.vert
+@@ -1 +1,2 @@
+-uniform mat4 u_boneMatrices[64];
++// BTV9: 3 linhas por osso (a Mali-450 aceita só 296 vetores uniformes no vertex shader)
++uniform vec4 u_boneMatrices[192];
+@@ -17,2 +18,2 @@
+-	vec3 SkinVertex = vec3(0.0, 0.0, 0.0);
+-	vec3 SkinNormal = vec3(0.0, 0.0, 0.0);
++	// BTV9: soma as matrizes dos ossos e aplica uma vez (metade das contas: cabe nas 512 instruções da Mali-450)
++	vec4 R0 = vec4(0.0), R1 = vec4(0.0), R2 = vec4(0.0);
+@@ -20,2 +21,4 @@
+-		SkinVertex += (u_boneMatrices[int(in_indices[i])] * vec4(in_pos, 1.0)).xyz * in_weights[i];
+-		SkinNormal += (mat3(u_boneMatrices[int(in_indices[i])]) * in_normal) * in_weights[i];
++		int b = int(in_indices[i])*3;
++		R0 += u_boneMatrices[b]*in_weights[i];
++		R1 += u_boneMatrices[b+1]*in_weights[i];
++		R2 += u_boneMatrices[b+2]*in_weights[i];
+@@ -22,0 +26,3 @@
++	vec4 P = vec4(in_pos, 1.0);
++	vec3 SkinVertex = vec3(dot(R0, P), dot(R1, P), dot(R2, P));
++	vec3 SkinNormal = vec3(dot(R0.xyz, in_normal), dot(R1.xyz, in_normal), dot(R2.xyz, in_normal));
+@@ -25 +31 @@
+-	gl_Position = u_proj * u_view * Vertex;
++	gl_Position = u_proj * (u_view * Vertex);	// BTV9: sem multiplicar matriz por matriz a cada vértice
+--- a/src/extras/shaders/neoRim.vert
++++ b/src/extras/shaders/neoRim.vert
+@@ -16 +16 @@
+-	gl_Position = u_proj * u_view * Vertex;
++	gl_Position = u_proj * (u_view * Vertex);	// BTV9: sem multiplicar matriz por matriz a cada vértice
+--- a/src/extras/shaders/neoVehicle.vert
++++ b/src/extras/shaders/neoVehicle.vert
+@@ -28 +28 @@
+-	gl_Position = u_proj * u_view * Vertex;
++	gl_Position = u_proj * (u_view * Vertex);	// BTV9: sem multiplicar matriz por matriz a cada vértice
+--- a/src/rw/RwHelper.cpp
++++ b/src/rw/RwHelper.cpp
+@@ -2,0 +3 @@
++#include "btv9.h"
+@@ -497,0 +499 @@
++				Btv9KmsCameraRect(&r);
+--- a/src/skel/sdl2/sdl2.cpp
++++ b/src/skel/sdl2/sdl2.cpp
+@@ -32,0 +33 @@
++#include "btv9.h"
+@@ -767,0 +769 @@
++	Btv9KmsScreenSize(PSGLOBAL(window));
+@@ -792,0 +795 @@
++	psPostRWinit();	// BTV9: antes da câmera, que usa o tamanho real da tela
+@@ -803 +805,0 @@
+-	psPostRWinit();
+@@ -1596,0 +1599 @@
++						if(Btv9BenchSkipMenu()) gGameState = GS_INIT_PLAYING_GAME;
+@@ -1668,0 +1672 @@
++							ms = Btv9FrameDue() ? 1e9f : 0.0f;

@@ -15,6 +15,7 @@ instalados; depois de instalar algo novo, rode `sudo ./install.sh` outra vez.
 | **GTA 2** | gta2_re nativo (SDL2 + OpenGL ES 2) | freeware (Rockstar Classics, 2004), baixado | 30 ticks/s, ~58 fps |
 | **Crash: The Wrath of Cortex** (protótipo) | NuWorld (renderizador OpenGL 2.1 próprio) | **sua cópia do jogo** (ISO de PS2) | 34–60 fps em 640x360, 16:9 |
 | **re3** | re3 (OpenGL ES 2) | **sua cópia do jogo** (PC) | 30 fps em 640x360 |
+| **reVC** | reVC (OpenGL ES 2) | **sua cópia do jogo** (PC) | 30 fps em 640x360 |
 
 Quake no QuakeSpasm (OpenGL) dava 8–20 fps na Mali-450; por isso o TyrQuake em software.
 
@@ -174,3 +175,18 @@ scp -r ~/caminho/re3/gamefiles/. root@IP:/media/JOGOS/nativos/re3/
 Depois rode o instalador de novo para o jogo aparecer no menu. As opções ficam em `nativos/re3/re3.ini` e os
 salvamentos em `nativos/re3/userfiles`. O lançador desenha em 640x360, ampliado 2x pelo controlador de vídeo, e corrige
 a zona morta dos analógicos quando ela está em 0 (o personagem andava sozinho). Segurar o botão Xbox fecha o jogo.
+
+## reVC
+
+Funciona como o [re3](#re3), com [ajustes próprios](../build/patches/jogos/revc/LEIA-ME.md): além do desempenho, um limite
+de memória que evita travadas de vários segundos na troca de ilha. Você precisa já ter a pasta do reVC e a **sua** cópia da
+versão de PC do jogo. O Mesa e o SDL2 do BTV9 são os mesmos do re3.
+
+```bash
+build/build-revc.sh ~/caminho/reVC --deploy            # compila e instala em /opt/btv9/revc (--rollback volta)
+scp -r "/caminho/da/sua/copia/." root@IP:/media/JOGOS/nativos/revc/
+scp -r ~/caminho/reVC/gamefiles/. root@IP:/media/JOGOS/nativos/revc/
+```
+
+Depois rode o instalador de novo para o jogo aparecer no menu. As opções ficam em `nativos/revc/reVC.ini` e os salvamentos
+em `nativos/revc/userfiles`.

@@ -1,0 +1,652 @@
+diff --git a/xbmc/application/Application.cpp b/xbmc/application/Application.cpp
+index aa42c97..b1a83c5 100644
+--- a/xbmc/application/Application.cpp
++++ b/xbmc/application/Application.cpp
+@@ -1892,6 +1892,7 @@ void CApplication::FrameMove(bool processEvents, bool processGUI)
+     if (CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_guiSmartRedraw && m_guiRefreshTimer.IsTimePast())
+     {
+       CServiceBroker::GetGUI()->GetWindowManager().SendMessage(GUI_MSG_REFRESH_TIMER, 0, 0);
++      CServiceBroker::GetGUI()->GetWindowManager().RefreshInfo(false);
+       m_guiRefreshTimer.Set(500ms);
+     }
+ 
+diff --git a/xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecDRMPRIME.cpp b/xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecDRMPRIME.cpp
+index 4da0722..a2575ea 100644
+--- a/xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecDRMPRIME.cpp
++++ b/xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecDRMPRIME.cpp
+@@ -188,6 +188,14 @@ static const AVCodec* FindDecoder(CDVDStreamInfo& hints)
+   const AVCodec* codec = nullptr;
+   void* i = 0;
+ 
++  // BTV9: o driver do decodificador do S905X só é confiável em H.264 e VP9 de 8 bits 4:2:0 (em HEVC, trava no meio do
++  // vídeo). O resto fica com o CDVDVideoCodecFFmpeg: aqui, decodificar na CPU esgota a memória contígua do vídeo.
++  const int profile = hints.profile < 0 ? 0 : hints.profile & 0xff;
++  if ((hints.codecOptions & CODEC_FORCE_SOFTWARE) ||
++      !((hints.codec == AV_CODEC_ID_H264 && profile < FF_PROFILE_H264_HIGH_10) ||
++        (hints.codec == AV_CODEC_ID_VP9 && profile == FF_PROFILE_VP9_0)))
++    return nullptr;
++
+   if (!(hints.codecOptions & CODEC_FORCE_SOFTWARE))
+     while ((codec = av_codec_iterate(&i)))
+     {
+diff --git a/xbmc/guilib/GUIControl.cpp b/xbmc/guilib/GUIControl.cpp
+index 689c55f..416f517 100644
+--- a/xbmc/guilib/GUIControl.cpp
++++ b/xbmc/guilib/GUIControl.cpp
+@@ -80,12 +80,19 @@ CGUIControl::CGUIControl(int parentID, int controlID, float posX, float posY, fl
+   m_controlStats = nullptr;
+ }
+ 
++bool CGUIControl::ms_updateInfo = true;
++bool CGUIControl::ms_forceInfo = true;
++unsigned int CGUIControl::ms_infoFrame = 0;
++
+ CGUIControl::CGUIControl(const CGUIControl &) = default;
+ 
+ CGUIControl::~CGUIControl(void) = default;
+ 
+ void CGUIControl::AllocResources()
+ {
++  m_infoEvaluated = false;
++  m_wasVisible = false;
++  m_isUnseen = false;
+   m_hasProcessed = false;
+   m_bInvalidated = true;
+   m_bAllocated=true;
+@@ -125,8 +132,27 @@ void CGUIControl::DoProcess(unsigned int currentTime, CDirtyRegionList &dirtyreg
+   bool changed = (m_controlDirtyState & DIRTY_STATE_CONTROL) != 0 || (m_bInvalidated && IsVisible());
+   m_controlDirtyState = 0;
+ 
+-  if (Animate(currentTime))
+-    MarkDirtyRegion();
++  // BTV9: animação sem fim (ícone de "carregando") anda ~15 vezes por segundo. A 60, a tela inteira era redesenhada sem
++  // parar enquanto o conteúdo baixava, e o uso da memória derruba o Wi-Fi do aparelho.
++  bool loopOnly = false;
++  for (const auto& anim : m_animations)
++  {
++    if (anim.IsActive())
++    {
++      loopOnly = anim.IsLoop();
++      if (!loopOnly)
++        break;
++    }
++  }
++  const unsigned int animTime = loopOnly ? currentTime - currentTime % 66 : currentTime;
++  if (Animate(animTime))
++  {
++    if (!loopOnly || animTime != m_lastLoopTime)
++      MarkDirtyRegion();
++    else if (m_parentControl && !m_isUnseen) // sem redesenhar, mas a janela segue sendo processada
++      m_parentControl->MarkDirtyRegion(DIRTY_STATE_CHILD);
++  }
++  m_lastLoopTime = animTime;
+ 
+   // if the control changed culling state from true to false, mark it
+   const bool culled = m_transform.alpha <= 0.01f;
+@@ -137,8 +163,14 @@ void CGUIControl::DoProcess(unsigned int currentTime, CDirtyRegionList &dirtyreg
+   }
+   m_isCulled = culled;
+ 
+-  if (IsVisible())
++  const bool visible = IsVisible();
++  if (visible)
+   {
++    // acabou de aparecer: os filhos não foram avaliados enquanto estava oculto
++    const bool updateInfo = ms_updateInfo;
++    if (!m_wasVisible)
++      ms_updateInfo = true;
++
+     m_cachedTransform = CServiceBroker::GetWinSystem()->GetGfxContext().AddTransform(m_transform);
+     if (m_hasCamera)
+       CServiceBroker::GetWinSystem()->GetGfxContext().SetCameraPosition(m_camera);
+@@ -146,6 +178,19 @@ void CGUIControl::DoProcess(unsigned int currentTime, CDirtyRegionList &dirtyreg
+     Process(currentTime, dirtyregions);
+     m_bInvalidated = false;
+ 
++    const CGraphicContext& gfx = CServiceBroker::GetWinSystem()->GetGfxContext();
++    const CRect screen(0, 0, gfx.GetWidth(), gfx.GetHeight());
++    const bool unseen = m_cachedTransform.alpha <= 0.01f ||
++                        (!m_renderRegion.IsEmpty() && CRect(m_renderRegion).Intersect(screen).IsEmpty());
++    changed |= m_isUnseen != unseen;
++    if (m_isUnseen && unseen)
++    {
++      changed = false;
++      dirtyRegion = m_renderRegion;
++      m_controlDirtyState &= ~DIRTY_STATE_CONTROL;
++    }
++    m_isUnseen = unseen;
++
+     if (dirtyRegion != m_renderRegion)
+     {
+       dirtyRegion.Union(m_renderRegion);
+@@ -155,7 +200,9 @@ void CGUIControl::DoProcess(unsigned int currentTime, CDirtyRegionList &dirtyreg
+     if (m_hasCamera)
+       CServiceBroker::GetWinSystem()->GetGfxContext().RestoreCameraPosition();
+     CServiceBroker::GetWinSystem()->GetGfxContext().RemoveTransform();
++    ms_updateInfo = updateInfo;
+   }
++  m_wasVisible = visible;
+ 
+   UpdateControlStats();
+ 
+@@ -180,7 +227,7 @@ void CGUIControl::Process(unsigned int currentTime, CDirtyRegionList &dirtyregio
+ // 3. reset the animation transform
+ void CGUIControl::DoRender()
+ {
+-  if (IsVisible() && !m_isCulled)
++  if (IsVisible() && !m_isCulled && !m_isUnseen)
+   {
+     bool hasStereo =
+         m_stereo != 0.0f &&
+@@ -487,7 +534,7 @@ float CGUIControl::GetHeight() const
+ void CGUIControl::MarkDirtyRegion(const unsigned int dirtyState)
+ {
+   // if the control is culled, bail
+-  if (dirtyState == DIRTY_STATE_CONTROL && m_isCulled)
++  if (dirtyState == DIRTY_STATE_CONTROL && (m_isCulled || m_isUnseen))
+     return;
+   if (!m_controlDirtyState && m_parentControl)
+     m_parentControl->MarkDirtyRegion(DIRTY_STATE_CHILD);
+@@ -606,6 +653,10 @@ bool CGUIControl::OnMouseOver(const CPoint &point)
+ 
+ void CGUIControl::UpdateVisibility(const CGUIListItem *item)
+ {
++  if (!ms_updateInfo && m_infoEvaluated)
++    return;
++  m_infoEvaluated = true;
++
+   if (m_visibleCondition)
+   {
+     bool bWasVisible = m_visibleFromSkinCondition;
+diff --git a/xbmc/guilib/GUIControl.h b/xbmc/guilib/GUIControl.h
+index 4cedee0..c98693e 100644
+--- a/xbmc/guilib/GUIControl.h
++++ b/xbmc/guilib/GUIControl.h
+@@ -383,6 +383,19 @@ protected:
+   TransformMatrix m_cachedTransform; // Contains the absolute transform the control
+   bool m_isCulled{true};
+ 
++public:
++  // BTV9: animações e rolagem andam a cada quadro, mas as condições da skin (visibilidade, cores, textos) são o maior
++  // custo de CPU do quadro. ms_updateInfo diz se elas são reavaliadas nesta passada; ms_forceInfo vale também para
++  // todos os itens das listas, que senão se revezam em ms_infoFrame. Fora do CGUIWindowManager::Process, sempre avalia.
++  static bool ms_updateInfo;
++  static bool ms_forceInfo;
++  static unsigned int ms_infoFrame;
++
++protected:
++  bool m_infoEvaluated{false};
++  bool m_wasVisible{false};
++  unsigned int m_lastLoopTime{0};
++  bool m_isUnseen{false}; ///< fora da tela ou transparente pelo grupo: não desenha nem pede novo desenho
+   static const unsigned int DIRTY_STATE_CONTROL = 1; //This control is dirty
+   static const unsigned int DIRTY_STATE_CHILD = 2; //One / more children are dirty
+ 
+diff --git a/xbmc/guilib/GUIListGroup.cpp b/xbmc/guilib/GUIListGroup.cpp
+index 8883d94..6553e4e 100644
+--- a/xbmc/guilib/GUIListGroup.cpp
++++ b/xbmc/guilib/GUIListGroup.cpp
+@@ -97,11 +97,14 @@ void CGUIListGroup::UpdateVisibility(const CGUIListItem *item)
+ 
+ void CGUIListGroup::UpdateInfo(const CGUIListItem *item)
+ {
++  const bool updateInfo = ms_updateInfo;
++  ms_updateInfo = true;
+   for (iControls it = m_children.begin(); it != m_children.end(); it++)
+   {
+     (*it)->UpdateInfo(item);
+     (*it)->UpdateVisibility(item);
+   }
++  ms_updateInfo = updateInfo;
+   // now we have to check our overlapping label pairs
+   for (unsigned int i = 0; i < m_children.size(); i++)
+   {
+diff --git a/xbmc/guilib/GUIListItemLayout.cpp b/xbmc/guilib/GUIListItemLayout.cpp
+index 3b0f774..bdad8c1 100644
+--- a/xbmc/guilib/GUIListItemLayout.cpp
++++ b/xbmc/guilib/GUIListItemLayout.cpp
+@@ -8,6 +8,10 @@
+ 
+ #include "GUIListItemLayout.h"
+ 
++#include "ServiceBroker.h"
++#include "windowing/GraphicContext.h"
++#include "windowing/WinSystem.h"
++
+ #include "FileItem.h"
+ #include "GUIControlFactory.h"
+ #include "GUIImage.h"
+@@ -37,6 +41,8 @@ CGUIListItemLayout::CGUIListItemLayout(const CGUIListItemLayout& from, CGUIContr
+     m_isPlaying(from.m_isPlaying),
+     m_infoUpdateMillis(from.m_infoUpdateMillis)
+ {
++  static unsigned int nextPhase = 0;
++  m_infoPhase = nextPhase++;
+   m_group.SetParentControl(control);
+   m_infoUpdateTimeout.Set(m_infoUpdateMillis);
+ 
+@@ -62,6 +68,22 @@ float CGUIListItemLayout::Size(ORIENTATION orientation) const
+ 
+ void CGUIListItemLayout::Process(CGUIListItem *item, int parentID, unsigned int currentTime, CDirtyRegionList &dirtyregions)
+ {
++  // fora da tela (com folga de um item): só uma passada a cada 16 quadros
++  const CGraphicContext& gfx = CServiceBroker::GetWinSystem()->GetGfxContext();
++  const CRect screen(0, 0, gfx.GetWidth(), gfx.GetHeight());
++  const bool offscreen =
++      gfx.GenerateAABB(CRect(-m_width, -m_height, 2 * m_width, 2 * m_height)).Intersect(screen).IsEmpty();
++  const bool wasOffscreen = m_offscreen;
++  m_offscreen = offscreen;
++  if (offscreen && wasOffscreen && !CGUIControl::ms_forceInfo && !m_invalidated &&
++      ((CGUIControl::ms_infoFrame + m_infoPhase) & 15) != 0)
++    return;
++
++  // item em foco: junto com a janela; os demais se revezam, 1/4 por quadro
++  const bool updateInfo = CGUIControl::ms_updateInfo;
++  CGUIControl::ms_updateInfo = CGUIControl::ms_forceInfo || m_invalidated || (m_focused && updateInfo) ||
++                               ((CGUIControl::ms_infoFrame + m_infoPhase) & 3) == 0;
++
+   if (m_invalidated)
+   { // need to update our item
+     m_invalidated = false;
+@@ -86,9 +108,16 @@ void CGUIListItemLayout::Process(CGUIListItem *item, int parentID, unsigned int
+   }
+ 
+   // update visibility, and render
+-  m_group.SetState(item->IsSelected() || m_isPlaying, m_focused);
++  const bool selected = item->IsSelected() || m_isPlaying;
++  if (!m_stateSet || selected != m_lastSelected)
++  {
++    m_group.SetState(selected, m_focused);
++    m_stateSet = true;
++    m_lastSelected = selected;
++  }
+   m_group.UpdateVisibility(item);
+   m_group.DoProcess(currentTime, dirtyregions);
++  CGUIControl::ms_updateInfo = updateInfo;
+ }
+ 
+ void CGUIListItemLayout::Render(CGUIListItem *item, int parentID)
+diff --git a/xbmc/guilib/GUIListItemLayout.h b/xbmc/guilib/GUIListItemLayout.h
+index 69d4c4f..a9e6a86 100644
+--- a/xbmc/guilib/GUIListItemLayout.h
++++ b/xbmc/guilib/GUIListItemLayout.h
+@@ -58,6 +58,10 @@ protected:
+   float m_height{0};
+   bool m_focused{false};
+   bool m_invalidated{true};
++  bool m_offscreen{false};
++  bool m_stateSet{false};
++  bool m_lastSelected{false};
++  unsigned int m_infoPhase{0};
+ 
+   INFO::InfoPtr m_condition;
+   KODI::GUILIB::GUIINFO::CGUIInfoBool m_isPlaying;
+diff --git a/xbmc/guilib/GUIWindow.cpp b/xbmc/guilib/GUIWindow.cpp
+index ebb133d..cb5d6a6 100644
+--- a/xbmc/guilib/GUIWindow.cpp
++++ b/xbmc/guilib/GUIWindow.cpp
+@@ -326,13 +326,23 @@ void CGUIWindow::CenterWindow()
+ 
+ void CGUIWindow::DoProcess(unsigned int currentTime, CDirtyRegionList &dirtyregions)
+ {
++  const bool updateInfo = ms_updateInfo;
++  const bool forceInfo = ms_forceInfo;
+   if (!IsControlDirty() && CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_guiSmartRedraw)
+-    return;
++  {
++    if (!m_infoPending)
++      return;
++    // a animação acabou: uma última passada com todas as condições em dia
++    ms_updateInfo = ms_forceInfo = true;
++  }
++  m_infoPending = !ms_forceInfo;
+ 
+   CServiceBroker::GetWinSystem()->GetGfxContext().SetRenderingResolution(m_coordsRes, m_needsScaling);
+   CServiceBroker::GetWinSystem()->GetGfxContext().AddGUITransform();
+   CGUIControlGroup::DoProcess(currentTime, dirtyregions);
+   CServiceBroker::GetWinSystem()->GetGfxContext().RemoveTransform();
++  ms_updateInfo = updateInfo;
++  ms_forceInfo = forceInfo;
+ 
+   // check if currently focused control can have it
+   // and fallback to default control if not
+diff --git a/xbmc/guilib/GUIWindow.h b/xbmc/guilib/GUIWindow.h
+index 4187578..81d2cf9 100644
+--- a/xbmc/guilib/GUIWindow.h
++++ b/xbmc/guilib/GUIWindow.h
+@@ -242,6 +242,7 @@ protected:
+   std::vector<int> m_idRange;
+   RESOLUTION_INFO m_coordsRes; // resolution that the window coordinates are in.
+   bool m_needsScaling;
++  bool m_infoPending{false}; ///< BTV9: o último quadro não reavaliou todas as condições
+   bool m_windowLoaded;  // true if the window's xml file has been loaded
+   LOAD_TYPE m_loadType;
+   bool m_dynamicResourceAlloc;
+diff --git a/xbmc/guilib/GUIWindowManager.cpp b/xbmc/guilib/GUIWindowManager.cpp
+index a0cbfaa..e87fa41 100644
+--- a/xbmc/guilib/GUIWindowManager.cpp
++++ b/xbmc/guilib/GUIWindowManager.cpp
+@@ -1132,6 +1132,7 @@ int CGUIWindowManager::GetMessageMask()
+ 
+ bool CGUIWindowManager::OnAction(const CAction &action) const
+ {
++  RefreshInfo(false);
+   auto actionId = action.GetID();
+   if (actionId == ACTION_GESTURE_BEGIN)
+   {
+@@ -1212,6 +1213,13 @@ void CGUIWindowManager::Process(unsigned int currentTime)
+ 
+   m_dirtyregions.clear();
+ 
++  const unsigned int infoFrame = ++CGUIControl::ms_infoFrame;
++  CGUIControl::ms_forceInfo = m_infoRefreshAll;
++  CGUIControl::ms_updateInfo = m_infoRefreshAll || m_infoRefresh > 0 || infoFrame % 3 == 0;
++  m_infoRefreshAll = false;
++  if (m_infoRefresh > 0)
++    m_infoRefresh--;
++
+   CGUIWindow* pWindow = GetWindow(GetActiveWindow());
+   if (pWindow)
+     pWindow->DoProcess(currentTime, m_dirtyregions);
+@@ -1223,6 +1231,7 @@ void CGUIWindowManager::Process(unsigned int currentTime)
+     if (pWindow && pWindow->IsDialog())
+       pWindow->DoProcess(currentTime, m_dirtyregions);
+   }
++  CGUIControl::ms_updateInfo = CGUIControl::ms_forceInfo = true;
+ 
+   for (auto& itr : m_dirtyregions)
+     m_tracker.MarkDirtyRegion(itr);
+diff --git a/xbmc/guilib/GUIWindowManager.h b/xbmc/guilib/GUIWindowManager.h
+index 9bbd281..a1ade48 100644
+--- a/xbmc/guilib/GUIWindowManager.h
++++ b/xbmc/guilib/GUIWindowManager.h
+@@ -86,6 +86,13 @@ public:
+   // currently focused window(s).  Returns true only if the message is handled.
+   bool OnAction(const CAction &action) const;
+ 
++  /*! \brief BTV9: reavalia as condições da skin nos próximos quadros (all: também as de todos os itens das listas) */
++  void RefreshInfo(bool all) const
++  {
++    m_infoRefresh = 2;
++    m_infoRefreshAll |= all;
++  }
++
+   /*! \brief Process active controls allowing them to animate before rendering.
+    */
+   void Process(unsigned int currentTime);
+@@ -277,6 +284,8 @@ private:
+ 
+   int  m_iNested;
+   bool m_initialized;
++  mutable unsigned int m_infoRefresh{0};
++  mutable bool m_infoRefreshAll{false};
+   mutable bool m_touchGestureActive{false};
+   mutable bool m_inhibitTouchGestureEvents{false};
+ 
+diff --git a/xbmc/guilib/TextureGL.cpp b/xbmc/guilib/TextureGL.cpp
+index a2cf428..1820571 100644
+--- a/xbmc/guilib/TextureGL.cpp
++++ b/xbmc/guilib/TextureGL.cpp
+@@ -8,6 +8,10 @@
+ 
+ #include "TextureGL.h"
+ 
++#include <algorithm>
++#include <cmath>
++#include <vector>
++
+ #include "ServiceBroker.h"
+ #include "guilib/TextureManager.h"
+ #include "rendering/RenderSystem.h"
+@@ -50,6 +54,103 @@ void CGLTexture::DestroyTextureObject()
+     CServiceBroker::GetGUI()->GetTextureManager().ReleaseHwTexture(m_texture);
+ }
+ 
++#ifdef HAS_GLES
++namespace
++{
++/*! \brief BTV9: reduz no lugar uma imagem de tela cheia que é só degradê (escurecimentos e fundos borrados da skin).
++ *
++ * Em 1920x1080 sem compressão, cada camada dessas lia 8 MB de memória por quadro, o maior custo da Mali-450. Reduzida e
++ * ampliada pela GPU, a imagem fica igual: só reduz se a interpolação refizer o original (erro de até 3 em 255).
++ * \return fator da redução (8, 4 ou 1)
++ */
++int ShrinkGradient(unsigned char* pixels, unsigned int width, unsigned int height, unsigned int pitch)
++{
++  if (width < 1280 || height < 720 || pitch != width * 4)
++    return 1;
++
++  // máscara cinza com transparência variável: a skin a pinta de uma cor só, então o que conta é o alfa
++  bool mask = true;
++  unsigned char minAlpha = 255;
++  unsigned char maxAlpha = 0;
++  for (size_t i = 0; i < static_cast<size_t>(width) * height && mask; i += 31)
++  {
++    const unsigned char* p = pixels + i * 4;
++    mask = p[0] == p[1] && p[1] == p[2] && p[0] > 128;
++    minAlpha = std::min(minAlpha, p[3]);
++    maxAlpha = std::max(maxAlpha, p[3]);
++  }
++  mask = mask && maxAlpha - minAlpha > 16;
++
++  for (const unsigned int f : {8u, 4u})
++  {
++    if (width % f || height % f)
++      continue;
++    const unsigned int w = width / f;
++    const unsigned int h = height / f;
++    std::vector<unsigned char> small(w * h * 4);
++    for (unsigned int y = 0; y < h; y++)
++    {
++      for (unsigned int x = 0; x < w; x++)
++      {
++        unsigned int sum[4] = {};
++        for (unsigned int j = 0; j < f; j++)
++        {
++          const unsigned char* p = pixels + (y * f + j) * pitch + x * f * 4;
++          for (unsigned int i = 0; i < f; i++, p += 4)
++            for (int c = 0; c < 4; c++)
++              sum[c] += p[c];
++        }
++        for (int c = 0; c < 4; c++)
++          small[(y * w + x) * 4 + c] = (sum[c] + f * f / 2) / (f * f);
++      }
++    }
++
++    // refaz uma amostra dos pixels como a GPU faria (bilinear) e compara
++    unsigned int samples = 0;
++    unsigned int bad = 0;
++    bool smooth = true;
++    for (unsigned int y = 0; y < height && smooth; y += 5)
++    {
++      const float v = std::clamp((y + 0.5f) / f - 0.5f, 0.0f, h - 1.0f);
++      const unsigned int y0 = static_cast<unsigned int>(v);
++      const unsigned int y1 = std::min(y0 + 1, h - 1);
++      for (unsigned int x = y % 7; x < width; x += 7)
++      {
++        const float u = std::clamp((x + 0.5f) / f - 0.5f, 0.0f, w - 1.0f);
++        const unsigned int x0 = static_cast<unsigned int>(u);
++        const unsigned int x1 = std::min(x0 + 1, w - 1);
++        const unsigned char* p = pixels + y * pitch + x * 4;
++        float error = 0.0f;
++        for (int c = mask ? 3 : 0; c < 4; c++)
++        {
++          const float top = small[(y0 * w + x0) * 4 + c] * (1 - (u - x0)) + small[(y0 * w + x1) * 4 + c] * (u - x0);
++          const float bottom = small[(y1 * w + x0) * 4 + c] * (1 - (u - x0)) + small[(y1 * w + x1) * 4 + c] * (u - x0);
++          const float diff = std::abs(top * (1 - (v - y0)) + bottom * (v - y0) - p[c]);
++          // a cor pesa pelo alfa: em área transparente ela não aparece
++          error = std::max(error, c == 3 ? diff : diff * p[3] / 255.0f);
++        }
++        samples++;
++        if (error > 3.0f)
++          bad++;
++        if (error > 10.0f || bad > 200)
++        {
++          smooth = false;
++          break;
++        }
++      }
++    }
++    if (smooth && bad * 200 <= samples)
++    {
++      std::copy(small.begin(), small.end(), pixels);
++      CLog::Log(LOGDEBUG, "GL: degradê de {}x{} reduzido {} vezes", width, height, f);
++      return f;
++    }
++  }
++  return 1;
++}
++} // namespace
++#endif
++
+ void CGLTexture::LoadToGPU()
+ {
+   if (!m_pixels)
+@@ -198,8 +299,11 @@ void CGLTexture::LoadToGPU()
+       }
+       break;
+   }
+-  glTexImage2D(GL_TEXTURE_2D, 0, internalformat, m_textureWidth, m_textureHeight, 0,
+-    pixelformat, GL_UNSIGNED_BYTE, m_pixels);
++  const int shrink = !m_bCacheMemory && (m_format == XB_FMT_A8R8G8B8 || m_format == XB_FMT_RGBA8)
++                         ? ShrinkGradient(m_pixels, m_textureWidth, m_textureHeight, GetPitch())
++                         : 1;
++  glTexImage2D(GL_TEXTURE_2D, 0, internalformat, m_textureWidth / shrink, m_textureHeight / shrink,
++               0, pixelformat, GL_UNSIGNED_BYTE, m_pixels);
+ 
+   if (IsMipmapped())
+   {
+diff --git a/xbmc/guilib/VisibleEffect.h b/xbmc/guilib/VisibleEffect.h
+index 1cc4a09..cac29de 100644
+--- a/xbmc/guilib/VisibleEffect.h
++++ b/xbmc/guilib/VisibleEffect.h
+@@ -176,6 +176,8 @@ public:
+   inline ANIMATION_TYPE GetType() const { return m_type; }
+   inline ANIMATION_STATE GetState() const { return m_currentState; }
+   inline ANIMATION_PROCESS GetProcess() const { return m_currentProcess; }
++  bool IsActive() const { return m_currentProcess != ANIM_PROCESS_NONE || m_queuedProcess != ANIM_PROCESS_NONE; }
++  bool IsLoop() const { return m_repeatAnim == ANIM_REPEAT_LOOP; }
+   inline ANIMATION_PROCESS GetQueuedProcess() const { return m_queuedProcess; }
+ 
+   bool CheckCondition();
+diff --git a/xbmc/guilib/guiinfo/PicturesGUIInfo.cpp b/xbmc/guilib/guiinfo/PicturesGUIInfo.cpp
+index e2af0e1..78bf26e 100644
+--- a/xbmc/guilib/guiinfo/PicturesGUIInfo.cpp
++++ b/xbmc/guilib/guiinfo/PicturesGUIInfo.cpp
+@@ -120,7 +120,9 @@ bool CPicturesGUIInfo::InitCurrentItem(CFileItem *item)
+ 
+ bool CPicturesGUIInfo::GetLabel(std::string& value, const CFileItem *item, int contextWindow, const CGUIInfo &info, std::string *fallback) const
+ {
+-  if (item->IsPicture() && info.m_info >= LISTITEM_PICTURE_START && info.m_info <= LISTITEM_PICTURE_END)
++  // BTV9: IsPicture() analisa o endereço do item inteiro; só pergunta quando o texto pedido é de foto
++  if (info.m_info >= LISTITEM_PICTURE_START && info.m_info <= LISTITEM_PICTURE_END &&
++      item->IsPicture())
+   {
+     ///////////////////////////////////////////////////////////////////////////////////////////////
+     // LISTITEM_*
+@@ -196,7 +198,7 @@ bool CPicturesGUIInfo::GetLabel(std::string& value, const CFileItem *item, int c
+     }
+   }
+ 
+-  if (item->IsPicture())
++  if (info.m_info == LISTITEM_PICTURE_PATH && item->IsPicture())
+   {
+     /////////////////////////////////////////////////////////////////////////////////////////////////
+     // LISTITEM_*
+diff --git a/xbmc/interfaces/python/XBPython.cpp b/xbmc/interfaces/python/XBPython.cpp
+index 5fdd176..744f817 100644
+--- a/xbmc/interfaces/python/XBPython.cpp
++++ b/xbmc/interfaces/python/XBPython.cpp
+@@ -487,7 +487,8 @@ bool XBPython::OnScriptInitialized(ILanguageInvoker* invoker)
+   {
+     // Darwin packs .pyo files, we need PYTHONOPTIMIZE on in order to load them.
+     // linux built with unified builds only packages the pyo files so need it
+-#if defined(TARGET_DARWIN) || defined(TARGET_LINUX)
++    // BTV9: o Debian só traz os .pyc comuns; com PYTHONOPTIMIZE, a biblioteca padrão era recompilada a cada script
++#if defined(TARGET_DARWIN)
+     setenv("PYTHONOPTIMIZE", "1", 1);
+ #endif
+     // Info about interesting python envvars available
+diff --git a/xbmc/utils/StringUtils.cpp b/xbmc/utils/StringUtils.cpp
+index b74217f..e2ca45a 100644
+--- a/xbmc/utils/StringUtils.cpp
++++ b/xbmc/utils/StringUtils.cpp
+@@ -384,10 +384,21 @@ void StringUtils::ToUpper(std::wstring &str)
+   transformString(str, str, toupperUnicode);
+ }
+ 
++namespace
++{
++// BTV9: ::tolower consulta o locale a cada letra; as comparações da skin são quase só ASCII
++inline int FastToLower(int c)
++{
++  if (c >= 'A' && c <= 'Z')
++    return c + ('a' - 'A');
++  return (c >= 0 && c < 128) ? c : ::tolower(c);
++}
++} // namespace
++
+ std::string StringUtils::ToLower(const std::string& str)
+ {
+   std::string result(str.size(), '\0');
+-  transformString(str, result, ::tolower);
++  transformString(str, result, FastToLower);
+   return result;
+ }
+ 
+@@ -400,7 +411,7 @@ std::wstring StringUtils::ToLower(const std::wstring& str)
+ 
+ void StringUtils::ToLower(std::string &str)
+ {
+-  transformString(str, str, ::tolower);
++  transformString(str, str, FastToLower);
+ }
+ 
+ void StringUtils::ToLower(std::wstring &str)
+@@ -454,7 +465,7 @@ bool StringUtils::EqualsNoCase(const char *s1, const char *s2)
+   {
+     const char c1 = *s1++; // const local variable should help compiler to optimize
+     c2 = *s2++;
+-    if (c1 != c2 && ::tolower(c1) != ::tolower(c2)) // This includes the possibility that one of the characters is the null-terminator, which implies a string mismatch.
++    if (c1 != c2 && FastToLower(c1) != FastToLower(c2)) // This includes the possibility that one of the characters is the null-terminator, which implies a string mismatch.
+       return false;
+   } while (c2 != '\0'); // At this point, we know c1 == c2, so there's no need to test them both.
+   return true;
+@@ -474,8 +485,8 @@ int StringUtils::CompareNoCase(const char* s1, const char* s2, size_t n /* = 0 *
+     const char c1 = *s1++; // const local variable should help compiler to optimize
+     c2 = *s2++;
+     index++;
+-    if (c1 != c2 && ::tolower(c1) != ::tolower(c2)) // This includes the possibility that one of the characters is the null-terminator, which implies a string mismatch.
+-      return ::tolower(c1) - ::tolower(c2);
++    if (c1 != c2 && FastToLower(c1) != FastToLower(c2)) // This includes the possibility that one of the characters is the null-terminator, which implies a string mismatch.
++      return FastToLower(c1) - FastToLower(c2);
+   } while (c2 != '\0' &&
+            index != n); // At this point, we know c1 == c2, so there's no need to test them both.
+   return 0;
+@@ -711,7 +722,7 @@ bool StringUtils::StartsWithNoCase(const char *s1, const char *s2)
+ {
+   while (*s2 != '\0')
+   {
+-    if (::tolower(*s1) != ::tolower(*s2))
++    if (FastToLower(*s1) != FastToLower(*s2))
+       return false;
+     s1++;
+     s2++;
+@@ -742,7 +753,7 @@ bool StringUtils::EndsWithNoCase(const std::string &str1, const std::string &str
+   const char *s2 = str2.c_str();
+   while (*s2 != '\0')
+   {
+-    if (::tolower(*s1) != ::tolower(*s2))
++    if (FastToLower(*s1) != FastToLower(*s2))
+       return false;
+     s1++;
+     s2++;
+@@ -758,7 +769,7 @@ bool StringUtils::EndsWithNoCase(const std::string &str1, const char *s2)
+   const char *s1 = str1.c_str() + str1.size() - len2;
+   while (*s2 != '\0')
+   {
+-    if (::tolower(*s1) != ::tolower(*s2))
++    if (FastToLower(*s1) != FastToLower(*s2))
+       return false;
+     s1++;
+     s2++;

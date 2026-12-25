@@ -492,3 +492,15 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   de `/opt` foram marcadas como instaladas à mão.
 - **Descartado com medição:** pasta de `.info` do RetroArch só com os núcleos usados (~30 ms ao abrir) e
   `rate_limit_us` do `schedutil` de 300 para 4000 (sem diferença nos jogos).
+
+## 2026-12-24 — Kodi liso
+
+- Com a Arctic Fuse 2, o Kodi do Debian ficava em 24–30 quadros/s: ~29 ms de CPU por quadro (75% reavaliando condições da
+  skin) e 18,2 ms de GPU. Parado, redesenhava a 30/s, e esse uso de memória derrubava o Wi-Fi do aparelho.
+- **Kodi próprio** (`build/build-kodi.sh`), da mesma versão do Debian, que fica de reserva. Números e mudanças em
+  [08-kodi.md](08-kodi.md).
+- **Limites que ficaram:** trocar de fileira na tela inicial ainda perde quadros (~30/s na maioria das medições), e o HEVC segue na CPU porque
+  o driver trava no fim do vídeo.
+- **Descartado com medição:** interface em 900p ampliada pela saída de vídeo (ganho de 2 a 4 quadros/s, com perda de nitidez).
+- **Medição:** com o Kodi do Debian aberto, o SSH pelo Wi-Fi pode parecer travado. O aparelho segue funcionando: rode os
+  testes soltos (`systemd-run`), gravando em arquivo.

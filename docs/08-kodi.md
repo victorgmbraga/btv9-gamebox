@@ -16,9 +16,49 @@ O instalador já deixa:
 As configurações só são copiadas se ainda não existirem (`--reconfigurar` volta ao padrão). Com `--kodi-filmes`, ele
 também instala a tela de filmes e séries descrita em [Filmes e séries](#filmes-e-séries-opcional).
 
-## Desempenho (medido no BTV9, 1080p 30 qps)
+## Kodi próprio (interface mais fluida e vídeo no decodificador)
 
-O Kodi do Debian decodifica vídeo **na CPU** (o decodificador do S905X, `meson_vdec`, não é usado por ele):
+`BTV9_HOST=root@IP build/build-kodi.sh --deploy` compila o Kodi 21.2 do Debian com ajustes para este aparelho e o instala
+em `/opt/btv9/kodi`. O Kodi do Debian continua instalado: dele vêm a skin, os dados e os complementos binários. Na próxima
+abertura, o `midia/Kodi.sh` usa o próprio se a versão do pacote do Debian for a mesma da compilação. Se não for, ou se ele
+não carregar, abre o do Debian. Desfazer: `build/build-kodi.sh --rollback`.
+
+Medido com a Arctic Fuse 2 em 1080p (quadros/s durante o movimento, pelo `drm_vblank_event_delivered`):
+
+| | Kodi do Debian | Kodi próprio |
+|---|---|---|
+| Tela inicial, para os lados | 24–30 | 37–41 na primeira passada, 48–56 depois |
+| Tela inicial, trocando de fileira | 24–30 | ~30 na maioria das medições (até 51) |
+| Lista de filmes | 24–30 | 45–47 |
+| Tela inicial parada | redesenha a 30/s, ~75% de um núcleo | não redesenha, ~10% de um núcleo |
+| Conteúdo da tela inicial pronto | 45–50 s | ~18 s |
+| Fechar | 23–40 s | 8–21 s |
+
+O que muda (`build/patches/kodi-21.2-btv9.patch`):
+
+- **condições da skin:** eram 75% da CPU de cada quadro. As animações seguem a cada quadro, mas as condições são
+  reavaliadas a cada três, ou logo depois de um comando. Itens fora da tela quase não são processados nem desenhados;
+- **degradês de tela cheia:** cada camada lia 8 MB por quadro na Mali-450. As que são só degradê são guardadas em 1/8 ou
+  1/4 do tamanho, quando a ampliação refaz a mesma imagem;
+- **ícone de "carregando":** anda ~15 vezes por segundo. A 60, redesenhava a tela toda e o uso da memória derrubava o Wi-Fi;
+- **Python:** o Kodi pedia `PYTHONOPTIMIZE`, que os `.pyc` do Debian não atendem, e a biblioteca padrão era recompilada a
+  cada script (3,1 s contra 0,8 s);
+- **vídeo:** H.264 e VP9 de 8 bits vão para o decodificador do S905X e dele direto para um plano da tela, sem cópia, com
+  legenda e controles por cima. Usa um `libavcodec` próprio (o patch do `build-mpv.sh`).
+
+| Formato | Onde decodifica | Trocas de tela no prazo |
+|---|---|---|
+| H.264 1080p24 e 1080p60 | decodificador | 100% |
+| VP9 720p30 | decodificador | 100% |
+| HEVC 1080p24 | CPU (77–82 °C) | 89–100% |
+| H.264 e HEVC de 10 bits | CPU | tempo real |
+
+O HEVC fica na CPU porque o driver trava no fim do vídeo. O lançador liga `videoplayer.useprimedecoder` para o Kodi próprio
+e desliga para o do Debian, que com essa opção não toca H.264.
+
+## Desempenho do Kodi do Debian (1080p 30 qps)
+
+Ele decodifica vídeo **na CPU**:
 
 | Formato | CPU do Kodi (400% = 4 núcleos) | Temperatura |
 |---|---|---|
@@ -27,8 +67,6 @@ O Kodi do Debian decodifica vídeo **na CPU** (o decodificador do S905X, `meson_
 | HEVC | ~280% | 76 °C |
 
 Todos em tempo real. A interface do Kodi fica em 1080p, a mesma do menu. O Kodi ocupa ~200–250 MB de RAM.
-Com o FFmpeg do Debian, o decodificador do aparelho funciona para VP9 (`vp9_v4l2m2m`, ~290 qps) mas **trava** em
-H.264 e HEVC.
 
 ## YouTube, Netflix e Prime Video
 
@@ -71,7 +109,7 @@ Ajustes para o BTV9 (`files/kodi-filmes`, copiados só se ainda não existirem):
 - no teclado, sem o pedido para instalar o `plugin.program.autocompletion`;
 - fundos guardados em 720p (`fanartres`), capas em 540p (`imageres`), splash desligado (`splash=false`) e redesenho sob demanda (`algorithmdirtyregions` 3 + `smartredraw` + `nofliptimeout` 0);
 - `tmdbhelper.enablecrop` e `hub.home.enabledetailedinformation` desligados, e tela inicial com 2 widgets (`limit=10`) para reduzir threads Python e RAM;
-- decodificação por software (`videoplayer.useprimedecoder = false`, padrão): no FFmpeg 7.1 do Debian 13, os decodificadores `*_v4l2m2m` não expõem `hw_config` `AV_PIX_FMT_DRM_PRIME` (só cópia), então ligar `useprimedecoder` no Kodi 21 do Debian quebra a reprodução H.264 (`CDVDVideoCodecDRMPRIME::AddData - Invalid data found`). O `videoscreen.limitguisize` também só atua acima de 1080p em GBM (em tela 1080p a GUI continua 1920×1080).
+- `videoplayer.useprimedecoder` fica por conta do `midia/Kodi.sh` (ver [Kodi próprio](#kodi-próprio-interface-mais-fluida-e-vídeo-no-decodificador)). O `videoscreen.limitguisize` só atua acima de 1080p em GBM.
 
 ### Fonte dos vídeos
 
@@ -81,7 +119,7 @@ Para não digitar textos longos no controle, abra o teclado no Kodi e mande o te
 `ssh root@IP_DO_BTV9 /opt/btv9/kodi-texto.py < texto.txt`. Ele não aparece no terminal. Serve para qualquer teclado
 aberto no Kodi, como o das chaves de API do YouTube.
 
-### Desempenho (medido no BTV9)
+### Desempenho com o Kodi do Debian (medido no BTV9)
 
 - **Memória:** com a Fuse 2 e os complementos em Python, o Kodi passava de 750 MB e ia quase todo para o swap (1
   quadro/s). Com duas arenas do malloc (`MALLOC_ARENA_MAX=2` no `midia/Kodi.sh`, que vale para qualquer skin) e os fundos

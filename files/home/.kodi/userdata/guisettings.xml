@@ -5,8 +5,7 @@
     <setting id="locale.timezonecountry">Brazil</setting>
     <setting id="locale.timezone">America/Sao_Paulo</setting>
     <!-- BTV9 (1 GB, Mali-450): sem RSS e cache enxuto de 20 MB.
-         O FFmpeg padrão do Debian 13 só expõe v4l2m2m-copy (sem hw_config DRM PRIME), então
-         videoplayer.useprimedecoder deve permanecer false (padrão). -->
+         videoplayer.useprimedecoder fica por conta do /opt/btv9/midia/Kodi.sh. -->
     <setting id="lookandfeel.enablerssfeeds">false</setting>
     <setting id="filecache.memorysize">20</setting>
 </settings>

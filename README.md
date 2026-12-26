@@ -46,7 +46,7 @@ sudo reboot
 
 ## Regras do projeto
 
-- **Device Tree, u-boot e GPIO não são modificados.** Os pacotes do kernel ficam em `hold`; o instalador
+- **u-boot e GPIO não são modificados.** Os pacotes do kernel ficam em `hold`; o instalador
   só mexe na linha de comando do kernel (`APPEND` do `/boot/uEnv.txt`, com backup) para a imagem de abertura
   e os 720p — use `--sem-boot` para pular isso.
 - Só pacotes do Debian 13 (trixie); o que não existe nele é compilado para ARM64 (ver docs/06).

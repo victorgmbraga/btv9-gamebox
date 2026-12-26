@@ -6,7 +6,7 @@ Leia [README.md](README.md) e [docs/historico.md](docs/historico.md) antes de al
 
 ## Regras inegociáveis
 
-1. **Não alterar Device Tree, u-boot nem GPIO.** Os pacotes de kernel (`*-ophub`) ficam em `apt-mark hold`; nunca rodar `armbian-update`.
+1. **Não alterar u-boot nem GPIO.** Os pacotes de kernel (`*-ophub`) ficam em `apt-mark hold`; nunca rodar `armbian-update`.
 2. **Só pacotes compatíveis com Debian 13 (trixie).** Priorize desempenho e pouca RAM: evite serviços em segundo plano desnecessários.
 3. **Não compilar no aparelho.** Compilações ARM64 devem usar os scripts de `build/` em contêiner `linux/arm64`.
 4. **Privacidade e propriedade intelectual:** nunca incluir no repositório senhas, credenciais de Wi-Fi, chaves privadas, IPs da rede local, e-mail pessoal, EDID pessoal da TV, ROMs, BIOS, dados comerciais de jogos nem binários de Super Mario 64 / Banjo-Kazooie.

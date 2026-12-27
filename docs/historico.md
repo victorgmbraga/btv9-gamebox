@@ -542,3 +542,8 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - **Memória de vídeo:** guardar os quadros importados entre um vídeo e outro esgotava o CMA por volta do sexto. Agora são soltos
   ao parar, ao saltar e ao trocar de formato: 12 vídeos seguidos sem erro.
 - Uso, números e limites em [11-nuvio.md](11-nuvio.md).
+- **Kodi fora do aparelho:** com o Nuvio no lugar, o Kodi foi desinstalado (671 MB). O `install.sh` ganhou o `--sem-kodi`,
+  conferido num contêiner com os comandos do sistema simulados.
+- **Defeito em aberto:** na TV, o vídeo do Nuvio fica preto e sem som. As fotos de teste liam os planos na memória e não provavam
+  o que chega à TV: conferir sempre na tela.
+- **Não repetir:** ler os registradores da VPU por `/dev/mem` com vídeo tocando. O aparelho deixou de aceitar comandos por SSH.

@@ -16,6 +16,18 @@ O instalador já deixa:
 As configurações só são copiadas se ainda não existirem (`--reconfigurar` volta ao padrão). Com `--kodi-filmes`, ele
 também instala a tela de filmes e séries descrita em [Filmes e séries](#filmes-e-séries-opcional).
 
+### Tirar o Kodi
+
+Para instalar o sistema sem ele, use `./install.sh --sem-kodi`. Para tirar um Kodi já instalado, rode no aparelho, como root
+(a última linha apaga também as configurações, os complementos e as chaves guardadas no Kodi):
+
+```bash
+apt-mark manual python3-pycryptodome     # o YouTube também usa
+apt-get purge --autoremove 'kodi*'       # confira a lista antes de aceitar
+rm -rf /opt/btv9/kodi /opt/btv9/kodi.prev /opt/btv9/kodi-texto.py
+rm -rf /home/SUA_CONTA/.kodi
+```
+
 ## Kodi próprio (interface mais fluida e vídeo no decodificador)
 
 `BTV9_HOST=root@IP build/build-kodi.sh --deploy` compila o Kodi 21.2 do Debian com ajustes para este aparelho e o instala

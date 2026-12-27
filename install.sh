@@ -11,6 +11,7 @@
 #   sudo ./install.sh --sem-baixar     não baixa dados de jogos livres da internet (Quake, Cave Story)
 #   sudo ./install.sh --reconfigurar   volta as configurações do usuário (ES, RetroArch, jogos) ao padrão
 #   sudo ./install.sh --kodi-filmes    Kodi com filmes e séries no estilo do Stremio (docs/08-kodi.md)
+#   sudo ./install.sh --sem-kodi       sem o Kodi (ex.: quando o Nuvio fica no lugar dele, docs/11-nuvio.md)
 # Pode rodar de novo quantas vezes quiser (ex.: depois de instalar o Super Mario 64 ou de trocar o cartão).
 #
 # O que NÃO é feito: Device Tree, u-boot e GPIO ficam como estão; os pacotes do kernel ficam em hold.
@@ -21,7 +22,7 @@ FILES="$REPO_DIR/files"
 CORES_URL=https://buildbot.libretro.com/nightly/linux/aarch64/latest
 CARD=/media/JOGOS
 
-USUARIO="" MINIMO=0 BOOT=1 BAIXAR=1 RECONF=0 KODI_FILMES=0 SO_NATIVOS=0
+USUARIO="" MINIMO=0 BOOT=1 BAIXAR=1 RECONF=0 KODI_FILMES=0 SO_NATIVOS=0 SEM_KODI=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --reconfigurar) RECONF=1; shift;;
@@ -31,16 +32,19 @@ while [ $# -gt 0 ]; do
     --sem-boot) BOOT=0; shift;;
     --sem-baixar) BAIXAR=0; shift;;
     --kodi-filmes) KODI_FILMES=1; shift;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0;;
+    --sem-kodi) SEM_KODI=1; shift;;
+    -h|--help) sed -n '2,17p' "$0"; exit 0;;
     *) echo "opção desconhecida: $1" >&2; exit 2;;
   esac
 done
+[ $((SEM_KODI + KODI_FILMES)) -lt 2 ] || { echo "--sem-kodi e --kodi-filmes não combinam" >&2; exit 2; }
 
 # sistemas emulados (pasta no cartão = nome no es_systems.cfg); --so-nativos deixa todos de fora
 SISTEMAS_EMU=(nes snes gb gbc gba n64 mastersystem megadrive segacd pcengine pcenginecd psx atari2600 arcade mame)
-# com --so-nativos, arquivos do repositório que só servem aos emuladores e não são copiados
+# arquivos do repositório que não são copiados: com --so-nativos, os que só servem aos emuladores; com --sem-kodi, os do Kodi
 PULAR=""
 [ $SO_NATIVOS = 0 ] || PULAR='^opt/btv9/(n64\.sh|mame2003plus\.txt)$|^\.config/retroarch/config/(remaps/)?(Beetle|FinalBurn|Gambatte|Genesis|MAME|Nestopia|PCSX|Snes9x|Stella|mGBA)'
+[ $SEM_KODI = 0 ] || PULAR="${PULAR:+$PULAR|}"'^opt/btv9/(midia/Kodi\.sh|kodi-texto\.py)$|^\.kodi/'
 
 etapa() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 aviso() { printf '\033[33mAVISO:\033[0m %s\n' "$*" >&2; }
@@ -78,10 +82,9 @@ PACOTES=(
   # bibliotecas do re3 e do reVC, se você compilar eles
   libopenal1 libmpg123-0t64
   libpng16-16t64 libgles2
-  # TV e mídia: Kodi direto na tela (YouTube, Netflix, Prime pelos complementos — docs/08-kodi.md)
-  kodi kodi-inputstream-adaptive kodi-peripheral-joystick
-  # CatTube (YouTube para TV), se você compilar ele: player, compositor mínimo e JS leve (qjs no lugar do Deno)
-  mpv cage seatd wlr-randr quickjs
+  # CatTube (YouTube para TV), se você compilar ele: player, compositor mínimo, JS leve (qjs no lugar do Deno) e
+  # a criptografia opcional do yt-dlp
+  mpv cage seatd wlr-randr quickjs python3-pycryptodome
   # biblioteca do Nuvio, se você compilar ele (as outras vêm com o mpv)
   libsdl2-image-2.0-0
   # para compilar btv9-opaque.so, btv9-hold-exit e nec-remote (arquivos C, alguns segundos)
@@ -92,6 +95,10 @@ PACOTES=(
   libretro-nestopia libretro-snes9x libretro-gambatte libretro-mgba libretro-genesisplusgx
   # bibliotecas do mupen64plus (Nintendo 64), se você compilar ele
   libminizip1t64 libspeexdsp1
+)
+[ $SEM_KODI = 1 ] || PACOTES+=(
+  # TV e mídia: Kodi direto na tela (YouTube, Netflix, Prime pelos complementos — docs/08-kodi.md)
+  kodi kodi-inputstream-adaptive kodi-peripheral-joystick
 )
 [ $MINIMO = 1 ] || PACOTES+=(
   dsda-doom freedoom
@@ -175,7 +182,8 @@ fi
 mkdir -p "$CASA/roms/saves" "$CASA/roms/states" "$CASA/.emulationstation/themes"
 rm -rf "$CASA/.emulationstation/themes/minui"
 cp -r "$REPO_DIR/theme/minui" "$CASA/.emulationstation/themes/minui"
-chown -R "$USUARIO:$USUARIO" "$CASA/roms" "$CASA/.emulationstation" "$CASA/.config" "$CASA/.local" "$CASA/.kodi"
+chown -R "$USUARIO:$USUARIO" "$CASA/roms" "$CASA/.emulationstation" "$CASA/.config" "$CASA/.local"
+[ ! -d "$CASA/.kodi" ] || chown -R "$USUARIO:$USUARIO" "$CASA/.kodi"
 
 # ---------------------------------------------------------------- utilitários e daemons em C
 etapa "Compilando btv9-opaque.so, btv9-hold-exit e nec-remote"
@@ -229,7 +237,8 @@ fi
 etapa "Kodi: idioma português do Brasil"
 # o Debian só traz o inglês; o pacote de idioma vem do repositório oficial do Kodi (versão Omega = Kodi 21)
 LANG_PT="$CASA/.kodi/addons/resource.language.pt_br"
-if [ -f "$LANG_PT/addon.xml" ]; then echo "já instalado"
+if [ $SEM_KODI = 1 ]; then echo "pulado (--sem-kodi)"
+elif [ -f "$LANG_PT/addon.xml" ]; then echo "já instalado"
 elif [ $BAIXAR = 1 ]; then
   tmp=$(mktemp -d); url=https://mirrors.kodi.tv/addons/omega/resource.language.pt_br
   zip=$(curl -fsSL --max-time 60 "$url/" | grep -oE 'resource\.language\.pt_br-[0-9.]+\.zip' | sort -uV | tail -1 || true)
@@ -372,7 +381,11 @@ rm -f /opt/btv9/midia/CatTube.sh /opt/btv9/cattube-mpv/scripts/btv9-hwdec.lua
 # o mesmo para o Nuvio (build/build-nuvio.sh --deploy). Quem tirou o Kodi do menu para usar o Nuvio (docs/11-nuvio.md)
 # continua sem ele.
 [ -x /opt/btv9/nuvio/nuvio ] || rm -f /opt/btv9/midia/Nuvio.sh
-[ ! -e /opt/btv9/midia/Kodi.sh.antes-nuvio.bak ] || mv -f /opt/btv9/midia/Kodi.sh /opt/btv9/midia/Kodi.sh.antes-nuvio.bak
+if [ $SEM_KODI = 1 ]; then   # um Kodi já instalado só sai do menu
+  [ ! -e /opt/btv9/midia/Kodi.sh ] || mv -f /opt/btv9/midia/Kodi.sh /opt/btv9/midia/Kodi.sh.antes-sem-kodi
+elif [ -e /opt/btv9/midia/Kodi.sh.antes-nuvio.bak ]; then
+  mv -f /opt/btv9/midia/Kodi.sh /opt/btv9/midia/Kodi.sh.antes-nuvio.bak
+fi
 systemctl restart btv9-hold-exit.service btv9-wifi-watchdog.service
 # o brcmfmac carrega pelo initramfs; roamoff=1 (modprobe.d/btv9-brcmfmac.conf) vale a partir do próximo boot
 if [ "$(cat /sys/module/brcmfmac/parameters/roamoff 2>/dev/null)" = 0 ]; then

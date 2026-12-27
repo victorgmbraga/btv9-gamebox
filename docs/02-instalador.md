@@ -21,6 +21,7 @@ Opções:
 | `--sem-baixar` | não baixa LibreQuake nem Cave Story |
 | `--reconfigurar` | volta as configurações da pasta do usuário (ES, RetroArch, jogos) ao padrão do repositório |
 | `--kodi-filmes` | Kodi com filmes e séries no estilo do Stremio: Arctic Fuse 2, TMDb Helper e Jacktook ([docs/08-kodi.md](08-kodi.md#filmes-e-séries-opcional)) |
+| `--sem-kodi` | não instala o Kodi, por exemplo quando o [Nuvio](11-nuvio.md) fica no lugar dele ([detalhes](#sem-o-kodi)) |
 
 Pode rodar de novo a qualquer momento (`git pull && ./install.sh`): os arquivos do sistema são atualizados
 (o original de cada arquivo substituído fica como `*.antes-btv9`); na pasta do usuário ele só cria o que
@@ -37,6 +38,16 @@ pacote do Doom e os downloads de jogos livres.
   `es_systems.cfg.antes-so-nativos`). Núcleos, ROMs, BIOS e saves que já existem não são apagados.
 - Para voltar: `mv ~/.emulationstation/es_systems.cfg.antes-so-nativos ~/.emulationstation/es_systems.cfg` e rode o
   instalador sem a opção.
+
+### Sem o Kodi
+
+`./install.sh --sem-kodi` não instala os pacotes nem as configurações do Kodi e o deixa fora do menu. Combina com as outras
+opções, menos com `--kodi-filmes`.
+
+- **Use a opção toda vez que rodar o instalador:** ela não fica gravada, e sem ela o Kodi volta.
+- **TV e mídia** fica só com o que você compilou (YouTube e Nuvio).
+- Um Kodi que já está instalado só sai do menu (o atalho fica como `Kodi.sh.antes-sem-kodi`). Para liberar o espaço
+  (~650 MB), veja [08-kodi.md](08-kodi.md#tirar-o-kodi).
 
 ## O que ele faz
 

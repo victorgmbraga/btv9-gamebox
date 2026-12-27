@@ -21,8 +21,9 @@ Depois, rode o `install.sh` de novo no aparelho, com as mesmas opções da prime
 - **Precisa** do Mesa e do SDL2 do BTV9 (`build/build-mesa.sh` e `build/build-sdl2.sh`). O módulo de vídeo corrigido
   (`build/build-meson-vdec.sh`) evita vídeos que abrem com a tela preta. Só foi testado com os três.
 - **Desfazer:** `build/build-nuvio.sh --rollback` volta a versão anterior ou, se era a primeira, tira o app.
-- **No lugar do Kodi:** para tirar o Kodi do menu sem desinstalar, rode os comandos abaixo no aparelho. O `install.sh` respeita
-  essa escolha. Para voltar, faça o `mv` ao contrário.
+- **No lugar do Kodi:** para não instalar o Kodi, use `install.sh --sem-kodi` ([detalhes](02-instalador.md#sem-o-kodi)). Para só
+  tirá-lo do menu, sem desinstalar, rode os comandos abaixo no aparelho. O `install.sh` respeita essa escolha. Para voltar,
+  faça o `mv` ao contrário.
 
   ```bash
   sudo mv /opt/btv9/midia/Kodi.sh /opt/btv9/midia/Kodi.sh.antes-nuvio.bak
@@ -43,6 +44,31 @@ Meu complemento	https://exemplo.com/configuracao/manifest.json
 - Quando o arquivo existe, só vale o que está nele: mantenha a linha do Cinemeta, que é o catálogo.
 - O endereço de muitos complementos leva a sua chave dentro. Deixe o arquivo só para você (`chmod 600`) e não o publique.
 - O arquivo é lido quando o app abre.
+- Depois do endereço, três colunas opcionais, também separadas por tabulação, dizem o que usar do complemento: fontes, catálogo
+  e legendas, nesta ordem (`1` usa, `0` ignora). Sem elas, vale tudo o que ele oferece.
+
+### Serviço de debrid (TorBox e outros)
+
+O app fala direto com o serviço. A chave fica em `~/.local/share/nuvio/debrid.txt`, uma linha por serviço, no formato
+`torbox=SUA_CHAVE` (também aceita `realdebrid`, `premiumize` e `alldebrid`; só o TorBox foi testado):
+
+- Use o complemento de fontes **sem** a chave no endereço dele: assim só o serviço a recebe.
+- Deixe o arquivo só para a sua conta (`chmod 600`) e não o publique.
+- Exemplo com o Torrentio: `https://torrentio.strem.fun/language=portuguese%7Cqualityfilter=4k,threed,scr,cam/manifest.json`. O
+  filtro tira o 4K e o 3D, que este aparelho não toca.
+- Segurar OK em **Reproduzir** abre a lista de fontes, com filtro por idioma do áudio.
+
+O que está disponível em cada complemento e o direito de assistir são responsabilidade de quem configura.
+
+### Legendas em português
+
+1. Acrescente o OpenSubtitles, que não pede chave, ao `addons.txt` (com tabulações entre as colunas):
+
+   ```
+   OpenSubtitles v3	https://opensubtitles-v3.strem.io/manifest.json	0	0	1
+   ```
+
+2. No app, em Ajustes, escolha **Português** no idioma da legenda. A legenda passa a ser ligada sozinha quando o vídeo começa.
 
 ## Controles
 
@@ -95,7 +121,10 @@ Os dois últimos entram por cima dos patches que o `build-mpv.sh` já usa.
 
 ## Limites
 
-- Só foi testado com arquivos locais e com o controle remoto; o controle de jogo usa o `padteclas.py`, o mesmo do YouTube, mas
+- **Defeito em aberto (27/12/2026):** na TV do teste, o vídeo fica preto e sem som, embora o registro mostre a decodificação a
+  24 quadros/s e o quadro certo no plano de vídeo. Os números acima vêm desse registro, não da imagem vista na TV.
+- **Falta de memória de vídeo:** se a memória contínua (CMA) está ocupada, o HEVC não abre no decodificador e cai para a CPU.
+- Só foi testado com o controle remoto; o controle de jogo usa o `padteclas.py`, o mesmo do YouTube, mas
   não foi conferido aqui. Pela internet, valem os limites do Wi-Fi descritos em [08-kodi.md](08-kodi.md): prefira o
   cabo de rede.
 - A tela de Ajustes roda a 15–20 quadros/s, e os trailers estão desligados.

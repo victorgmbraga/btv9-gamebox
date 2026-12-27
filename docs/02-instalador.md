@@ -16,6 +16,7 @@ Opções:
 |---|---|
 | `--usuario NOME` | conta que roda o EmulationStation (padrão: a conta comum criada no 1º boot, UID 1000) |
 | `--minimo` | só emuladores; sem Doom, ScummVM, OpenTTD nem downloads de jogos |
+| `--so-nativos` | sem emuladores de console: não instala os núcleos deles nem cria as pastas no cartão, e deixa no menu só Jogos nativos, Doom e TV e mídia ([detalhes](#só-jogos-nativos)) |
 | `--sem-boot` | não mexe no `/boot` (fica sem imagem de abertura e na resolução que a TV pedir) |
 | `--sem-baixar` | não baixa LibreQuake nem Cave Story |
 | `--reconfigurar` | volta as configurações da pasta do usuário (ES, RetroArch, jogos) ao padrão do repositório |
@@ -24,6 +25,18 @@ Opções:
 Pode rodar de novo a qualquer momento (`git pull && ./install.sh`): os arquivos do sistema são atualizados
 (o original de cada arquivo substituído fica como `*.antes-btv9`); na pasta do usuário ele só cria o que
 falta, então controles configurados e opções dos jogos não se perdem.
+
+### Só jogos nativos
+
+`./install.sh --so-nativos` combina com as outras opções. Com `--minimo`, também ficam de fora ScummVM, OpenTTD, o
+pacote do Doom e os downloads de jogos livres.
+
+- **Use a opção toda vez que rodar o instalador:** ela não fica gravada, e sem ela os núcleos e as pastas voltam.
+- O RetroArch continua instalado, só com os núcleos do Cave Story e do Quake.
+- Numa instalação que já tem emuladores, ela só tira os sistemas do menu (o arquivo anterior fica como
+  `es_systems.cfg.antes-so-nativos`). Núcleos, ROMs, BIOS e saves que já existem não são apagados.
+- Para voltar: `mv ~/.emulationstation/es_systems.cfg.antes-so-nativos ~/.emulationstation/es_systems.cfg` e rode o
+  instalador sem a opção.
 
 ## O que ele faz
 

@@ -6,6 +6,7 @@
 #   sudo ./install.sh                  instala tudo
 #   sudo ./install.sh --usuario joao   usa outra conta (padrão: a conta criada no 1º boot, UID 1000)
 #   sudo ./install.sh --minimo         sem os jogos livres (ScummVM, OpenTTD, Doom...)
+#   sudo ./install.sh --so-nativos     sem emuladores de console: só Jogos nativos, Doom e TV e mídia no menu
 #   sudo ./install.sh --sem-boot       não mexe no /boot (splash e 720p)
 #   sudo ./install.sh --sem-baixar     não baixa dados de jogos livres da internet (Quake, Cave Story)
 #   sudo ./install.sh --reconfigurar   volta as configurações do usuário (ES, RetroArch, jogos) ao padrão
@@ -20,19 +21,26 @@ FILES="$REPO_DIR/files"
 CORES_URL=https://buildbot.libretro.com/nightly/linux/aarch64/latest
 CARD=/media/JOGOS
 
-USUARIO="" MINIMO=0 BOOT=1 BAIXAR=1 RECONF=0 KODI_FILMES=0
+USUARIO="" MINIMO=0 BOOT=1 BAIXAR=1 RECONF=0 KODI_FILMES=0 SO_NATIVOS=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --reconfigurar) RECONF=1; shift;;
     --usuario) USUARIO="$2"; shift 2;;
     --minimo) MINIMO=1; shift;;
+    --so-nativos) SO_NATIVOS=1; shift;;
     --sem-boot) BOOT=0; shift;;
     --sem-baixar) BAIXAR=0; shift;;
     --kodi-filmes) KODI_FILMES=1; shift;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0;;
     *) echo "opção desconhecida: $1" >&2; exit 2;;
   esac
 done
+
+# sistemas emulados (pasta no cartão = nome no es_systems.cfg); --so-nativos deixa todos de fora
+SISTEMAS_EMU=(nes snes gb gbc gba n64 mastersystem megadrive segacd pcengine pcenginecd psx atari2600 arcade mame)
+# com --so-nativos, arquivos do repositório que só servem aos emuladores e não são copiados
+PULAR=""
+[ $SO_NATIVOS = 0 ] || PULAR='^opt/btv9/(n64\.sh|mame2003plus\.txt)$|^\.config/retroarch/config/(remaps/)?(Beetle|FinalBurn|Gambatte|Genesis|MAME|Nestopia|PCSX|Snes9x|Stella|mGBA)'
 
 etapa() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 aviso() { printf '\033[33mAVISO:\033[0m %s\n' "$*" >&2; }
@@ -63,21 +71,25 @@ PACOTES=(
   # base do EmulationStation (o binário vem do GitHub; estas são as bibliotecas dele)
   libsdl2-2.0-0 libfreeimage3 libfreetype6 libcurl4t64 curl ca-certificates python3 unzip sudo
   alsa-utils network-manager plymouth plymouth-themes locales
-  # RetroArch e os núcleos que o Debian já tem
+  # RetroArch (também abre Cave Story e Quake, que são jogos nativos)
   retroarch retroarch-assets libretro-core-info
-  libretro-nestopia libretro-snes9x libretro-gambatte libretro-mgba libretro-genesisplusgx
   # bibliotecas do Lighthouse (Banjo-Kazooie), se você compilar ele
   libtinyxml2-11 libspdlog1.15 libfmt10 libsdl2-net-2.0-0 libzip5 libopengl0
   # bibliotecas do re3 e do reVC, se você compilar eles
   libopenal1 libmpg123-0t64
-  # bibliotecas do mupen64plus (Nintendo 64), se você compilar ele
-  libminizip1t64 libspeexdsp1 libpng16-16t64 libgles2
+  libpng16-16t64 libgles2
   # TV e mídia: Kodi direto na tela (YouTube, Netflix, Prime pelos complementos — docs/08-kodi.md)
   kodi kodi-inputstream-adaptive kodi-peripheral-joystick
   # CatTube (YouTube para TV), se você compilar ele: player, compositor mínimo e JS leve (qjs no lugar do Deno)
   mpv cage seatd wlr-randr quickjs
   # para compilar btv9-opaque.so, btv9-hold-exit e nec-remote (arquivos C, alguns segundos)
   gcc libc6-dev
+)
+[ $SO_NATIVOS = 1 ] || PACOTES+=(
+  # núcleos do RetroArch que o Debian já tem
+  libretro-nestopia libretro-snes9x libretro-gambatte libretro-mgba libretro-genesisplusgx
+  # bibliotecas do mupen64plus (Nintendo 64), se você compilar ele
+  libminizip1t64 libspeexdsp1
 )
 [ $MINIMO = 1 ] || PACOTES+=(
   dsda-doom freedoom
@@ -87,7 +99,7 @@ PACOTES=(
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 # Snes9x e Genesis Plus GX estão em non-free no Debian (o Armbian já vem com contrib e non-free ligados)
-apt-cache show libretro-snes9x >/dev/null 2>&1 || \
+[ $SO_NATIVOS = 1 ] || apt-cache show libretro-snes9x >/dev/null 2>&1 || \
   falha "o apt não acha libretro-snes9x: ative 'contrib non-free' em /etc/apt/sources.list.d/debian.sources (Components:) e rode de novo"
 apt-get install -y -q --no-install-recommends "${PACOTES[@]}"
 
@@ -114,6 +126,7 @@ for g in disk docker dialout; do id -nG "$USUARIO" | grep -qw "$g" && gpasswd -d
 copiar_arvore() {
   local src="$1" dst="$2" dono="$3" manter="${4:-}"
   ( cd "$src" && find . -type f ) | while IFS= read -r rel; do
+    if [ -n "$PULAR" ] && [[ "${rel#./}" =~ $PULAR ]]; then continue; fi
     local s="$src/${rel#./}" d="$dst/${rel#./}"
     if [ "$manter" = manter ] && [ -e "$d" ]; then continue; fi
     mkdir -p "$(dirname "$d")"
@@ -141,6 +154,22 @@ etapa "Copiando as configurações do EmulationStation e do RetroArch"
 # --reconfigurar troca tudo pelo padrão do repositório (o anterior fica como .antes-btv9)
 if [ $RECONF = 1 ]; then copiar_arvore "$FILES/home" "$CASA" "$USUARIO"
 else copiar_arvore "$FILES/home" "$CASA" "$USUARIO" manter; fi
+if [ $SO_NATIVOS = 1 ]; then
+  # tira do menu os sistemas emulados; o resto do arquivo (inclusive sistemas seus) fica como está
+  python3 -I - "$CASA/.emulationstation/es_systems.cfg" "${SISTEMAS_EMU[@]}" <<'PY'
+import re, shutil, sys
+arq, emu = sys.argv[1], set(sys.argv[2:])
+antes = open(arq, encoding="utf-8").read()
+def filtra(m):
+    nome = re.search(r"<name>\s*(.*?)\s*</name>", m[0])
+    return "" if nome and nome[1] in emu else m[0]
+depois = re.sub(r"[ \t]*<system>.*?</system>[ \t]*\n?", filtra, antes, flags=re.S)
+if depois != antes:
+    shutil.copy2(arq, arq + ".antes-so-nativos")
+    open(arq, "w", encoding="utf-8").write(depois)
+    print("sistemas emulados tirados do menu (o anterior ficou em es_systems.cfg.antes-so-nativos)")
+PY
+fi
 mkdir -p "$CASA/roms/saves" "$CASA/roms/states" "$CASA/.emulationstation/themes"
 rm -rf "$CASA/.emulationstation/themes/minui"
 cp -r "$REPO_DIR/theme/minui" "$CASA/.emulationstation/themes/minui"
@@ -163,7 +192,9 @@ rm -rf "$tmp_nec"
 # ---------------------------------------------------------------- núcleos libretro
 etapa "Baixando núcleos do RetroArch que o Debian não tem (buildbot do libretro)"
 LR=/usr/local/lib/libretro; mkdir -p "$LR"
-for c in pcsx_rearmed fbneo mame2003 mame2003_plus stella mednafen_pce_fast genesis_plus_gx nxengine tyrquake; do
+NUCLEOS=(nxengine tyrquake)   # Cave Story e Quake
+[ $SO_NATIVOS = 1 ] || NUCLEOS+=(pcsx_rearmed fbneo mame2003 mame2003_plus stella mednafen_pce_fast genesis_plus_gx)
+for c in "${NUCLEOS[@]}"; do
   if [ -f "$LR/${c}_libretro.so" ]; then echo "$c: já instalado ($(cat "$LR/$c.commit" 2>/dev/null || echo ?))"; continue; fi
   tmp=$(mktemp -d)
   if curl -fsSL --retry 2 --max-time 300 -o "$tmp/c.zip" "$CORES_URL/${c}_libretro.so.zip" && unzip -q "$tmp/c.zip" -d "$tmp"; then
@@ -246,10 +277,12 @@ fi
 mount "$CARD" 2>/dev/null || true
 if mountpoint -q "$CARD"; then
   echo "cartão montado: $(df -h "$CARD" | awk 'NR==2{print $2" total, "$4" livres"}')"
-  for s in nes snes gb gbc gba n64 mastersystem megadrive segacd pcengine pcenginecd psx atari2600 arcade mame doom bios nativos; do
-    mkdir -p "$CARD/$s"
-  done
-  [ -f "$CARD/LEIA-ME.txt" ] || cp "$FILES/cartao/LEIA-ME.txt" "$CARD/LEIA-ME.txt"
+  mkdir -p "$CARD/doom" "$CARD/bios" "$CARD/nativos"
+  if [ $SO_NATIVOS = 0 ]; then
+    for s in "${SISTEMAS_EMU[@]}"; do mkdir -p "$CARD/$s"; done
+    # o LEIA-ME explica as pastas dos emuladores
+    [ -f "$CARD/LEIA-ME.txt" ] || cp "$FILES/cartao/LEIA-ME.txt" "$CARD/LEIA-ME.txt"
+  fi
   # Freedoom (pacote do Debian, licença BSD)
   for w in /usr/share/games/doom/freedoom1.wad /usr/share/games/doom/freedoom2.wad; do
     [ -f "$w" ] && [ ! -f "$CARD/doom/$(basename "$w")" ] && cp "$w" "$CARD/doom/"

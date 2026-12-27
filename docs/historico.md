@@ -575,3 +575,20 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   `OnFailure=` dispara na primeira queda, e não depois da quinta.
 - **Volume:** a placa de som aparece depois do menu, e o `alsa-restore` repõe o volume salvo por último. Por isso ele é acertado
   antes de abrir cada atalho, e não ao iniciar.
+
+## 2026-12-27 — VitaU2: Need for Speed Underground 2
+
+- Pedido: tentar o VitaU2, feito para o PS Vita. O jogo usa poucas funções do sistema do Vita (~60 de vídeo), então saiu mais barato
+  imitar o Vita (`build/vitau2/`) do que reescrever o desenho. Uso, números e o que falta testar em
+  [05-jogos-nativos.md](05-jogos-nativos.md#need-for-speed-underground-2-vitau2).
+- **De 20–25 para 26–30 quadros/s em 720p**, com: OpenGL numa thread própria; vértices parados guardados na placa
+  (a escrita do jogo é percebida com `mprotect`); shaders mais curtos para a cidade; brilho em metade da resolução; última cena
+  desenhada direto na tela.
+- **Textura relida da placa:** sem o filtro definido antes do `glTexImage2D`, o Mesa erra o número de níveis e refaz a textura.
+- **Sem ganho:** `mesa_glthread` e mais áreas de trabalho no lima (`LIMA_CTX_NUM_PLB` 4 e 16). O limite é a placa: ~34 ms por quadro
+  em 720p.
+- **Trava de 30:** contar as atualizações da TV (`DRM_IOCTL_WAIT_VBLANK`) dá ritmo parelho. O jogo avisa quando está no mundo;
+  os menus ficam livres.
+- **Botão Xbox:** ao voltar da corrida o jogo se reabre por `/proc/self/exe`, e o processo passava a se chamar `exe`. O nome é fixado
+  ao abrir, senão o `btv9-hold-exit` não o acharia.
+- **exFAT não aceita `:`** no nome, e o jogo procura `ux0:data`: é um atalho simbólico na pasta do programa.

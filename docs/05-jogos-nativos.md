@@ -16,6 +16,7 @@ da linha do jogo ou escreva uma. O instalador só deixa os que estão instalados
 | **GTA 2** | gta2_re nativo (SDL2 + OpenGL ES 2) | freeware (Rockstar Classics, 2004), baixado | 30 ticks/s, ~58 fps |
 | **Crash: The Wrath of Cortex** (protótipo) | NuWorld (renderizador OpenGL 2.1 próprio) | **sua cópia do jogo** (ISO de PS2) | 34–60 fps em 640x360, 16:9 |
 | **Tomb Raider 1, 2 e 3** | OpenLara (OpenGL ES 2) | **sua cópia do jogo** (PC ou PS1) | 60 fps em 720p (medido numa fase do primeiro) |
+| **Need for Speed Underground 2** (experimental) | VitaU2 (OpenGL ES 2) | **sua cópia do jogo** (PC, versão 1.2) | 30 fps travados em 960x540; menus a 60 |
 | **re3** | re3 (OpenGL ES 2) | **sua cópia do jogo** (PC) | 30 fps em 640x360 |
 | **reVC** | reVC (OpenGL ES 2) | **sua cópia do jogo** (PC) | 30 fps em 640x360 |
 
@@ -128,6 +129,34 @@ O patch `build/patches/jogos/openlara/openlara-btv9.patch`:
   iluminação em `High` para 55–60. Ficam travadas a água acima de `Low` (o driver não desenha em textura de meia
   precisão) e as sombras em `High` (mais pesadas que `Medium`; não foram medidas);
 - lê os gatilhos LT e RT do controle.
+
+## Need for Speed Underground 2 (VitaU2)
+
+O [VitaU2](https://github.com/badgerfromhell/VitaU2) (GPL-3) é um motor aberto, em Rust, que lê os arquivos do jogo de PC. Foi feito
+para o PS Vita; aqui ele roda sobre uma camada própria (`build/vitau2/`, também GPL-3) que troca o sistema do Vita por OpenGL ES 2,
+SDL2 e FreeType. É uma experiência: funciona, mas foi pouco jogado. Compile e instale com:
+
+```bash
+export BTV9_HOST=root@IP-DO-APARELHO
+build/build-vitau2.sh --deploy                         # ~10 min na primeira vez; instala em /opt/btv9/nfsu2
+build/build-vitau2.sh --mapas "PASTA-DO-JOGO"          # prepara os mapas em work/build/vitau2/NFSU2PORT (~1,4 GB)
+```
+
+`PASTA-DO-JOGO` é a **sua** cópia instalada no PC, na versão 1.2 (a que tem `TRACKS`, `CARS`, `GLOBAL`...). No cartão ficam duas pastas
+(~3 GB), que o jogo procura sem diferenciar maiúsculas:
+
+- `nativos/nfsu2/data/nfsu2`: os arquivos do jogo;
+- `nativos/nfsu2/data/NFSU2PORT`: os mapas preparados. Os perfis salvos também vão para lá, em `save`.
+
+Depois, `sudo ./install.sh` para o lançador aparecer. No aparelho:
+
+- **Controles:** A acelera, X freia, Start pausa. Os gatilhos só funcionam trocando nas opções do jogo. Vale o primeiro controle ligado.
+- **Resolução e trava:** 960x540 com 30 quadros/s nas corridas e na cidade, um a cada duas atualizações da TV; menus a 60. No
+  lançador, `BTV9_RENDER=1280x720` e `BTV9_LOCK=0` mudam isso (em 720p a corrida fica em 26–30).
+- **Medido:** circuito 29–30, cidade 30, drift 28–30, apresentação antes da corrida 26–28, garagem 40–47 (sem trava), ~320 MB de RAM.
+  Numa sessão de 4,5 min em 720p, o processador ficou em 80–83 °C e perdeu velocidade; em 540p, 73 °C numa corrida curta.
+- **Contador de fps:** saiu do canto; volta em `Status lines: Full`, nas opções.
+- **Não testado:** terminar uma corrida, tela dividida, rede e uma volta longa pela cidade.
 
 ## GTA 2
 

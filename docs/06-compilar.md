@@ -32,6 +32,7 @@ export BTV9_WORK=~/btv9-work             # opcional: onde ficam fontes e compila
 | `build/build-re3.sh PASTA [--deploy]` | re3, a partir da sua pasta dele (o script não baixa), em `/opt/btv9/re3`; `--rollback` volta |
 | `build/build-revc.sh PASTA [--deploy]` | reVC, do mesmo jeito, em `/opt/btv9/revc`; `--rollback` volta |
 | `build/build-nuworld.sh [--deploy]` | protótipo do Crash: The Wrath of Cortex (NuWorld) em `/opt/btv9/nuworld`; baixa o ramo [`btv9-gl21`](https://github.com/victorgmbraga/crashwoc-nuworld-wasm/tree/btv9-gl21) para `work/src/nuworld` se ele não estiver lá |
+| `build/build-vitau2.sh [--deploy\|--mapas PASTA]` | VitaU2 (Need for Speed Underground 2) em `/opt/btv9/nfsu2`; `--mapas` prepara os mapas da sua cópia do jogo (ver [05-jogos-nativos.md](05-jogos-nativos.md#need-for-speed-underground-2-vitau2)) |
 | `build/build-nuvio.sh [--deploy\|--rollback]` | Nuvio (filmes e séries com complementos do Stremio) em `/opt/btv9/nuvio`, com libmpv e libavcodec próprias (ver [11-nuvio.md](11-nuvio.md)) |
 | `build/build-mupen64plus.sh [--deploy]` | Nintendo 64: mupen64plus 2.6.0 em `/opt/btv9/mupen64plus` (recompilador ARM64, vídeo Rice GLES2 + patch 4:3, RSP HLE, sem Vulkan) |
 

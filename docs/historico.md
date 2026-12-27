@@ -530,3 +530,15 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   [LEIA-ME](../build/patches/jogos/revc/LEIA-ME.md).
 - **O re3 não precisa do limite:** reserva até 290 MB, mas só usa 55, mesmo depois de 9 km na mesma ilha.
 - **Não repetir:** ler `/sys/kernel/debug/regmap/dummy-ao-secure*/registers`. O aparelho sumiu da rede durante essa leitura.
+
+## 2026-12-26/27 — Nuvio
+
+- Pedido: um app no estilo do Stremio. **Descartados:** o Stremio oficial (GTK 4.20; o Debian 13 tem o 4.18), o Nuvio Desktop
+  (Kotlin, só x86), o Stremio Native (OpenGL 3.3) e o StremNX (OpenGL 3). Ficou o Nuvio Legacy, em C com SDL2 e GLES 2.
+- Do jeito que vem, fazia 7 a 10 quadros/s em 1080p. O peso era o cálculo por pixel dos degradês. Com os shaders reescritos,
+  chegou a 60 em 720p, mas a ~30 em 1080p: a interface ficou em 720p, e o vídeo, em 1080p num plano separado.
+- **HEVC no decodificador:** a trava no fim do vídeo, que deixou o HEVC do Kodi na CPU, é contornada com uma espera limitada a 1 s
+  no libavcodec. A mesma correção pode servir para o Kodi; não foi testada.
+- **Memória de vídeo:** guardar os quadros importados entre um vídeo e outro esgotava o CMA por volta do sexto. Agora são soltos
+  ao parar, ao saltar e ao trocar de formato: 12 vídeos seguidos sem erro.
+- Uso, números e limites em [11-nuvio.md](11-nuvio.md).

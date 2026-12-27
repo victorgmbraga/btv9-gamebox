@@ -1,0 +1,1408 @@
+diff --git a/src/addons.c b/src/addons.c
+index 0f91c9e..6c3e58f 100644
+--- a/src/addons.c
++++ b/src/addons.c
+@@ -1,5 +1,6 @@
+ #include "addons.h"
+ #include "plugins.h"
++#include "dados.h"
+ #include "idbase.h"
+ #include "armids.h"
+ #include "idcanal.h"
+@@ -479,8 +480,14 @@ static int carregarSemTrava(const char *dirArte) {
+   char caminho[600], linha[NV_ADDON_URL_MAX + 256];
+   FILE *f;
+   addons_marcar_da_conta(0);
+-  snprintf(caminho, sizeof caminho, "%s/addons.txt", dirArte ? dirArte : ".");
+-  f = fopen(caminho, "r");
++#ifdef NV_BTV9
++  // A lista do dono fica com os dados dele (600), fora do pacote: a URL leva a
++  // chave do servico.
++  f = dados_caminho(caminho, sizeof caminho, "addons.txt") ? fopen(caminho, "r") : NULL;
++  if (!f)
++#endif
++  { snprintf(caminho, sizeof caminho, "%s/addons.txt", dirArte ? dirArte : ".");
++    f = fopen(caminho, "r"); }
+   if (!f) { printf("[addons] sem %s\n", caminho); return 0; }
+   addons_lista_travar();
+   nAddon = 0;
+diff --git a/src/app.c b/src/app.c
+index 5ce7e1b..7fc7996 100644
+--- a/src/app.c
++++ b/src/app.c
+@@ -3728,6 +3728,11 @@ int app_iniciar(const char *dirArte) {
+ #ifdef NV_LINUX_DESKTOP
+   const char *preview = getenv("NUVIO_UI_PREVIEW");
+   uiPreview = preview && !strcmp(preview, "1");
++#ifdef NV_BTV9
++  // Compilacao sem as chaves do servidor: nao ha login possivel, o aparelho
++  // usa a lista de addons e o historico locais.
++  if (!NV_SUPABASE_URL[0]) uiPreview = 1;
++#endif
+ #endif
+   arranque_etapa("app_iniciar/ajustes_recursos");
+   ajustes_recursos(dirArte);
+@@ -3815,7 +3820,7 @@ int app_iniciar(const char *dirArte) {
+ #ifdef NV_LINUX_DESKTOP
+   if (uiPreview) {
+     tela = TELA_HOME;
+-    printf("[linux] UI preview: no account sync or video playback\n");
++    printf("[linux] modo local: sem conta nem sincronizacao\n");
+   } else
+ #endif
+   if (sessao_logada()) {
+@@ -5243,7 +5248,9 @@ void app_atualizar(float dt, Uint32 agora) {
+     // nenhum outro cartao de primeira vez esta aberto. Chamada a cada quadro:
+     // a agenda (atualizacao_agenda_vence) decide se ja e hora de reconsultar
+     // (~6 h), e nunca com o mini player tocando.
++#ifndef NV_BTV9   // o cartao oferece pacotes de TV Samsung e LG
+     if (!player_mini_ativo()) atualizacao_verificar();
++#endif
+     if (!registro_aberto() && !sintro_aberto() && !novidades_aberto() &&
+         !novidades11_aberto() && !novidades12_aberto() && !novidades13_aberto() && !novidades131_aberto() && !novidades132_aberto() && !novidades133_aberto() && !novidades142_aberto() && !novidades148_aberto() && !novidades170_aberto() && !novidades180_aberto() && !novidades20_aberto() && !pipintro_aberto())
+       atualizacao_mostrar_se_houver();
+@@ -7150,7 +7157,11 @@ static void desenharTelas(Uint32 agora) {
+ #ifdef NV_TOUCH_UI
+     if (telefoneui_ativo()) { CAMADA_SE(central_aberta()); }
+ #endif
+-    central_desenhar(agora); plrilha_desenhar(agora);
++    central_desenhar(agora);
++#ifdef NV_BTV9
++    { extern void btv9_volume_no_player(Uint32); btv9_volume_no_player(agora); }
++#endif
++    plrilha_desenhar(agora);
+     if (episodios_aberto() && sinopse_aberta()) sinopse_desenhar();
+   }
+   gfx_osd_mult = 1.0f;
+diff --git a/src/gfx.c b/src/gfx.c
+index 407c8c6..ea584ae 100644
+--- a/src/gfx.c
++++ b/src/gfx.c
+@@ -404,6 +404,10 @@ static const char *FS_CABECA =
+   // inteiro, entao todo fragmento toma o mesmo lado.
+   "uniform float uLeve;\n"
+   "uniform float uDither;\n"
++#ifdef NV_BTV9
++  // Mali-450: sem ruido nos degrades (custa instrucoes em toda passada cheia).
++  "vec4 nv_dither(vec3 c, float a){ return vec4(c, a); }\n"
++#else
+   "vec4 nv_dither(vec3 c, float a){\n"
+   "  if (uDither == 0.0) return vec4(c, a);\n"
+   "  float n = ((uLeve > 0.5 ? nv_ruido_leve() : nv_ruido()) - 0.5) * (uDither / 255.0);\n"
+@@ -413,6 +417,7 @@ static const char *FS_CABECA =
+   "  float ad = (a > 0.0 && a < 1.0) ? clamp(a + 2.0*n, 0.0, 1.0) : a;\n"
+   "  return vec4(clamp(c + n / max(a, 0.004), 0.0, 1.0), ad);\n"
+   "}\n"
++#endif
+   // uAlt = altura do rect em PIXELS DO ALVO. O SDF mede em fracao da altura,
+   // entao 1 px la e 1/uAlt; e o que deixa a rampa da borda com 1 px em
+   // qualquer tamanho (ver borda() em FS_SDF).
+@@ -1761,6 +1766,133 @@ static GLuint compila(GLenum tipo, const char *src) {
+ // (o fragment shader mais pesado) so no primeiro desenho dele, porque numa
+ // Mali-G52 sem cache o link de todos juntos segurava a tela preta por 12 s e
+ // quem desligou o vidro (o padrao) nunca o desenha.
++#ifdef NV_BTV9
++// SHADERS DO BTV9 (Amlogic S905X, Mali-450 com Lima, 3 nucleos de pixel).
++// A conta fecha em ~18 instrucoes por pixel a 60 q/s em 1080p, e os corpos de
++// FS_CORPO sozinhos passavam disso. Aqui tudo que e LINEAR na posicao (recorte
++// da arte, rampas, distancia aos lados) sai do vertice como varying; o
++// fragmento so limita e mistura. MEDIDO no aparelho em 26/12/2026.
++static const char *VS_BTV9 =
++  NV_GLSL_PREFIXO
++  "attribute vec2 aPos;\n"
++  "uniform vec4 uRect;\n"
++  "uniform vec2 uTela;\n"
++  "uniform float uMargem;\n"
++  "uniform vec4 uSub;\n"
++  "uniform vec4 uGiro;\n"
++  "uniform mediump float uAspect, uTexAsp, uRaio, uAlt, uFoco;\n"
++  "uniform mediump vec4 uVeu;\n"
++  "uniform highp vec2 uPar;\n"
++  "varying highp vec2 vUv;\n"
++  "varying highp vec2 vCob;\n"    // coordenada da textura, ja recortada
++  "varying highp vec4 vQ;\n"      // distancia aos quatro lados, em pixels
++  "varying highp vec3 vR;\n"      // rampas (xy) e o termo da borda (z)
++  "varying mediump vec3 vCorV;\n"
++  "%s"
++  "void main(){\n"
++  "  vec2 a = mix(uSub.xy, uSub.zw, aPos);\n"
++  "  vec2 sg = mix(-step(uSub.xy, vec2(0.0)), step(vec2(1.0), uSub.zw), aPos);\n"
++  "  vec2 e = sg * uMargem * step(0.5, min(uRect.z, uRect.w));\n"
++  "  vUv = a + e / max(uRect.zw, vec2(0.5));\n"
++  "  vec2 p = uRect.xy + a * uRect.zw + e;\n"
++  "  vec2 dg = p - uGiro.zw;\n"
++  "  p = uGiro.zw + vec2(dg.x*uGiro.x - dg.y*uGiro.y, dg.x*uGiro.y + dg.y*uGiro.x);\n"
++  "  gl_Position = vec4(p.x/uTela.x*2.0-1.0, 1.0-p.y/uTela.y*2.0, 0.0, 1.0);\n"
++  "  vCob = vUv; vR = vec3(0.0); vCorV = vec3(0.0);\n"
++  // Borda: vQ = |p| - b nos dois sentidos, em pixels; exata em fp16 junto da
++  // borda, que e onde importa. Sem raio, vR.z = 1 e a borda e o proprio quad.
++  // (Sem `if`: o processador de vertices da Utgard nao tem desvio.)
++  "  float rs = step(0.0001, uRaio);\n"
++  "  float al = mix(1.0, uAlt, rs);\n"
++  "  vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0) * al;\n"
++  "  vec2 b = (vec2(0.5*uAspect, 0.5) - uRaio) * al;\n"
++  "  vQ = vec4(q - b, -q - b);\n"
++  "  vR.z = mix(1.0, 0.5 + uRaio * al, rs);\n"
++  "#ifdef B_COVER\n"
++  "  float ra = uAspect / max(uTexAsp, 0.01);\n"
++  "  vec2 k = mix(vec2(1.0), vec2(min(ra, 1.0), min(1.0 / ra, 1.0)), step(0.01, uTexAsp));\n"
++  "  vCob = (vUv - 0.5) * k + 0.5;\n"
++  "#endif\n"
++  "#ifdef B_CARD\n"
++  // Veu da base: a curva do FS_CORPO vira uma reta so (vR.x = quanto escurece).
++  "  float vn = mix(0.06 + vUv.y * 1.05, (vUv.y - 0.60) * 1.6, step(uVeu.x, -1.5));\n"
++  "  float vp = uVeu.y * (1.0 - (1.0 - vUv.y) / max(uVeu.x, 0.001));\n"
++  "  vR.x = mix(vp, vn, step(uVeu.x, -0.001));\n"
++  "  vR.y = (0.66 - vUv.x) * 2.7777778;\n"
++  "#endif\n"
++  "#ifdef B_HERO\n"
++  "  vR.xy = vec2(1.0 - vUv.x / 0.45, (vUv.y - 0.82) / 0.18);\n"
++  "#endif\n"
++  "#ifdef B_CHEIO\n"
++  "  vR.xy = vec2((1.0 - vUv.x / 0.65) * 1.6, (vUv.y - 0.64) / 0.30);\n"
++  "#endif\n"
++  "#ifdef B_DETALHE\n"
++  "  vR.xy = vec2(1.0 - vUv.x / 0.82, (vUv.y - 0.70) * 3.0666667);\n"
++  "#endif\n"
++  "#ifdef B_SNAP\n"
++  "  vCob.y = mix(vUv.y, 1.0 - vUv.y, step(0.5, uPar.y));\n"
++  "#endif\n"
++  "#ifdef B_SOCIAL\n"
++  // O fundo social nos quatro cantos; o meio e a interpolacao deles.
++  "  { vec2 s = vUv;\n"
++  "    float g = 1.0-smoothstep(0.0,0.95,length((s-vec2(0.88,0.18))*vec2(1.0,1.25)));\n"
++  "    vCorV = mix(vec3(0.105,0.065,0.095),vec3(0.40,0.14,0.18),g);\n"
++  "    vCorV = mix(vCorV,vec3(0.047,0.045,0.055),smoothstep(0.44,1.0,s.y)); }\n"
++  "#endif\n"
++  "}\n";
++
++static const char *FS_BTV9 =
++  "varying highp vec2 vCob;\n"
++  "varying highp vec4 vQ;\n"
++  "varying highp vec3 vR;\n"
++  "varying mediump vec3 vCorV;\n"
++  "float bordaV(){ vec2 q = max(max(vQ.xy, vQ.zw), 0.0); return clamp(vR.z - length(q), 0.0, 1.0); }\n";
++
++// Devolve o corpo do fragmento e, em `def`, o que o vertice precisa calcular.
++// NULL = o modo segue com o shader de sempre.
++static const char *corpoBtv9(int m, const char **def) {
++  switch (m) {
++  case GFX_CARD: case GFX_CARD_HERO:
++    *def = "#define B_COVER\n#define B_CARD\n";
++    return "#ifdef HERO_CARD\n"
++      "uniform vec4 uHeroiVeu;\n"
++      "#endif\n"
++      "void main(){\n"
++      "  vec3 c = texture2D(uTex, vCob).rgb * (0.8 + 0.2*uFoco) * clamp(1.0 - vR.x, 0.05, 1.0);\n"
++      "#ifdef HERO_CARD\n"
++      "  c = mix(c, uHeroiVeu.rgb, clamp(vR.y, 0.0, 1.0) * uHeroiVeu.a);\n"
++      "#endif\n"
++      "  gl_FragColor = vec4(c, bordaV() * uCor.a);\n"
++      "}\n";
++  case GFX_COR:
++    *def = "";
++    return "void main(){ gl_FragColor = vec4(uCor.rgb, uCor.a * bordaV()); }\n";
++  case GFX_HERO: case GFX_HERO_CHEIO: case GFX_DETALHE:
++    *def = m == GFX_HERO ? "#define B_COVER\n#define B_HERO\n"
++         : m == GFX_HERO_CHEIO ? "#define B_COVER\n#define B_CHEIO\n" : "#define B_COVER\n#define B_DETALHE\n";
++    // uPar.x > 0.5 = so a rampa (veu sobre o video): a cor e o fundo e o alfa, a rampa.
++    return m == GFX_DETALHE
++      ? "void main(){\n"
++        "  vec2 r = clamp(vR.xy, 0.0, 1.0);\n"
++        "  float a = max(r.x, r.y) * uFoco;\n"
++        "  gl_FragColor = vec4(mix(texture2D(uTex, vCob).rgb, uFundo, max(a, uPar.x)), uCor.a * max(a, 1.0 - uPar.x));\n"
++        "}\n"
++      : "void main(){\n"
++        "  vec2 r = clamp(vR.xy, 0.0, 1.0);\n"
++        "  float a = max(r.x, r.y);\n"
++        "  gl_FragColor = vec4(mix(texture2D(uTex, vCob).rgb, uFundo, max(a, uPar.x)), uCor.a * max(a, 1.0 - uPar.x));\n"
++        "}\n";
++  case GFX_SNAP:
++    *def = "#define B_SNAP\n";
++    return "void main(){ gl_FragColor = vec4(mix(texture2D(uTex, vCob).rgb, uCor.rgb, uFoco), uCor.a); }\n";
++  case GFX_SOCIAL:
++    *def = "#define B_SOCIAL\n";
++    return "void main(){ gl_FragColor = vec4(vCorV, uCor.a); }\n";
++  }
++  return NULL;
++}
++#endif
++
+ static GLuint vsProg;
+ static int progMontar(int m) {
+   GLuint vs = vsProg;
+@@ -1769,6 +1901,16 @@ static int progMontar(int m) {
+            FS_CABECA, m == GFX_CARD_HERO ? "#define HERO_CARD\n" : "",
+            PRECISA[m].sdf ? FS_SDF : "", PRECISA[m].cover ? FS_COVER : "",
+            FS_CORPO[m == GFX_CARD_HERO ? GFX_CARD : m]);
++#ifdef NV_BTV9
++  { const char *def = "", *corpo = corpoBtv9(m, &def);
++    if (corpo) {
++      char vfonte[6000];
++      snprintf(vfonte, sizeof vfonte, VS_BTV9, def);
++      vs = compila(GL_VERTEX_SHADER, vfonte);
++      snprintf(fonte, sizeof fonte, "%s%s%s%s", FS_CABECA,
++               m == GFX_CARD_HERO ? "#define HERO_CARD\n" : "", FS_BTV9, corpo);
++    } }
++#endif
+   GLuint p = glCreateProgram();
+   glAttachShader(p, vs);
+   glAttachShader(p, compila(GL_FRAGMENT_SHADER, fonte));
+diff --git a/src/gpunivel.c b/src/gpunivel.c
+index e986d9a..ad2b5c7 100644
+--- a/src/gpunivel.c
++++ b/src/gpunivel.c
+@@ -346,7 +346,7 @@ void gpun_iniciar(int w, int h) {
+ #endif
+ #endif
+   ptv_definir_gpu_fraca(ptv_gpu_fraca(renderer));
+-#ifdef NV_TPK
++#if defined(NV_TPK) || defined(NV_LINUX_DESKTOP)
+   ptv_definir_gpu_utgard(ptv_gpu_utgard(renderer));   // #286: mip na CPU e heroi de 960
+ #endif
+   chave = djb2(tizen, djb2(modelo, djb2(versaoGl, djb2(renderer, 5381))));
+diff --git a/src/home.c b/src/home.c
+index 61d12e3..edc12b2 100644
+--- a/src/home.c
++++ b/src/home.c
+@@ -2675,7 +2675,7 @@ static void home_evento_(const SDL_Event *e) {
+ 
+   if (e->type != SDL_KEYDOWN) return;
+   SDL_Keycode k = e->key.keysym.sym;
+-#if defined(__APPLE__) || defined(NV_LINUX_DESKTOP)
++#if defined(__APPLE__) || (defined(NV_LINUX_DESKTOP) && !defined(NV_BTV9))
+   // Rodando no Mac, o Back na home NAO fecha: fechar a janela no meio de um
+   // teste custa recompilar e reabrir. No aparelho ele sai do app, como deve.
+   if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE) return;
+diff --git a/src/kmsvideo.c b/src/kmsvideo.c
+new file mode 100644
+index 0000000..6b5fa60
+--- /dev/null
++++ b/src/kmsvideo.c
+@@ -0,0 +1,433 @@
++// PLANO DE VIDEO DO BTV9 (Amlogic S905X, DRM/KMS). Ver kmsvideo.h.
++//
++// O plano YUV do Meson fica ATRAS do plano da interface e o hardware mistura os
++// dois pelo alfa: e o mesmo modelo do app nas TVs (gfx_furo). Aqui mora tudo
++// que e DRM: importar o quadro do decodificador, por no plano e devolver.
++//
++// UMA TROCA POR VBLANK. O DRM atomico aceita um commit por vez no mesmo CRTC.
++// Se a interface (SDL, fio principal) e o video (fio do mpv) trocassem cada um
++// por si, um atrasaria o outro e a interface cairia a metade. Por isso, com a
++// interface animando, o quadro do video fica na caixa (`prox`) e viaja no
++// MESMO commit do proximo SwapWindow: drmModePageFlip abaixo substitui o da
++// libdrm que o SDL chamaria. Com a interface parada, o fio do video troca o
++// plano dele sozinho.
++#ifdef NV_BTV9
++#define _GNU_SOURCE
++#include "kmsvideo.h"
++#include <GLES2/gl2.h>
++#include <dlfcn.h>
++#include <drm_fourcc.h>
++#include <errno.h>
++#include <pthread.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <time.h>
++#include <xf86drm.h>
++#include <xf86drmMode.h>
++
++#define MAX_FB 40
++#define MAX_COPIA 4
++
++typedef struct {
++  uint32_t fb;
++  int x0, y0, w, h;       // area util dentro do quadro
++  int dw, dh;             // tamanho de exibicao
++  void *ref;
++  void (*soltar)(void *);
++} Quadro;
++
++typedef struct { ino_t ino; uint32_t fb, handle[3]; int w, h; unsigned uso; } FbCache;
++typedef struct { uint32_t fb, handle; uint8_t *mapa; size_t tam; uint32_t passo; } Copia;
++
++static struct {
++  pthread_mutex_t m;
++  pthread_cond_t c;
++  int fd, modoW, modoH, pronto;
++  uint32_t crtc, primario, plano;
++  uint32_t pFb, vFb, vCrtc, vSx, vSy, vSw, vSh, vCx, vCy, vCw, vCh;
++  Quadro prox, tela, velho;
++  int dx, dy, dw, dh;            // destino, na tela de 1920x1080
++  int sx, sy, sw, sh;            // recorte pedido, em pixels do quadro (sw 0 = nenhum)
++  int mudou, ligado, visivel;
++  double flip, flipAntes;        // ultimos page flips da interface (ms)
++  KmsVideoStats st;
++} K = { .m = PTHREAD_MUTEX_INITIALIZER, .c = PTHREAD_COND_INITIALIZER, .fd = -1, .dw = 1920, .dh = 1080 };
++
++// Com `mCache` fechado (sempre antes de K.m). Um FB guardado prende a memoria do
++// decodificador: tem de sair ao parar, senao o proximo video nao acha os 256 MB
++// do CMA livres.
++static pthread_mutex_t mCache = PTHREAD_MUTEX_INITIALIZER;
++static FbCache cacheFb[MAX_FB];
++static Copia copia[MAX_COPIA];
++static int copiaW, copiaH, copiaProx;
++static uint32_t copiaFmt;
++static unsigned usoFb;
++
++static double agoraMs(void) {
++  struct timespec t;
++  clock_gettime(CLOCK_MONOTONIC, &t);
++  return t.tv_sec * 1000.0 + t.tv_nsec / 1e6;
++}
++
++static uint32_t prop(uint32_t obj, uint32_t tipo, const char *nome, uint64_t *valor) {
++  drmModeObjectProperties *ps = drmModeObjectGetProperties(K.fd, obj, tipo);
++  uint32_t id = 0;
++  for (uint32_t i = 0; ps && i < ps->count_props && !id; i++) {
++    drmModePropertyRes *p = drmModeGetProperty(K.fd, ps->props[i]);
++    if (p && !strcmp(p->name, nome)) { id = p->prop_id; if (valor) *valor = ps->prop_values[i]; }
++    drmModeFreeProperty(p);
++  }
++  drmModeFreeObjectProperties(ps);
++  return id;
++}
++
++int kmsvideo_iniciar(int fd) {
++  drmModeRes *res;
++  drmModePlaneRes *pl;
++  int indice = -1;
++  if (K.pronto) return 1;
++  K.fd = fd;
++  if (drmSetClientCap(fd, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1) || drmSetClientCap(fd, DRM_CLIENT_CAP_ATOMIC, 1)) {
++    printf("[kms] sem DRM atomico: %s\n", strerror(errno));
++    return 0;
++  }
++  res = drmModeGetResources(fd);
++  for (int i = 0; res && i < res->count_crtcs && indice < 0; i++) {
++    drmModeCrtc *c = drmModeGetCrtc(fd, res->crtcs[i]);
++    if (c && c->mode_valid) { indice = i; K.crtc = c->crtc_id; K.modoW = c->mode.hdisplay; K.modoH = c->mode.vdisplay; }
++    drmModeFreeCrtc(c);
++  }
++  drmModeFreeResources(res);
++  pl = indice >= 0 ? drmModeGetPlaneResources(fd) : NULL;
++  for (uint32_t i = 0; pl && i < pl->count_planes; i++) {
++    drmModePlane *p = drmModeGetPlane(fd, pl->planes[i]);
++    uint64_t tipo = 99;
++    int nv12 = 0;
++    if (p && (p->possible_crtcs & (1u << indice))) {
++      for (uint32_t f = 0; f < p->count_formats; f++) nv12 |= p->formats[f] == DRM_FORMAT_NV12;
++      prop(p->plane_id, DRM_MODE_OBJECT_PLANE, "type", &tipo);
++      if (tipo == DRM_PLANE_TYPE_PRIMARY && !K.primario) K.primario = p->plane_id;
++      if (tipo == DRM_PLANE_TYPE_OVERLAY && nv12 && !K.plano) K.plano = p->plane_id;
++    }
++    drmModeFreePlane(p);
++  }
++  drmModeFreePlaneResources(pl);
++  if (!K.primario || !K.plano) { printf("[kms] sem plano de video (crtc %d)\n", indice); return 0; }
++#define P(obj, nome) prop(obj, DRM_MODE_OBJECT_PLANE, nome, NULL)
++  K.pFb = P(K.primario, "FB_ID");
++  K.vFb = P(K.plano, "FB_ID");   K.vCrtc = P(K.plano, "CRTC_ID");
++  K.vSx = P(K.plano, "SRC_X");   K.vSy = P(K.plano, "SRC_Y");  K.vSw = P(K.plano, "SRC_W");  K.vSh = P(K.plano, "SRC_H");
++  K.vCx = P(K.plano, "CRTC_X");  K.vCy = P(K.plano, "CRTC_Y"); K.vCw = P(K.plano, "CRTC_W"); K.vCh = P(K.plano, "CRTC_H");
++#undef P
++  K.pronto = K.pFb && K.vFb && K.vCrtc && K.vSw && K.vCw;
++  printf("[kms] plano de video %u, interface %u, modo %dx%d%s\n", K.plano, K.primario, K.modoW, K.modoH,
++         K.pronto ? "" : " (faltam propriedades)");
++  fflush(stdout);
++  return K.pronto;
++}
++
++static void devolver(Quadro *q) {
++  if (q->ref && q->soltar) q->soltar(q->ref);
++  memset(q, 0, sizeof *q);
++}
++
++// Retangulos de fonte (16.16) e destino do quadro no plano.
++static void porQuadro(drmModeAtomicReq *r, const Quadro *q) {
++  double ex = K.modoW / 1920.0, ey = K.modoH / 1080.0;
++  double dx = K.dx, dy = K.dy, dw = K.dw, dh = K.dh;
++  double sx = q->x0, sy = q->y0, sw = q->w, sh = q->h;
++  if (K.sw > 0 && K.sh > 0) {
++    // O recorte vem no tamanho de exibicao; o quadro pode ter pixel nao quadrado.
++    double kx = (double)q->w / q->dw, ky = (double)q->h / q->dh;
++    sx += K.sx * kx; sy += K.sy * ky; sw = K.sw * kx; sh = K.sh * ky;
++    if (sx + sw > q->x0 + q->w) sw = q->x0 + q->w - sx;
++    if (sy + sh > q->y0 + q->h) sh = q->y0 + q->h - sy;
++  } else if (dw > 0 && dh > 0) {
++    // Sem recorte pedido, cabe inteiro no destino, com barras.
++    double ar = (double)q->dw / q->dh;
++    if (dw / dh > ar) { double n = dh * ar; dx += (dw - n) / 2; dw = n; }
++    else              { double n = dw / ar; dy += (dh - n) / 2; dh = n; }
++  }
++  drmModeAtomicAddProperty(r, K.plano, K.vFb, q->fb);
++  drmModeAtomicAddProperty(r, K.plano, K.vCrtc, K.crtc);
++  drmModeAtomicAddProperty(r, K.plano, K.vSx, (uint64_t)(sx * 65536));
++  drmModeAtomicAddProperty(r, K.plano, K.vSy, (uint64_t)(sy * 65536));
++  drmModeAtomicAddProperty(r, K.plano, K.vSw, (uint64_t)(sw * 65536));
++  drmModeAtomicAddProperty(r, K.plano, K.vSh, (uint64_t)(sh * 65536));
++  drmModeAtomicAddProperty(r, K.plano, K.vCx, (uint64_t)(int64_t)(int)(dx * ex));
++  drmModeAtomicAddProperty(r, K.plano, K.vCy, (uint64_t)(int64_t)(int)(dy * ey));
++  drmModeAtomicAddProperty(r, K.plano, K.vCw, (uint64_t)(dw * ex + 0.5));
++  drmModeAtomicAddProperty(r, K.plano, K.vCh, (uint64_t)(dh * ey + 0.5));
++}
++
++// Com K.m fechado. `fbUi` 0 = so o plano de video, esperando o vblank.
++static int trocar(uint32_t fbUi, uint32_t flags, void *user) {
++  drmModeAtomicReq *r = drmModeAtomicAlloc();
++  int novo = K.prox.fb != 0, e;
++  const Quadro *q = novo ? &K.prox : &K.tela;
++  int mostra = K.ligado && q->fb && K.dw > 0 && K.dh > 0;
++  if (!r) return -ENOMEM;
++  if (fbUi) drmModeAtomicAddProperty(r, K.primario, K.pFb, fbUi);
++  if (mostra) porQuadro(r, q);
++  else if (K.visivel) {
++    drmModeAtomicAddProperty(r, K.plano, K.vFb, 0);
++    drmModeAtomicAddProperty(r, K.plano, K.vCrtc, 0);
++  }
++  e = drmModeAtomicCommit(K.fd, r, flags, user);
++  drmModeAtomicFree(r);
++  if (e) {
++    static int avisos;
++    K.st.falhas++;
++    if (avisos++ < 8) { printf("[kms] commit (%s): %s\n", fbUi ? "junto" : "so video", strerror(-e)); fflush(stdout); }
++    if (novo) { devolver(&K.prox); pthread_cond_broadcast(&K.c); }
++    return e;
++  }
++  K.mudou = 0;
++  K.visivel = mostra;
++  if (novo) {
++    // O que estava na tela so sai dela neste vblank: fica em `velho` ate a
++    // troca seguinte, quando o commit garante que o anterior terminou.
++    devolver(&K.velho);
++    K.velho = K.tela;
++    K.tela = K.prox;
++    memset(&K.prox, 0, sizeof K.prox);
++    if (fbUi) K.st.juntos++; else K.st.sozinhos++;
++    pthread_cond_broadcast(&K.c);
++  }
++  return 0;
++}
++
++// Entra no lugar do drmModePageFlip da libdrm (o executavel vem antes na busca
++// de simbolos; o SDL do BTV9 e ligado direto na libdrm).
++__attribute__((visibility("default")))
++int drmModePageFlip(int fd, uint32_t crtc, uint32_t fb, uint32_t flags, void *user) {
++  static int (*real)(int, uint32_t, uint32_t, uint32_t, void *);
++  int e = 1;
++  if (!real) real = (int (*)(int, uint32_t, uint32_t, uint32_t, void *))dlsym(RTLD_NEXT, "drmModePageFlip");
++  // Interface lenta com video: a troca pendente prenderia o CRTC ate a GPU
++  // acabar o desenho, e o video cairia ao ritmo dela. Espera a GPU aqui fora.
++  if (K.visivel && agoraMs() - K.flip > 40) glFinish();
++  pthread_mutex_lock(&K.m);
++  K.flipAntes = K.flip; K.flip = agoraMs();
++  if (K.pronto && fd == K.fd && crtc == K.crtc && (K.prox.fb || K.mudou))
++    e = trocar(fb, DRM_MODE_PAGE_FLIP_EVENT | DRM_MODE_ATOMIC_NONBLOCK, user);
++  if (e) e = real(fd, crtc, fb, flags & ~(uint32_t)DRM_MODE_PAGE_FLIP_ASYNC, user);
++  pthread_mutex_unlock(&K.m);
++  return e;
++}
++
++static void fbSoltar(FbCache *f) {
++  if (f->fb) drmModeRmFB(K.fd, f->fb);
++  for (int n = 0; n < 3; n++) {
++    struct drm_gem_close c = { .handle = f->handle[n] };
++    if (c.handle && (n < 1 || c.handle != f->handle[0]) && (n < 2 || c.handle != f->handle[1]))
++      drmIoctl(K.fd, DRM_IOCTL_GEM_CLOSE, &c);
++  }
++  memset(f, 0, sizeof *f);
++}
++
++static int fbNaTela(uint32_t fb) { return fb && (fb == K.tela.fb || fb == K.velho.fb || fb == K.prox.fb); }
++
++// Solta os FBs que nao estao na tela.
++static void cacheSoltar(void) {
++  for (int i = 0; i < MAX_FB; i++)
++    if (cacheFb[i].fb && !fbNaTela(cacheFb[i].fb)) fbSoltar(&cacheFb[i]);
++}
++
++// O decodificador reusa uma duzia de buffers: cada um vira FB uma vez so. A
++// chave e o inode do dma-buf (o numero do fd se repete apos um seek).
++static uint32_t fbDoDmabuf(const struct mpv_btv9_quadro *q) {
++  struct stat s;
++  FbCache *vaga = NULL;
++  uint32_t h[4] = {0}, passo[4] = {0}, desl[4] = {0}, fb = 0;
++  uint64_t mod[4] = {0};
++  int comMod = q->modificador && q->modificador != DRM_FORMAT_MOD_INVALID;
++  if (fstat(q->fd[0], &s)) return 0;
++  for (int i = 0; i < MAX_FB; i++) {
++    FbCache *f = &cacheFb[i];
++    if (f->fb && f->ino == s.st_ino && f->w == q->w && f->h == q->h) { f->uso = ++usoFb; return f->fb; }
++    if (f->fb && f->ino == s.st_ino && !fbNaTela(f->fb)) fbSoltar(f);
++    if (!f->fb) { if (!vaga || vaga->fb) vaga = f; }
++    else if (!fbNaTela(f->fb) && (!vaga || (vaga->fb && f->uso < vaga->uso))) vaga = f;
++  }
++  if (!vaga) return 0;
++  if (vaga->fb) fbSoltar(vaga);
++  // Brilho e cor vem em dma-bufs separados no decodificador do Meson (NV12M).
++  for (int n = 0; n < q->planos; n++) {
++    if (drmPrimeFDToHandle(K.fd, q->fd[n], &vaga->handle[n])) {
++      printf("[kms] importar dmabuf: %s\n", strerror(errno)); fbSoltar(vaga); return 0;
++    }
++    h[n] = vaga->handle[n]; passo[n] = q->passo[n]; desl[n] = q->desloc[n]; mod[n] = q->modificador;
++  }
++  if (drmModeAddFB2WithModifiers(K.fd, q->w, q->h, q->fourcc, h, passo, desl, comMod ? mod : NULL, &fb,
++                                 comMod ? DRM_MODE_FB_MODIFIERS : 0)) {
++    printf("[kms] AddFB2 %dx%d %.4s mod=%llx: %s\n", q->w, q->h, (const char *)&q->fourcc,
++           (unsigned long long)q->modificador, strerror(errno));
++    fbSoltar(vaga);
++    return 0;
++  }
++  vaga->ino = s.st_ino; vaga->fb = fb; vaga->w = q->w; vaga->h = q->h; vaga->uso = ++usoFb;
++  return fb;
++}
++
++static void copiasSoltar(void) {
++  for (int i = 0; i < MAX_COPIA; i++) {
++    Copia *c = &copia[i];
++    if (c->mapa) munmap(c->mapa, c->tam);
++    if (c->fb) drmModeRmFB(K.fd, c->fb);
++    if (c->handle) { struct drm_mode_destroy_dumb d = { c->handle }; drmIoctl(K.fd, DRM_IOCTL_MODE_DESTROY_DUMB, &d); }
++    memset(c, 0, sizeof *c);
++  }
++  copiaW = copiaH = 0;
++}
++
++static int copiaCriar(Copia *c, int w, int h, uint32_t fmt) {
++  struct drm_mode_create_dumb d = { .width = (uint32_t)((w + 63) & ~63), .height = (uint32_t)(h * 3 / 2), .bpp = 8 };
++  struct drm_mode_map_dumb m = {0};
++  uint32_t hd[4] = {0}, passo[4] = {0}, desl[4] = {0};
++  if (drmIoctl(K.fd, DRM_IOCTL_MODE_CREATE_DUMB, &d)) return 0;
++  c->handle = d.handle; c->tam = d.size; c->passo = d.pitch;
++  m.handle = d.handle;
++  if (drmIoctl(K.fd, DRM_IOCTL_MODE_MAP_DUMB, &m)) return 0;
++  c->mapa = mmap(NULL, d.size, PROT_READ | PROT_WRITE, MAP_SHARED, K.fd, (off_t)m.offset);
++  if (c->mapa == MAP_FAILED) { c->mapa = NULL; return 0; }
++  hd[0] = hd[1] = d.handle; passo[0] = d.pitch; desl[1] = d.pitch * (uint32_t)h;
++  if (fmt == DRM_FORMAT_NV12) passo[1] = d.pitch;
++  else { hd[2] = d.handle; passo[1] = passo[2] = d.pitch / 2; desl[2] = desl[1] + d.pitch / 2 * (uint32_t)(h / 2); }
++  return drmModeAddFB2(K.fd, w, h, fmt, hd, passo, desl, &c->fb, 0) == 0;
++}
++
++// Quadro decodificado na CPU (HEVC, 10 bits convertido...): copia para um
++// buffer da tela.
++static uint32_t fbDaCopia(const struct mpv_btv9_quadro *q) {
++  int w = q->w & ~1, h = q->h & ~1;
++  Copia *c = NULL;
++  uint8_t *d;
++  if (copiaW != w || copiaH != h || copiaFmt != q->fourcc) {
++    if (fbNaTela(copia[0].fb) || fbNaTela(copia[1].fb) || fbNaTela(copia[2].fb) || fbNaTela(copia[3].fb)) {
++      // Formato novo com o antigo ainda na tela: tira o plano antes de soltar.
++      pthread_mutex_lock(&K.m);
++      devolver(&K.tela); trocar(0, 0, NULL); devolver(&K.velho);
++      pthread_mutex_unlock(&K.m);
++    }
++    copiasSoltar();
++    for (int i = 0; i < MAX_COPIA; i++)
++      if (!copiaCriar(&copia[i], w, h, q->fourcc)) {
++        printf("[kms] buffer de copia %dx%d: %s\n", w, h, strerror(errno));
++        copiasSoltar();
++        return 0;
++      }
++    copiaW = w; copiaH = h; copiaFmt = q->fourcc;
++  }
++  for (int i = 0; i < MAX_COPIA && !c; i++) {
++    Copia *t = &copia[(copiaProx + i) % MAX_COPIA];
++    if (!fbNaTela(t->fb)) { c = t; copiaProx = (int)(t - copia) + 1; }
++  }
++  if (!c) return 0;
++  d = c->mapa;
++  for (int y = 0; y < h; y++) memcpy(d + (size_t)y * c->passo, q->mem[0] + (size_t)y * q->passo[0], (size_t)w);
++  d += (size_t)c->passo * h;
++  if (q->fourcc == DRM_FORMAT_NV12) {
++    for (int y = 0; y < h / 2; y++) memcpy(d + (size_t)y * c->passo, q->mem[1] + (size_t)y * q->passo[1], (size_t)w);
++  } else {
++    for (int p = 1; p < 3; p++) {
++      for (int y = 0; y < h / 2; y++)
++        memcpy(d + (size_t)y * (c->passo / 2), q->mem[p] + (size_t)y * q->passo[p], (size_t)w / 2);
++      d += (size_t)(c->passo / 2) * (h / 2);
++    }
++  }
++  return c->fb;
++}
++
++static void mostrar(void *ctx, const struct mpv_btv9_quadro *q, void *ref, void (*soltar)(void *)) {
++  Quadro n = { .x0 = q->x0, .y0 = q->y0, .w = q->x1 - q->x0, .h = q->y1 - q->y0,
++               .dw = q->d_w, .dh = q->d_h, .ref = ref, .soltar = soltar };
++  double t0 = agoraMs(), t;
++  static int semCarona;
++  static double soloAte;
++  (void)ctx;
++  if (n.dw < 1 || n.dh < 1) { n.dw = n.w; n.dh = n.h; }
++  pthread_mutex_lock(&mCache);
++  n.fb = !K.pronto || !K.ligado ? 0 : q->dmabuf ? fbDoDmabuf(q) : fbDaCopia(q);
++  if (!q->dmabuf) { soltar(ref); n.ref = NULL; }
++  if (!n.fb) { K.st.perdidos++; pthread_mutex_unlock(&mCache); if (n.ref) soltar(n.ref); return; }
++
++  pthread_mutex_lock(&K.m);
++  pthread_mutex_unlock(&mCache);
++  if (!K.ligado) { devolver(&n); pthread_mutex_unlock(&K.m); return; }
++  if (K.prox.fb) { devolver(&K.prox); K.st.perdidos++; }
++  K.prox = n;
++  t = agoraMs();
++  // Interface trocando: a carona sai em ate um quadro. Nao vale exigir que ela
++  // esteja a 60 q/s: trocando cada um por si, os dois tomam o vblank um do outro
++  // e ficam presos em 30. Abaixo de 25 a interface e lenta de verdade e o video
++  // vai sozinho; tambem por 1 s se a carona falha varias vezes seguidas.
++  if (t - K.flip < 40 && K.flip - K.flipAntes < 40 && t >= soloAte) {
++    struct timespec ate;
++    clock_gettime(CLOCK_REALTIME, &ate);
++    ate.tv_nsec += 24 * 1000000L;
++    if (ate.tv_nsec >= 1000000000L) { ate.tv_nsec -= 1000000000L; ate.tv_sec++; }
++    while (K.prox.fb && pthread_cond_timedwait(&K.c, &K.m, &ate) == 0) { }
++    if (!K.prox.fb) semCarona = 0;
++    else if (++semCarona >= 8) { semCarona = 0; soloAte = t + 1000; }
++  }
++  if (K.prox.fb) trocar(0, 0, NULL);
++  K.st.quadros++;
++  t = agoraMs() - t0;
++  K.st.somaMs += t;
++  if (t > K.st.piorMs) K.st.piorMs = t;
++  pthread_mutex_unlock(&K.m);
++}
++
++// Formato novo ou fim: larga o que esta na caixa. O quadro da tela fica ate o
++// proximo (seek nao pisca) ou ate kmsvideo_ligar(0).
++static void limpar(void *ctx) {
++  (void)ctx;
++  pthread_mutex_lock(&mCache);
++  pthread_mutex_lock(&K.m);
++  devolver(&K.prox);
++  cacheSoltar();
++  pthread_cond_broadcast(&K.c);
++  pthread_mutex_unlock(&K.m);
++  pthread_mutex_unlock(&mCache);
++}
++
++static const struct mpv_btv9_saida SAIDA = { NULL, mostrar, limpar };
++const struct mpv_btv9_saida *kmsvideo_saida(void) { return &SAIDA; }
++
++void kmsvideo_ligar(int sim) {
++  pthread_mutex_lock(&mCache);
++  pthread_mutex_lock(&K.m);
++  K.ligado = sim != 0;
++  if (!sim) {
++    devolver(&K.prox);
++    if (K.visivel) trocar(0, 0, NULL);   // espera o vblank: depois dele nada mais e lido
++    devolver(&K.tela); devolver(&K.velho);
++    cacheSoltar();
++    copiasSoltar();
++    pthread_cond_broadcast(&K.c);
++  } else memset(&K.st, 0, sizeof K.st);
++  pthread_mutex_unlock(&K.m);
++  pthread_mutex_unlock(&mCache);
++}
++
++void kmsvideo_janela(int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh) {
++  pthread_mutex_lock(&K.m);
++  if (K.sx != sx || K.sy != sy || K.sw != sw || K.sh != sh || K.dx != dx || K.dy != dy || K.dw != dw || K.dh != dh) {
++    K.sx = sx; K.sy = sy; K.sw = sw; K.sh = sh;
++    K.dx = dx; K.dy = dy; K.dw = dw; K.dh = dh;
++    K.mudou = K.visivel;   // vai no proximo SwapWindow, junto com o furo desenhado
++  }
++  pthread_mutex_unlock(&K.m);
++}
++
++void kmsvideo_estatisticas(KmsVideoStats *s) {
++  pthread_mutex_lock(&K.m);
++  *s = K.st;
++  K.st.piorMs = 0;
++  pthread_mutex_unlock(&K.m);
++}
++#endif
+diff --git a/src/kmsvideo.h b/src/kmsvideo.h
+new file mode 100644
+index 0000000..0388165
+--- /dev/null
++++ b/src/kmsvideo.h
+@@ -0,0 +1,21 @@
++// Plano de video do BTV9: recebe os quadros da libmpv (vo=btv9) e os mostra por
++// hardware atras da interface. Ver kmsvideo.c.
++#ifndef NV_KMSVIDEO_H
++#define NV_KMSVIDEO_H
++#include "btv9.h"
++
++typedef struct {
++  long quadros;            // entregues pelo player
++  long juntos, sozinhos;   // trocados junto com a interface / so o plano
++  long perdidos, falhas;
++  double somaMs, piorMs;   // tempo dentro de `mostrar`
++} KmsVideoStats;
++
++// `fd` = o DRM do SDL. Chamar no fio de desenho, com a janela ja na tela.
++int  kmsvideo_iniciar(int fd);
++const struct mpv_btv9_saida *kmsvideo_saida(void);
++void kmsvideo_ligar(int sim);   // 0 = tira o video da tela e larga os quadros
++// Destino na tela de 1920x1080; recorte em pixels do video (sw 0 = inteiro, com barras).
++void kmsvideo_janela(int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh);
++void kmsvideo_estatisticas(KmsVideoStats *s);
++#endif
+diff --git a/src/main.c b/src/main.c
+index 5787da7..c118efb 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -104,6 +104,7 @@
+ #include "player.h"
+ #include "retomamorna.h"
+ #include "ilha.h"
++#include "plrilha.h"
+ #include "resolucao.h"
+ #include "trailer.h"
+ #include "ponteiro.h"
+@@ -251,6 +252,38 @@ static double rssMB(void) {
+ // Protocolo: alguem cria /tmp/nuvio-shot-req; no proximo quadro o app grava
+ // /tmp/nuvio-shot.png e apaga o pedido.
+ 
++#ifdef NV_BTV9
++// Controle remoto da caixa (nec-remote) e controle de jogo (padteclas.py):
++// LB/RB e LT/RT chegam como teclas de midia, e o volume e do aplicativo.
++static char volTexto[48]; static Uint32 volAte;
++static int teclaBtv9(SDL_Event *e) {
++  int passo = 0, v;
++  char t[48];
++  if (e->type != SDL_KEYDOWN && e->type != SDL_KEYUP) return 0;
++  switch (e->key.keysym.scancode) {
++  case SDL_SCANCODE_AUDIOREWIND: case SDL_SCANCODE_AUDIOPREV: e->key.keysym.sym = SDLK_LEFT; return 0;
++  case SDL_SCANCODE_AUDIOFASTFORWARD: case SDL_SCANCODE_AUDIONEXT: e->key.keysym.sym = SDLK_RIGHT; return 0;
++  case SDL_SCANCODE_VOLUMEUP: passo = 5; break;
++  case SDL_SCANCODE_VOLUMEDOWN: passo = -5; break;
++  case SDL_SCANCODE_MUTE: case SDL_SCANCODE_AUDIOMUTE: break;
++  default: return 0;
++  }
++  if (e->type == SDL_KEYUP) return 1;
++  v = video_volume_usuario(passo);
++  snprintf(t, sizeof t, "%s %d%%", i18n("Volume"), v);
++  ilha_avisar("volume", ILHA_INFO, "aj_volume-2", t, 1500u, 0);
++  snprintf(volTexto, sizeof volTexto, "%s", t); volAte = SDL_GetTicks() + 1500u;
++  return 1;
++}
++// Dentro do player os avisos comuns nao aparecem: a ilha dele so mostra o que e pedido a cada quadro (app.c).
++void btv9_volume_no_player(Uint32 agora) {
++  PlrIlhaPedido p = { 0 };
++  if (!volAte || (Sint32)(agora - volAte) >= 0) return;
++  p.icone = "aj_volume-2"; p.texto = volTexto; p.aberta = 1; p.semFim = 1; p.baixa = 1;
++  plrilha_pedir(&p);
++}
++#endif
++
+ // CH+/CH- (F7/F8) e o que eles viram fora do zap. Funcao, e nao trecho do laco,
+ // porque a tecla injetada da Samsung no simulador (/tmp/nuvio-key "XF86...")
+ // passa por aqui tambem SEM a fila do SDL: o SDL do Mac (sdl2-compat 2.32,
+@@ -1079,7 +1112,7 @@ int main(int argc, char **argv) {
+   SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
+   SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
+   SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
+-#if defined(__EMSCRIPTEN__) || defined(NV_LINUX_DESKTOP)
++#if defined(__EMSCRIPTEN__)
+   // Desktop preview is windowed; browser fullscreen requires a user gesture.
+   // O navegador da TV ja entrega a pagina em tela cheia; pedir FULLSCREEN
+   // aqui exigiria um gesto do usuario e falharia em silencio.
+@@ -1994,6 +2027,9 @@ int main(int argc, char **argv) {
+ #ifdef NV_LINUX_DESKTOP
+       if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_BACKSPACE)
+         e.key.keysym.sym = SDLK_AC_BACK;
++#ifdef NV_BTV9
++      if (teclaBtv9(&e)) continue;
++#endif
+ #endif
+ #endif
+       // CH+ segurado x tocado (central.h). Com canal na tela (zap) ele segue
+@@ -2300,7 +2336,7 @@ int main(int argc, char **argv) {
+     t0 = NV_T0();
+     int playerUi = player_ui_frame(player_aberto(), gfx_n_rect, gfx_n_outros);
+     if (playerUi != playerUiPrevious) {
+-#if !defined(__APPLE__) && !defined(__EMSCRIPTEN__)
++#if !defined(__APPLE__) && !defined(__EMSCRIPTEN__) && !defined(NV_BTV9)   // BTV9: a troca leva o quadro do video junto (kmsvideo.c)
+       SDL_GL_SetSwapInterval(playerUi ? 0 : 1);
+ #endif
+       playerUiPrevious = playerUi;
+diff --git a/src/perfiltv.c b/src/perfiltv.c
+index 64bb551..516e85d 100644
+--- a/src/perfiltv.c
++++ b/src/perfiltv.c
+@@ -88,17 +88,20 @@ int  ptv_gpu_utgard_atual(void) { return gpuUtgardAtual; }
+ 
+ int ptv_gpu_utgard(const char *r) {
+   const char *m = r ? strstr(r, "Mali-") : NULL;
++  // Mesa/Lima (driver livre) se anuncia sem o hifen: "Mali450", "Mali400".
++  const char *l = !m && r ? strstr(r, "Mali4") : NULL;
++  if (l) return l[5] >= '0' && l[5] <= '9';
+   return m && m[5] == '4' && m[6] >= '0' && m[6] <= '9';
+ }
+ 
+ int ptv_gpu_fraca(const char *r) {
+   const char *m;
+   if (!r) return 0;
++  // Utgard (Mali-400/450/470): so GLES2, o mais fraco de todos.
++  if (ptv_gpu_utgard(r)) return 1;
+   m = strstr(r, "Mali-");
+   if (!m) return 0;
+   m += 5;
+-  // Utgard (Mali-400/450/470): so GLES2, o mais fraco de todos.
+-  if (ptv_gpu_utgard(r)) return 1;
+   // Midgard (Mali-T6xx/T7xx/T8xx) e o "Mali-TDVX" que a Samsung rebatiza.
+   if (m[0] == 'T') return 1;
+   return 0;
+diff --git a/src/tex_cache.c b/src/tex_cache.c
+index 9958b52..38575d4 100644
+--- a/src/tex_cache.c
++++ b/src/tex_cache.c
+@@ -2686,6 +2686,31 @@ int tex_piramide_cpu(SDL_Surface *base) {
+ 
+ void tex_piramide_liberar(SDL_Surface *base) { liberarSup(base); }
+ 
++#ifdef NV_BTV9
++// TEXTURA RESERVADA INTEIRA (glTexStorage2DEXT). Com glTexImage2D nivel a nivel
++// o Mesa reserva so o nivel 0 e, no primeiro desenho, muda tudo para uma
++// textura nova com a piramide: LE a antiga de volta, de memoria sem cache.
++// MEDIDO no BTV9: 83 ms para um heroi de 960x540 e 18 ms para um logo, no fio
++// principal. Reservada com todos os niveis de saida, nao ha copia.
++#include <GLES2/gl2ext.h>
++static PFNGLTEXSTORAGE2DEXTPROC texStorage;
++static int texReservar(const SDL_Surface *base) {
++  static int visto;
++  int n = 1;
++  const SDL_Surface *s;
++  if (!visto) {
++    visto = 1;
++    if (SDL_GL_ExtensionSupported("GL_EXT_texture_storage"))
++      texStorage = (PFNGLTEXSTORAGE2DEXTPROC)SDL_GL_GetProcAddress("glTexStorage2DEXT");
++    printf("[tex] reserva inteira: %s\n", texStorage ? "sim" : "nao");
++  }
++  if (!texStorage) return 0;
++  for (s = (const SDL_Surface *)base->userdata; s; s = (const SDL_Surface *)s->userdata) n++;
++  texStorage(GL_TEXTURE_2D, n, GL_RGBA8_OES, base->w, base->h);
++  return 1;
++}
++#endif
++
+ // Sobe os niveis 1..n encadeados em `base` na textura ligada. Devolve quantos
+ // bytes subiu (para tex_upl_bytes).
+ static long subirNiveis(SDL_Surface *base) {
+@@ -2693,6 +2718,13 @@ static long subirNiveis(SDL_Surface *base) {
+   int nivel = 1;
+   SDL_Surface *s;
+   for (s = (SDL_Surface *)base->userdata; s; s = (SDL_Surface *)s->userdata, nivel++) {
++#ifdef NV_BTV9
++    if (texStorage) {
++      glTexSubImage2D(GL_TEXTURE_2D, nivel, 0, 0, s->w, s->h, GL_RGBA, GL_UNSIGNED_BYTE, s->pixels);
++      bytes += (long)s->w * s->h * 4;
++      continue;
++    }
++#endif
+     glTexImage2D(GL_TEXTURE_2D, nivel, GL_RGBA, s->w, s->h, 0, GL_RGBA,
+                  GL_UNSIGNED_BYTE, s->pixels);
+     bytes += (long)s->w * s->h * 4;
+@@ -4760,6 +4792,9 @@ int tex_bombear(int max_por_quadro) {
+     if ((long)sup->w * sup->h * 4 > NV_TEX_FAIXA_BYTES) {
+       // So reserva; as faixas vem no passo 1 (deste quadro, se sobrar
+       // orcamento, ou dos seguintes).
++#ifdef NV_BTV9
++      if (!texReservar(sup))
++#endif
+       glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sup->w, sup->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+       gfx_tex_esquecer(0);
+       if (envioFalhou(alvo, t, sup)) { trabalhou = 1; break; }
+@@ -4772,6 +4807,11 @@ int tex_bombear(int max_por_quadro) {
+     }
+     tex_upl_n++;
+     tex_upl_bytes += (long)sup->w * sup->h * 4;
++#ifdef NV_BTV9
++    if (texReservar(sup))
++      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, sup->w, sup->h, GL_RGBA, GL_UNSIGNED_BYTE, sup->pixels);
++    else
++#endif
+     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sup->w, sup->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, sup->pixels);
+     if (sup->userdata) tex_upl_bytes += subirNiveis(sup);
+     trabalhou = 1;
+diff --git a/src/video.c b/src/video.c
+index 2c70899..8c99faa 100644
+--- a/src/video.c
++++ b/src/video.c
+@@ -247,7 +247,7 @@ static void aplicarEstilo(void);
+ // Mesmo limite de Stream.url: o pipeline recebe a URL original, e cortar a
+ // copia faria somente a sonda MKV/ASS falhar (inclusive apos tentar de novo).
+ static char  urlAtual[NV_MEDIA_URL_MAX];
+-#if !defined(NV_TPK) && !defined(NV_ANDROID)   // .tpk e Android: video_url_atual vem do video_*.c do alvo
++#if !defined(NV_TPK) && !defined(NV_ANDROID) && !defined(NV_BTV9)   // .tpk e Android: video_url_atual vem do video_*.c do alvo
+ const char *video_url_atual(void) { return urlAtual; }
+ #endif
+ // Recuperacao de pipeline destruido: pedida pelo fio de resposta do luna e
+@@ -308,7 +308,8 @@ static int       fioMkvVivo;
+ // abertura e fazer o load correto ser ignorado.
+ static unsigned  sessao;
+ 
+-#if defined(__APPLE__) || defined(NV_LINUX_DESKTOP)
++#if defined(NV_BTV9)   // video_btv9.c
++#elif defined(__APPLE__) || defined(NV_LINUX_DESKTOP)
+ // No Mac nao existe barramento nem plano de video. Os cotos deixam o resto do
+ // app compilar e rodar igual, so sem imagem em movimento. As capturas podem
+ // simular um video (video_simular, video.h); zerado e o coto mudo.
+diff --git a/src/video.h b/src/video.h
+index cd92914..e387893 100644
+--- a/src/video.h
++++ b/src/video.h
+@@ -65,6 +65,9 @@ void video_pausar(int pausado);
+ // Volume do pipeline, 0..100 (uMS setVolume). Existe para o trailer mudo no
+ // fundo da pagina de titulo (trailer.h); a reproducao normal nao mexe nisto.
+ void video_volume(int pct);
++#ifdef NV_BTV9
++int  video_volume_usuario(int passo);   // controle remoto; 0 = mudo. Devolve o volume valendo
++#endif
+ void video_buscar(double segundos);
+ 
+ // Retangulo do plano de video, em coordenadas de tela 1920x1080. Fica preso a
+diff --git a/src/video_btv9.c b/src/video_btv9.c
+new file mode 100644
+index 0000000..0929f09
+--- /dev/null
++++ b/src/video_btv9.c
+@@ -0,0 +1,445 @@
++// Player do BTV9: libmpv dentro do processo, quadro no plano de video do
++// hardware (kmsvideo.c), interface por cima. Implementa video.h.
++//
++// A libmpv so e carregada no primeiro play (dlopen): navegando, o app nao paga
++// a memoria dela. Tudo aqui roda no fio de desenho; o mpv avisa por eventos,
++// lidos em video_bombear sem esperar.
++#ifdef NV_BTV9
++#include "video.h"
++#include "kmsvideo.h"
++#include "mediaurl.h"
++#include "idioma.h"
++#include "linguas.h"
++#include "capmkv.h"
++#include "rede.h"
++#include "vazao.h"
++#include "velocidade.h"
++#include <SDL2/SDL.h>
++#include <SDL2/SDL_syswm.h>
++#include <dlfcn.h>
++#include <math.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <strings.h>
++
++#define FUNCOES(X) \
++  X(mpv_create) X(mpv_initialize) X(mpv_terminate_destroy) X(mpv_set_option_string) X(mpv_command_async) \
++  X(mpv_set_property) X(mpv_set_property_async) X(mpv_observe_property) X(mpv_wait_event) X(mpv_error_string) \
++  X(mpv_request_log_messages) X(mpv_get_property_string) X(mpv_free) X(mpv_btv9_registrar)
++#define DECL(f) static __typeof__(f) *p_##f;
++FUNCOES(DECL)
++#undef DECL
++
++enum { P_POS = 1, P_DUR, P_PAUSA, P_CACHE, P_FAIXAS, P_LARG, P_ALT, P_BUF, P_TEXTO, P_OCIOSO, P_BUSCA, P_HW, P_PERDIDOS,
++       P_ABUF };
++
++#define MAX_FAIXAS 48
++static mpv_handle *M;
++static int tentou, kms;
++static char urlAtual[NV_MEDIA_URL_MAX], cabecalhos[2048], erroTexto[160], legTexto[2048], hwAtual[48];
++static int ativo, pronto, tocando, terminou, falhou, pausa, pausaPedida, ocioso, buscando, largura, altura;
++static int esperando;   // comandos stop/loadfile em voo: END_FILE deles nao e o fim deste arquivo
++static Uint32 bufDesde;
++static double pos, dur, bufFim, bufSeg;
++static long perdidos;
++static VideoFaixa fAudio[MAX_FAIXAS], fLeg[MAX_FAIXAS];
++static int nAudio, nLeg, audioAtual, legAtual = -1;
++static int velPedida = 100;
++// O decodificador precisa de memoria continua (CMA), que as vezes esta ocupada
++// no instante da abertura e o mpv cai para a CPU. Mais tarde costuma caber.
++static int hwServe, hwNovas;
++static Uint32 hwEm;
++static Uint32 relatoEm;
++static KmsVideoStats ant;   // no relato anterior
++
++static int carregar(void) {
++  void *so;
++  SDL_SysWMinfo wm;
++  if (M) return 1;
++  if (tentou) return 0;
++  tentou = 1;
++  SDL_VERSION(&wm.version);
++  if (!SDL_GetWindowWMInfo(SDL_GL_GetCurrentWindow(), &wm) || wm.subsystem != SDL_SYSWM_KMSDRM) {
++    printf("[video] btv9: a janela nao e KMSDRM\n"); return 0;
++  }
++  kms = kmsvideo_iniciar(wm.info.kmsdrm.drm_fd);
++  if (!kms) return 0;
++  so = dlopen("libmpv.so.2", RTLD_NOW | RTLD_LOCAL);
++  if (!so) { printf("[video] btv9: %s\n", dlerror()); return 0; }
++#define PEGA(f) if (!(p_##f = (__typeof__(p_##f))dlsym(so, #f))) { printf("[video] btv9: falta %s\n", #f); return 0; }
++  FUNCOES(PEGA)
++#undef PEGA
++  p_mpv_btv9_registrar(kmsvideo_saida());
++  M = p_mpv_create();
++  if (!M) { printf("[video] btv9: mpv_create falhou\n"); return 0; }
++  { static const char *const op[][2] = {
++      { "config", "no" }, { "terminal", "no" },
++      { "input-default-bindings", "no" }, { "input-vo-keyboard", "no" }, { "idle", "yes" },
++      { "vo", "btv9" }, { "hwdec", "v4l2m2m" }, { "osd-level", "0" },
++      { "ao", "alsa" }, { "audio-channels", "stereo" }, { "audio-client-name", "Nuvio" },
++      { "sub-auto", "no" }, { "audio-file-auto", "no" }, { "sub-visibility", "no" }, { "sid", "no" },
++      // 913 MB de RAM: o bastante para ~20 s de um 1080p comum, sem disco.
++      { "cache", "yes" }, { "demuxer-max-bytes", "40MiB" }, { "demuxer-max-back-bytes", "8MiB" },
++      { "demuxer-readahead-secs", "60" }, { "cache-pause-initial", "no" }, { "cache-pause-wait", "3" },
++      { "network-timeout", "30" }, { "hr-seek", "no" }, { "audio-buffer", "0.3" },
++      { "stop-screensaver", "no" }, { "save-position-on-quit", "no" } };
++    for (size_t i = 0; i < sizeof op / sizeof *op; i++) {
++      int e = p_mpv_set_option_string(M, op[i][0], op[i][1]);
++      if (e < 0) printf("[video] btv9: opcao %s: %s\n", op[i][0], p_mpv_error_string(e));
++    }
++    if (getenv("NUVIO_MPV_OPCOES")) {   // teste: "nome=valor;nome=valor"
++      char b[512], *t, *g = NULL;
++      snprintf(b, sizeof b, "%s", getenv("NUVIO_MPV_OPCOES"));
++      for (t = strtok_r(b, ";", &g); t; t = strtok_r(NULL, ";", &g)) {
++        char *v = strchr(t, '=');
++        if (v) { *v++ = 0; p_mpv_set_option_string(M, t, v); }
++      }
++    } }
++  p_mpv_request_log_messages(M, getenv("NUVIO_MPV_LOG") ? getenv("NUVIO_MPV_LOG") : "warn");
++  { int e = p_mpv_initialize(M);
++    if (e < 0) { printf("[video] btv9: mpv_initialize: %s\n", p_mpv_error_string(e)); p_mpv_terminate_destroy(M); M = NULL; return 0; } }
++  p_mpv_observe_property(M, P_POS, "time-pos", MPV_FORMAT_DOUBLE);
++  p_mpv_observe_property(M, P_DUR, "duration", MPV_FORMAT_DOUBLE);
++  p_mpv_observe_property(M, P_PAUSA, "pause", MPV_FORMAT_FLAG);
++  p_mpv_observe_property(M, P_CACHE, "paused-for-cache", MPV_FORMAT_FLAG);
++  p_mpv_observe_property(M, P_OCIOSO, "core-idle", MPV_FORMAT_FLAG);
++  p_mpv_observe_property(M, P_BUSCA, "seeking", MPV_FORMAT_FLAG);
++  p_mpv_observe_property(M, P_FAIXAS, "track-list", MPV_FORMAT_NODE);
++  p_mpv_observe_property(M, P_LARG, "dwidth", MPV_FORMAT_INT64);
++  p_mpv_observe_property(M, P_ALT, "dheight", MPV_FORMAT_INT64);
++  p_mpv_observe_property(M, P_BUF, "demuxer-cache-time", MPV_FORMAT_DOUBLE);
++  p_mpv_observe_property(M, P_ABUF, "demuxer-cache-duration", MPV_FORMAT_DOUBLE);
++  p_mpv_observe_property(M, P_TEXTO, "sub-text", MPV_FORMAT_STRING);
++  p_mpv_observe_property(M, P_HW, "hwdec-current", MPV_FORMAT_STRING);
++  p_mpv_observe_property(M, P_PERDIDOS, "frame-drop-count", MPV_FORMAT_INT64);
++  printf("[video] btv9: libmpv pronta\n"); fflush(stdout);
++  return 1;
++}
++
++static void cmd(const char *a, const char *b, const char *c) {
++  const char *v[] = { a, b, c, NULL };
++  if (M) p_mpv_command_async(M, 0, v);
++}
++static void porFlag(const char *n, int v) { if (M) p_mpv_set_property_async(M, 0, n, MPV_FORMAT_FLAG, &v); }
++static void porTexto(const char *n, const char *v) { if (M) p_mpv_set_property_async(M, 0, n, MPV_FORMAT_STRING, &v); }
++
++static void zerarEstado(void) {
++  pronto = tocando = terminou = falhou = ocioso = buscando = 0;
++  pausa = pausaPedida = 0; largura = altura = 0; bufDesde = 0;
++  pos = dur = bufFim = bufSeg = 0; perdidos = 0;
++  nAudio = nLeg = 0; audioAtual = 0; legAtual = -1;
++  legTexto[0] = erroTexto[0] = hwAtual[0] = 0;
++  hwServe = hwNovas = 0; hwEm = 0;
++}
++
++// Cabecalhos do addon ("Nome: valor" por linha). Lista, e nao texto: a opcao do
++// mpv separa por virgula, que aparece dentro de User-Agent.
++static void porCabecalhos(void) {
++  char b[sizeof cabecalhos], *t, *g = NULL;
++  mpv_node it[24], no;
++  mpv_node_list l = { 0, it, NULL };
++  snprintf(b, sizeof b, "%s", cabecalhos);
++  for (t = strtok_r(b, "\r\n", &g); t && l.num < 24; t = strtok_r(NULL, "\r\n", &g)) {
++    it[l.num].format = MPV_FORMAT_STRING; it[l.num].u.string = t; l.num++;
++  }
++  no.format = MPV_FORMAT_NODE_ARRAY; no.u.list = &l;
++  p_mpv_set_property(M, "http-header-fields", MPV_FORMAT_NODE, &no);
++}
++
++// O volume pedido pelo app (musica, trailer) vezes o do controle remoto.
++static int volApp = 100, volUsuario = 100, mudo;
++static void porVolume(void) {
++  double v = mudo ? 0 : volApp * volUsuario / 100.0;
++  if (M) p_mpv_set_property_async(M, 0, "volume", MPV_FORMAT_DOUBLE, &v);
++}
++
++int video_iniciar(void) { return carregar(); }
++int video_iniciar_auto(void) { return carregar(); }
++int video_registro_negado(void) { return 0; }
++
++int video_tocar(const char *u) {
++  if (!u || !u[0] || !carregar()) { falhou = 1; snprintf(erroTexto, sizeof erroTexto, "player indisponivel"); return 0; }
++  snprintf(urlAtual, sizeof urlAtual, "%s", u);
++  if (ativo) kmsvideo_ligar(0);   // proximo episodio: devolve a memoria do anterior antes
++  zerarEstado();
++  ativo = 1;
++  relatoEm = SDL_GetTicks();
++  memset(&ant, 0, sizeof ant);
++  porCabecalhos();
++  porFlag("pause", 0);
++  porTexto("aid", "auto"); porTexto("sid", "no");
++  { double v = 1.0; p_mpv_set_property_async(M, 0, "speed", MPV_FORMAT_DOUBLE, &v); velPedida = 100; }
++  porVolume();
++  kmsvideo_ligar(1);
++  cmd("loadfile", urlAtual, "replace");
++  esperando = 1;
++  return 1;
++}
++
++static const char *campo(const mpv_node *n, const char *nome, int64_t *i) {
++  for (int k = 0; k < n->u.list->num; k++)
++    if (!strcmp(n->u.list->keys[k], nome)) {
++      const mpv_node *v = &n->u.list->values[k];
++      if (v->format == MPV_FORMAT_STRING) return v->u.string;
++      if (i && v->format == MPV_FORMAT_INT64) *i = v->u.int64;
++      if (i && v->format == MPV_FORMAT_FLAG) *i = v->u.flag;
++      return "";
++    }
++  return "";
++}
++
++static void lerFaixas(const mpv_node *n) {
++  int a = 0, l = 0;
++  if (n->format != MPV_FORMAT_NODE_ARRAY) return;
++  audioAtual = 0;
++  for (int k = 0; k < n->u.list->num; k++) {
++    const mpv_node *t = &n->u.list->values[k];
++    int64_t id = 0, sel = 0, canais = 0, indice = -1, forcado = 0;
++    const char *tipo, *lg, *tit, *cod;
++    char nome[64];
++    VideoFaixa *f;
++    if (t->format != MPV_FORMAT_NODE_MAP) continue;
++    tipo = campo(t, "type", NULL); lg = campo(t, "lang", NULL); tit = campo(t, "title", NULL); cod = campo(t, "codec", NULL);
++    campo(t, "id", &id); campo(t, "selected", &sel); campo(t, "demux-channel-count", &canais);
++    campo(t, "ff-index", &indice); campo(t, "forced", &forcado);
++    if (!strcmp(tipo, "audio")) { if (a >= MAX_FAIXAS) continue; if (sel) audioAtual = a; f = &fAudio[a++]; }
++    else if (!strcmp(tipo, "sub")) { if (l >= MAX_FAIXAS) continue; f = &fLeg[l++]; }
++    else {
++      if (!strcmp(tipo, "video") && sel)   // H.264 de 10 bits o S905X nao decodifica
++        hwServe = !strcmp(cod, "hevc") || (!strcmp(cod, "h264") && !strstr(campo(t, "codec-profile", NULL), "High 10"));
++      continue;
++    }
++    memset(f, 0, sizeof *f);
++    f->numero = (int)id; f->stream_index = (int)indice; f->stream_id = -1; f->canais = (int)canais;
++    f->ordinalMkv = f == &fAudio[a - 1] && tipo[0] == 'a' ? -1 : l - 1;
++    if (strcmp(lg, "und")) snprintf(f->idioma, sizeof f->idioma, "%s", lg);
++    snprintf(f->codec, sizeof f->codec, "%s", cod);
++    snprintf(f->nome, sizeof f->nome, "%s", tit);
++    if (tipo[0] == 's') {
++      f->letreiro = ling_letreiro(tit, forcado != 0);
++      f->tipoLeg = ling_tipo_legenda(tit, forcado != 0, 0);
++    }
++    if (f->idioma[0]) snprintf(nome, sizeof nome, "%s", i18n(ling_nome(f->idioma)));
++    else if (tit[0]) snprintf(nome, sizeof nome, "%s", tit);
++    else snprintf(nome, sizeof nome, "%s %d", i18n(tipo[0] == 's' ? "Legenda" : "Áudio"), tipo[0] == 's' ? l : a);
++    if (tipo[0] == 'a' && canais > 2)
++      snprintf(f->rotulo, sizeof f->rotulo, "%.36s · %d.%d", nome, (int)(canais > 6 ? 7 : canais - 1), 1);
++    else snprintf(f->rotulo, sizeof f->rotulo, "%.47s", nome);
++  }
++  if (a != nAudio || l != nLeg)
++    printf("[video] btv9: %d faixa(s) de audio, %d legenda(s)\n", a, l);
++  nAudio = a; nLeg = l;
++  if (legAtual >= nLeg) legAtual = -1;
++}
++
++static void propriedade(int id, const mpv_event_property *p) {
++  int tem = p->format != MPV_FORMAT_NONE && p->data;
++  double d = tem && p->format == MPV_FORMAT_DOUBLE ? *(double *)p->data : 0;
++  int f = tem && p->format == MPV_FORMAT_FLAG ? *(int *)p->data : 0;
++  int64_t i = tem && p->format == MPV_FORMAT_INT64 ? *(int64_t *)p->data : 0;
++  const char *s = tem && p->format == MPV_FORMAT_STRING ? *(char **)p->data : "";
++  switch (id) {
++  case P_POS: if (tem) pos = d; break;
++  case P_DUR: if (tem) dur = d; break;
++  case P_PAUSA: pausa = f; break;
++  case P_OCIOSO: ocioso = f; break;
++  case P_BUSCA: buscando = f; break;
++  case P_CACHE: bufDesde = f ? (SDL_GetTicks() | 1) : 0; break;
++  case P_FAIXAS: if (tem) lerFaixas((const mpv_node *)p->data); break;
++  case P_LARG: if (i > 0) largura = (int)i; break;
++  case P_ALT: if (i > 0) altura = (int)i; break;
++  case P_BUF: bufFim = d; break;
++  case P_ABUF: bufSeg = d; break;
++  case P_TEXTO: snprintf(legTexto, sizeof legTexto, "%s", s); break;
++  case P_PERDIDOS: perdidos = (long)i; break;
++  case P_HW:
++    if (strcmp(hwAtual, s)) { snprintf(hwAtual, sizeof hwAtual, "%s", s);
++      hwEm = s[0] == 'n' ? SDL_GetTicks() | 1 : 0;
++      if (s[0]) printf("[video] btv9: decodificador %s\n", s[0] == 'n' ? "na CPU" : s); }
++    break;
++  }
++}
++
++void video_bombear(void) {
++  if (!M) return;
++  for (;;) {
++    mpv_event *e = p_mpv_wait_event(M, 0);
++    if (e->event_id == MPV_EVENT_NONE) break;
++    switch (e->event_id) {
++    case MPV_EVENT_PROPERTY_CHANGE: if (ativo) propriedade((int)e->reply_userdata, e->data); break;
++    case MPV_EVENT_START_FILE: esperando = 0; break;
++    case MPV_EVENT_FILE_LOADED: if (ativo && !esperando) pronto = 1; break;
++    case MPV_EVENT_PLAYBACK_RESTART:
++      if (ativo && !esperando && !tocando) {
++        tocando = 1;
++        printf("[video] btv9: tocando %dx%d, %s, %.1f s\n", largura, altura, hwAtual[0] ? hwAtual : "?", dur);
++        fflush(stdout);
++      }
++      break;
++    case MPV_EVENT_END_FILE: {
++      const mpv_event_end_file *f = e->data;
++      if (!ativo || esperando) break;   // o arquivo anterior saindo
++      if (f->reason == MPV_END_FILE_REASON_EOF) {
++        terminou = 1; tocando = 0;
++        printf("[video] btv9: fim do arquivo em %.1f de %.1f s\n", pos, dur); fflush(stdout);
++      }
++      else if (f->reason == MPV_END_FILE_REASON_ERROR) {
++        falhou = 1; tocando = 0;
++        snprintf(erroTexto, sizeof erroTexto, "%s", p_mpv_error_string(f->error));
++        printf("[video] btv9: falhou: %s\n", erroTexto); fflush(stdout);
++      }
++      break; }
++    case MPV_EVENT_LOG_MESSAGE: {
++      const mpv_event_log_message *g = e->data;
++      // O endereco da fonte pode levar chave do servico: nao vai para o log.
++      if (!strstr(g->text, "://")) printf("[mpv] %s: %s", g->prefix, g->text);
++      break; }
++    default: break;
++    }
++  }
++  if (ativo && tocando && !pausa && !buscando && hwEm && hwServe && hwNovas < 3 && altura <= 1088 &&
++      SDL_GetTicks() - hwEm >= (hwNovas ? 4000u : 700u)) {
++    hwNovas++; hwEm = SDL_GetTicks() | 1;
++    printf("[video] btv9: tentando o hardware de novo (%d)\n", hwNovas); fflush(stdout);
++    porTexto("hwdec", "no"); porTexto("hwdec", "v4l2m2m");
++  }
++  if (ativo && tocando && SDL_GetTicks() - relatoEm >= 5000) {
++    KmsVideoStats s;
++    double seg = (SDL_GetTicks() - relatoEm) / 1000.0;
++    kmsvideo_estatisticas(&s);
++    if (s.quadros > ant.quadros)
++      printf("[video] btv9: %.1f q/s (junto %ld, so video %ld) perdidos=%ld/%ld falhas=%ld espera media=%.1f pior=%.0f ms | pos=%.1f buffer=%.0f s\n",
++             (s.quadros - ant.quadros) / seg, s.juntos - ant.juntos, s.sozinhos - ant.sozinhos, perdidos, s.perdidos, s.falhas,
++             (s.somaMs - ant.somaMs) / (s.quadros - ant.quadros), s.piorMs, pos, bufSeg);
++    fflush(stdout);
++    ant = s;
++    relatoEm = SDL_GetTicks();
++  }
++}
++
++void video_parar(void) {
++  if (ativo) { cmd("stop", NULL, NULL); kmsvideo_ligar(0); }
++  ativo = 0;
++  zerarEstado();
++}
++void video_encerrar(void) {
++  video_parar();
++  if (M) { p_mpv_terminate_destroy(M); M = NULL; }
++}
++
++void video_pausar(int p) { pausaPedida = p != 0; porFlag("pause", pausaPedida); }
++int  video_pausa_confirmada(void) { return ativo && pausaPedida && pausa && ocioso; }
++void video_volume(int pct) { volApp = pct < 0 ? 0 : pct > 100 ? 100 : pct; porVolume(); }
++int video_volume_usuario(int passo) {
++  if (!passo) mudo = !mudo;
++  else { mudo = 0; volUsuario += passo; volUsuario = volUsuario < 0 ? 0 : volUsuario > 100 ? 100 : volUsuario; }
++  porVolume();
++  return mudo ? 0 : volUsuario;
++}
++void video_buscar(double s) {
++  char b[32];
++  if (!M || !ativo) return;
++  snprintf(b, sizeof b, "%.3f", s > 0 ? s : 0);
++  // keyframes: exato custa decodificar do quadro-chave ate o ponto (segundos em 1080p)
++  cmd("seek", b, "absolute+keyframes");
++  pos = s > 0 ? s : 0; terminou = 0;
++}
++
++void video_janela(int x, int y, int w, int h) { kmsvideo_janela(0, 0, 0, 0, x, y, w, h); }
++void video_janela_fonte(int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh) {
++  kmsvideo_janela(sx, sy, sw, sh, dx, dy, dw, dh);
++}
++int  video_recorte_fonte(void) { return 1; }
++void video_recorte_reaplicar(void) {}
++void video_escala_definir(int sw, int sh) { (void)sw; (void)sh; }
++
++const char *video_url_atual(void) { return urlAtual; }
++double video_pos(void) { return terminou && dur > 0 ? dur : pos; }
++double video_duracao(void) { return dur; }
++double video_creditos(void) { return capmkv_creditos(dur); }
++double video_buffer_fim(void) { return bufFim; }
++unsigned video_bufferando_ms(void) { return bufDesde ? SDL_GetTicks() - bufDesde : 0; }
++void video_estatisticas(VideoStats *s) {
++  KmsVideoStats k;
++  video_stats_vazio(s);
++  if (!ativo) return;
++  kmsvideo_estatisticas(&k);
++  s->bufferSeg = bufSeg; s->quadros = k.quadros; s->quadrosPerdidos = perdidos + k.perdidos;
++  vazao_host_publico(urlAtual, s->host, sizeof s->host);
++}
++void video_simular_estatisticas(const VideoStats *s) { (void)s; }
++
++void video_definir_dv(int dv) { (void)dv; }
++void video_definir_cabecalhos(const char *c) { snprintf(cabecalhos, sizeof cabecalhos, "%s", c ? c : ""); }
++const char *video_cabecalhos(void) { return cabecalhos; }
++void video_definir_mp4(int m) { (void)m; }
++void video_definir_reconexao(int sim) { (void)sim; }   // a rede do FFmpeg reconecta sozinha
++int  video_recarregar(void) { return 0; }
++int  video_reconectando(void) { return 0; }
++
++int  video_tocando(void) { return tocando && !pausa; }
++int  video_pronto(void) { return pronto; }
++int  video_ativo(void) { return ativo; }
++int  video_falhou(void) { return falhou; }
++int  video_iniciando(void) { return 0; }
++const char *video_erro_texto(void) { return erroTexto; }
++int  video_decoder_anunciou(void) { return 1; }
++int  video_audio_nao_suportado(void) { return 0; }
++int  video_seek_desistiu(void) { return 0; }
++int  video_terminou(void) { return terminou; }
++int  video_conflito_recurso(void) { return 0; }
++
++int  video_n_audio(void) { return nAudio; }
++int  video_n_legenda(void) { return nLeg; }
++const VideoFaixa *video_audio(int i) { return i >= 0 && i < nAudio ? &fAudio[i] : NULL; }
++const VideoFaixa *video_legenda(int i) { return i >= 0 && i < nLeg ? &fLeg[i] : NULL; }
++int  video_legenda_ordinal_mkv(int i) { return i >= 0 && i < nLeg ? fLeg[i].ordinalMkv : -1; }
++int  video_mkv_sondado(void) { return 2; }
++void video_sondar_mkv_agora(void) {}
++int  video_audio_atual(void) { return audioAtual; }
++int  video_legenda_atual(void) { return legAtual; }
++void video_escolher_audio(int i) {
++  int64_t id;
++  if (!M || i < 0 || i >= nAudio) return;
++  audioAtual = i; id = fAudio[i].numero;
++  p_mpv_set_property_async(M, 0, "aid", MPV_FORMAT_INT64, &id);
++}
++void video_escolher_legenda(int i) {
++  if (!M || i >= nLeg) return;
++  legAtual = i < 0 ? -1 : i; legTexto[0] = 0;
++  if (i < 0) porTexto("sid", "no");
++  else { int64_t id = fLeg[i].numero; p_mpv_set_property_async(M, 0, "sid", MPV_FORMAT_INT64, &id); }
++}
++int  video_legenda_nativa(char *d, int t) {
++  if (!d || t < 2) return 0;
++  d[0] = 0;
++  if (ativo && legAtual >= 0) snprintf(d, (size_t)t, "%s", legTexto);
++  return d[0] != 0;
++}
++void video_legenda_externa(const char *u) { (void)u; }   // legenda.c baixa e desenha
++void video_legenda_estilo(const VideoLegendaEstilo *e) {
++  double s;
++  if (!M || !e) return;
++  s = e->atrasoMs / 1000.0;
++  p_mpv_set_property_async(M, 0, "sub-delay", MPV_FORMAT_DOUBLE, &s);
++}
++
++int  video_tem_atmos(void) { return 0; }
++int  video_tem_dolby_vision(void) { return 0; }
++const char *video_hdr(void) { return "none"; }
++int  video_largura(void) { return largura; }
++int  video_altura(void) { return altura; }
++int  video_pode_forcar_sdr(void) { return 0; }
++void video_forcar_sdr(void) {}
++
++int  video_velocidade_suportada(void) { return 1; }
++void video_velocidade(int c) {
++  double v;
++  velPedida = c > 0 ? c : 100; v = velPedida / 100.0;
++  if (M) p_mpv_set_property_async(M, 0, "speed", MPV_FORMAT_DOUBLE, &v);
++}
++int  video_velocidade_atual(void) { return velPedida; }
++void video_velocidade_recusada(void) { video_velocidade(100); }
++int  video_velocidade_bloqueada(void) { return 0; }
++#endif

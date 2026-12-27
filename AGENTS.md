@@ -18,6 +18,7 @@ Leia [README.md](README.md) e [docs/historico.md](docs/historico.md) antes de al
 - **Menu "vitrine" (estilo TV box) com letra lisa, desenhado em 1080p:** opção `Interface` do `es_settings.cfg`; `classica` volta ao carrossel em pixel art. As telas dos jogos seguem com pixels nítidos.
 - **Visual pixel art nítido nos jogos:** use ampliação inteira com filtro `nearest`/point; não propor suavização (`Scale2x`, `xBR`, bilinear) como padrão.
 - **CatTube em 1080p no aparelho:** 1080p60 com o player próprio (`build/build-mpv.sh`) e a rede pelo cabo. Pelo Wi-Fi, que a decodificação de 1080p60 derruba, vídeos de 60 fps ficam em 720p60 (`YouTube.sh`). A decimação para 30 fps vale só no `mpv` do Debian, usado quando falta o player próprio.
+- **Nuvio: interface em 720p a 60 quadros/s e vídeo em 1080p, de propósito.** O vídeo vai num plano da tela atrás da interface (`build/build-nuvio.sh`, `docs/11-nuvio.md`); em 1080p a interface não passa de ~30 quadros/s na Mali-450.
 - **Kodi:** evitar comentários XML nos arquivos de configuração/skin (podem derrubar o Kodi ao abrir).
 
 ## Fluxo de trabalho

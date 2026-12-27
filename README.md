@@ -11,7 +11,9 @@ numa interface de jogos, controlada só pelo controle:
   ScummVM — todos livres ou gratuitos — e, a partir do **seu** cartucho,
   Super Mario 64 e Banjo-Kazooie;
 - **TV e mídia**: Kodi em português direto na tela, com YouTube, Netflix e Prime Video pelos complementos e,
-  opcionalmente, uma tela de filmes e séries no estilo do Stremio (ver [docs/08-kodi.md](docs/08-kodi.md));
+  opcionalmente, uma tela de filmes e séries no estilo do Stremio (ver [docs/08-kodi.md](docs/08-kodi.md)); se você
+  compilar, também o **Nuvio**, um app de filmes e séries que usa complementos do Stremio e toca 1080p pelo decodificador
+  do aparelho (ver [docs/11-nuvio.md](docs/11-nuvio.md));
 - **controle remoto original** (2.4 GHz → infravermelho) funcionando como teclado, com Power só
   desligando se segurado 5 s e Home segurado 3 s voltando ao menu de jogos (ver [docs/09-controle-remoto.md](docs/09-controle-remoto.md));
 - imagem de abertura no boot; menu, Kodi e YouTube em 1920x1080 (o menu no estilo TV box; o carrossel em pixel art 640x360 ampliado 3x continua como opção) e jogos
@@ -31,6 +33,7 @@ Nenhum jogo comercial, ROM ou BIOS vem neste repositório.
 | 5. Super Mario 64, Banjo-Kazooie e outros jogos nativos | [docs/05-jogos-nativos.md](docs/05-jogos-nativos.md) | ~1 h |
 | 6. Compilar no PC (EmulationStation, núcleos, jogos) | [docs/06-compilar.md](docs/06-compilar.md) | — |
 | Kodi e CatTube (YouTube) | [docs/08-kodi.md](docs/08-kodi.md) | — |
+| Nuvio (filmes e séries com complementos do Stremio) | [docs/11-nuvio.md](docs/11-nuvio.md) | ~30 min |
 | Problemas conhecidos | [docs/07-problemas.md](docs/07-problemas.md) | — |
 | Atualizar o kernel (manual, com volta) | [docs/10-kernel.md](docs/10-kernel.md) | — |
 | Histórico: o que foi tentado e por quê | [docs/historico.md](docs/historico.md) | — |
@@ -60,7 +63,7 @@ files/rootfs/     arquivos copiados para / (scripts em /opt/btv9, serviços, sud
 files/home/       configurações do EmulationStation, RetroArch e jogos (vão para a pasta do usuário)
 files/cartao/     LEIA-ME.txt do cartão de jogos
 theme/minui/      tema do EmulationStation
-build/            compilação no PC via Docker (ES, núcleos libretro, Super Mario 64, Banjo-Kazooie, re3, reVC);
+build/            compilação no PC via Docker (ES, núcleos libretro, Super Mario 64, Banjo-Kazooie, re3, reVC, Nuvio);
                   patches gerais em build/patches/ e de jogos específicos em build/patches/jogos/
 tools/            ferramentas do PC (organizar ROMs, conferir romsets, gerar ícones, checagem de publicação)
 docs/             guias

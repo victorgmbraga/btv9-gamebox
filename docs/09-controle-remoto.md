@@ -109,7 +109,7 @@ sem enviar nada (provavelmente "dormindo" ou longe) e voltou ao normal sozinho.
 
 ## Home segurado: voltar ao EmulationStation
 
-Segurar o **Home por 3 s** fecha o que estiver aberto (Kodi, YouTube, RetroArch ou jogo nativo) e volta ao
+Segurar o **Home por 3 s** fecha o que estiver aberto (Kodi, YouTube, Nuvio, RetroArch ou jogo nativo) e volta ao
 EmulationStation, como o botão Xbox segurado no controle. Quem faz isso é o mesmo `btv9-hold-exit`
 (`btv9-hold-exit.service`, compilado de `build/daemons/btv9-hold-exit.c`), que monitora o teclado virtual `nec-2g4-remote` além dos controles via `inotify`: o `KEY_HOMEPAGE` tem de
 ficar pressionado por `REMOTE_HOLD_SECS` (3 s). O toque curto continua chegando aos programas (no Kodi, vai para a

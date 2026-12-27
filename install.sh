@@ -82,6 +82,8 @@ PACOTES=(
   kodi kodi-inputstream-adaptive kodi-peripheral-joystick
   # CatTube (YouTube para TV), se você compilar ele: player, compositor mínimo e JS leve (qjs no lugar do Deno)
   mpv cage seatd wlr-randr quickjs
+  # biblioteca do Nuvio, se você compilar ele (as outras vêm com o mpv)
+  libsdl2-image-2.0-0
   # para compilar btv9-opaque.so, btv9-hold-exit e nec-remote (arquivos C, alguns segundos)
   gcc libc6-dev
 )
@@ -367,6 +369,10 @@ systemctl enable --now seatd.service >/dev/null 2>&1 || true
 # anteriores: o nome antigo no menu e o script que forçava o decodificador (o Loveseat já lê o mpv.conf).
 rm -f /opt/btv9/midia/CatTube.sh /opt/btv9/cattube-mpv/scripts/btv9-hwdec.lua
 [ -x /opt/btv9/cattube/cattube ] || rm -f /opt/btv9/midia/YouTube.sh
+# o mesmo para o Nuvio (build/build-nuvio.sh --deploy). Quem tirou o Kodi do menu para usar o Nuvio (docs/11-nuvio.md)
+# continua sem ele.
+[ -x /opt/btv9/nuvio/nuvio ] || rm -f /opt/btv9/midia/Nuvio.sh
+[ ! -e /opt/btv9/midia/Kodi.sh.antes-nuvio.bak ] || mv -f /opt/btv9/midia/Kodi.sh /opt/btv9/midia/Kodi.sh.antes-nuvio.bak
 systemctl restart btv9-hold-exit.service btv9-wifi-watchdog.service
 # o brcmfmac carrega pelo initramfs; roamoff=1 (modprobe.d/btv9-brcmfmac.conf) vale a partir do próximo boot
 if [ "$(cat /sys/module/brcmfmac/parameters/roamoff 2>/dev/null)" = 0 ]; then

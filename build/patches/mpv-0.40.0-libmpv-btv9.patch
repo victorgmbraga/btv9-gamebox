@@ -1,0 +1,324 @@
+diff -ruN a/include/mpv/btv9.h b/include/mpv/btv9.h
+--- a/include/mpv/btv9.h
++++ b/include/mpv/btv9.h
+@@ -0,0 +1,43 @@
++/* Saída de vídeo por plano de hardware para quem embute a libmpv no BTV9 (Amlogic S905X).
++ *
++ * Com `vo=btv9` o mpv decodifica, sincroniza e entrega cada quadro, na hora certa, a quem registrou a saída. Quem
++ * recebe põe o quadro num plano DRM; o mpv não toca em DRM nem em OpenGL. */
++#ifndef MPV_BTV9_H_
++#define MPV_BTV9_H_
++#include <stdint.h>
++#include "client.h"
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++struct mpv_btv9_quadro {
++    int w, h;                 /* tamanho do quadro */
++    int x0, y0, x1, y1;       /* área útil (sem o preenchimento do codec) */
++    int d_w, d_h;             /* tamanho de exibição (pixel não quadrado) */
++    uint32_t fourcc;          /* DRM_FORMAT_* */
++    uint64_t modificador;     /* DRM_FORMAT_MOD_* (só com dmabuf) */
++    int planos;
++    int dmabuf;               /* 1 = fd[]; 0 = mem[] */
++    int fd[3];
++    uint32_t desloc[3];
++    uint32_t passo[3];
++    const uint8_t *mem[3];
++    int bt601, faixa_cheia;
++};
++
++struct mpv_btv9_saida {
++    void *ctx;
++    /* Chamada na thread de vídeo do mpv. O quadro vale até soltar(ref), que pode vir de qualquer thread; quem recebe
++     * passa a ser dono de `ref`. */
++    void (*mostrar)(void *ctx, const struct mpv_btv9_quadro *q, void *ref, void (*soltar)(void *ref));
++    /* O vídeo acabou ou vai mudar de formato: largar todos os quadros. */
++    void (*limpar)(void *ctx);
++};
++
++/* Registrar antes de abrir o primeiro arquivo. A estrutura precisa continuar viva. */
++MPV_EXPORT void mpv_btv9_registrar(const struct mpv_btv9_saida *saida);
++
++#ifdef __cplusplus
++}
++#endif
++#endif
+diff -ruN a/meson.build b/meson.build
+--- a/meson.build
++++ b/meson.build
+@@ -244,6 +244,7 @@
+     'video/out/vo_lavc.c',
+     'video/out/vo_libmpv.c',
+     'video/out/vo_null.c',
++    'video/out/vo_btv9.c',
+     'video/out/vo_tct.c',
+     'video/out/vo_kitty.c',
+     'video/out/win_state.c',
+diff -ruN a/video/decode/vd_lavc.c b/video/decode/vd_lavc.c
+--- a/video/decode/vd_lavc.c
++++ b/video/decode/vd_lavc.c
+@@ -210,6 +210,7 @@
+     bool hwdec_failed;
+     bool hwdec_notified;
+     bool force_eof;
++    bool wait_keyframe; // BTV9: decoder replaced in the middle of the stream
+ 
+     bool intra_only;
+     int framedrop_flags;
+@@ -1166,6 +1167,12 @@
+     if (avctx->skip_frame == AVDISCARD_ALL)
+         return 0;
+ 
++    // The Meson driver aborts if the first packet is not a keyframe, and the
++    // errors would trigger the software fallback before the refresh seek.
++    if (ctx->wait_keyframe && pkt && !pkt->keyframe)
++        return 0;
++    ctx->wait_keyframe = false;
++
+     mp_set_av_packet(ctx->avpkt, pkt, &ctx->codec_timebase);
+ 
+     int ret = avcodec_send_packet(avctx, pkt ? ctx->avpkt : NULL);
+@@ -1373,6 +1380,7 @@
+         return CONTROL_FALSE;
+     case VDCTRL_REINIT:
+         reinit(vd);
++        ctx->wait_keyframe = true;
+         return CONTROL_TRUE;
+     }
+     return CONTROL_UNKNOWN;
+@@ -1391,6 +1399,7 @@
+ 
+     flush_all(vd);
+ 
++    ctx->wait_keyframe = false;
+     ctx->state = (struct lavc_state){0};
+     ctx->framedrop_flags = 0;
+ }
+diff -ruN a/video/out/vo_btv9.c b/video/out/vo_btv9.c
+--- a/video/out/vo_btv9.c
++++ b/video/out/vo_btv9.c
+@@ -0,0 +1,203 @@
++/*
++ * This file is part of mpv.
++ *
++ * mpv is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * mpv is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with mpv.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++// Entrega os quadros a quem embute a libmpv (include/mpv/btv9.h), sem GPU e, no
++// caso do decodificador de hardware, sem cópia.
++
++#include <libavutil/hwcontext.h>
++#include <libavutil/hwcontext_drm.h>
++#include <libdrm/drm_fourcc.h>
++
++#include "mpv/btv9.h"
++#include "common/msg.h"
++#include "mpv_talloc.h"
++#include "options/m_option.h"
++#include "video/hwdec.h"
++#include "video/img_format.h"
++#include "video/mp_image.h"
++#include "vo.h"
++
++static const struct mpv_btv9_saida *saida;
++
++void mpv_btv9_registrar(const struct mpv_btv9_saida *s)
++{
++    saida = s;
++}
++
++struct priv {
++    struct mp_hwdec_ctx hwctx;
++    struct mp_image *prox;
++    uint64_t mostrado;
++    char *device;
++};
++
++static const int formatos_hw[] = {IMGFMT_NV12, IMGFMT_420P, 0};
++
++static void soltar(void *ref)
++{
++    talloc_free(ref);
++}
++
++static bool draw_frame(struct vo *vo, struct vo_frame *frame)
++{
++    struct priv *p = vo->priv;
++    TA_FREEP(&p->prox);
++    if (!frame->current)
++        return VO_FALSE;
++    if (frame->frame_id == p->mostrado && !frame->redraw)
++        return VO_FALSE;
++    p->mostrado = frame->frame_id;
++    p->prox = mp_image_new_ref(frame->current);
++    return !!p->prox;
++}
++
++static void flip_page(struct vo *vo)
++{
++    struct priv *p = vo->priv;
++    struct mp_image *img = p->prox;
++    p->prox = NULL;
++    if (!img)
++        return;
++
++    struct mpv_btv9_quadro q = {
++        .w = img->w, .h = img->h, .x1 = img->w, .y1 = img->h,
++        .bt601 = img->params.repr.sys == PL_COLOR_SYSTEM_BT_601,
++        .faixa_cheia = img->params.repr.levels == PL_COLOR_LEVELS_FULL,
++    };
++    if (mp_image_crop_valid(&img->params)) {
++        q.x0 = img->params.crop.x0; q.x1 = img->params.crop.x1;
++        q.y0 = img->params.crop.y0; q.y1 = img->params.crop.y1;
++    }
++    mp_image_params_get_dsize(&img->params, &q.d_w, &q.d_h);
++
++    if (img->imgfmt == IMGFMT_DRMPRIME) {
++        const AVDRMFrameDescriptor *d = (const void *)img->planes[0];
++        if (!d || d->nb_layers < 1)
++            goto erro;
++        const AVDRMLayerDescriptor *l = &d->layers[0];
++        q.dmabuf = 1;
++        q.fourcc = l->format;
++        q.planos = l->nb_planes;
++        if (q.planos < 1 || q.planos > 3)
++            goto erro;
++        for (int n = 0; n < q.planos; n++) {
++            const AVDRMObjectDescriptor *o = &d->objects[l->planes[n].object_index];
++            q.fd[n] = o->fd;
++            q.modificador = o->format_modifier;
++            q.desloc[n] = l->planes[n].offset;
++            q.passo[n] = l->planes[n].pitch;
++        }
++    } else {
++        q.fourcc = img->imgfmt == IMGFMT_NV12 ? DRM_FORMAT_NV12 : DRM_FORMAT_YUV420;
++        q.planos = img->num_planes;
++        for (int n = 0; n < q.planos; n++) {
++            q.mem[n] = img->planes[n];
++            q.passo[n] = img->stride[n];
++        }
++    }
++    saida->mostrar(saida->ctx, &q, img, soltar);
++    return;
++erro:
++    MP_ERR(vo, "quadro DRM PRIME sem descritor utilizável\n");
++    talloc_free(img);
++}
++
++static int query_format(struct vo *vo, int format)
++{
++    return format == IMGFMT_DRMPRIME || format == IMGFMT_NV12 || format == IMGFMT_420P;
++}
++
++static int reconfig(struct vo *vo, struct mp_image_params *params)
++{
++    struct priv *p = vo->priv;
++    TA_FREEP(&p->prox);
++    saida->limpar(saida->ctx);
++    vo->dwidth = 1920;
++    vo->dheight = 1080;
++    vo->want_redraw = true;
++    return 0;
++}
++
++static int control(struct vo *vo, uint32_t request, void *data)
++{
++    switch (request) {
++    case VOCTRL_GET_DISPLAY_FPS:
++        *(double *)data = 60;
++        return VO_TRUE;
++    case VOCTRL_RESET:  // salto: o decodificador reabre e precisa da memória
++        saida->limpar(saida->ctx);
++        return VO_TRUE;
++    }
++    return VO_NOTIMPL;
++}
++
++static void uninit(struct vo *vo)
++{
++    struct priv *p = vo->priv;
++    TA_FREEP(&p->prox);
++    if (saida)
++        saida->limpar(saida->ctx);
++    if (vo->hwdec_devs) {
++        hwdec_devices_remove(vo->hwdec_devs, &p->hwctx);
++        hwdec_devices_destroy(vo->hwdec_devs);
++        vo->hwdec_devs = NULL;
++    }
++    av_buffer_unref(&p->hwctx.av_device_ref);
++}
++
++static int preinit(struct vo *vo)
++{
++    struct priv *p = vo->priv;
++    if (!saida) {
++        MP_ERR(vo, "mpv_btv9_registrar() não foi chamada\n");
++        return -1;
++    }
++    vo->hwdec_devs = hwdec_devices_create();
++    // Só o decodificador usa este dispositivo; sem ele resta a CPU.
++    int r = av_hwdevice_ctx_create(&p->hwctx.av_device_ref, AV_HWDEVICE_TYPE_DRM, p->device, NULL, 0);
++    if (r < 0) {
++        MP_WARN(vo, "sem dispositivo DRM para o decodificador (%s): %s\n", p->device, av_err2str(r));
++        return 0;
++    }
++    p->hwctx.driver_name = "btv9";
++    p->hwctx.hw_imgfmt = IMGFMT_DRMPRIME;
++    p->hwctx.supported_formats = formatos_hw;
++    hwdec_devices_add(vo->hwdec_devs, &p->hwctx);
++    return 0;
++}
++
++#define OPT_BASE_STRUCT struct priv
++const struct vo_driver video_out_btv9 = {
++    .description = "Plano de hardware de quem embute a libmpv (BTV9)",
++    .name = "btv9",
++    .preinit = preinit,
++    .query_format = query_format,
++    .reconfig = reconfig,
++    .control = control,
++    .draw_frame = draw_frame,
++    .flip_page = flip_page,
++    .uninit = uninit,
++    .priv_size = sizeof(struct priv),
++    .options = (const struct m_option[]) {
++        {"device", OPT_STRING(device)},
++        {0},
++    },
++    .priv_defaults = &(const struct priv) {
++        .device = "/dev/dri/renderD128",
++    },
++    .options_prefix = "vo-btv9",
++};
+diff -ruN a/video/out/vo.c b/video/out/vo.c
+--- a/video/out/vo.c
++++ b/video/out/vo.c
+@@ -54,6 +54,7 @@
+ extern const struct vo_driver video_out_gpu_next;
+ extern const struct vo_driver video_out_libmpv;
+ extern const struct vo_driver video_out_null;
++extern const struct vo_driver video_out_btv9;
+ extern const struct vo_driver video_out_image;
+ extern const struct vo_driver video_out_lavc;
+ extern const struct vo_driver video_out_caca;
+@@ -100,6 +101,7 @@
+ #endif
+     &video_out_libmpv,
+     &video_out_null,
++    &video_out_btv9,
+     // should not be auto-selected
+     &video_out_image,
+     &video_out_tct,

@@ -1,0 +1,215 @@
+diff -ruN a/libavcodec/v4l2_buffers.c b/libavcodec/v4l2_buffers.c
+--- a/libavcodec/v4l2_buffers.c
++++ b/libavcodec/v4l2_buffers.c
+@@ -60,15 +60,16 @@
+     return s->avctx->time_base;
+ }
+ 
++/* Keeps negative timestamps (MP4 edit lists) positive inside the driver. */
++#define V4L2_PTS_BIAS (100000LL * USEC_PER_SEC)
++
+ static inline void v4l2_set_pts(V4L2Buffer *out, int64_t pts)
+ {
+     int64_t v4l2_pts;
+ 
+-    if (pts == AV_NOPTS_VALUE)
+-        pts = 0;
+-
+     /* convert pts to v4l2 timebase */
+-    v4l2_pts = av_rescale_q(pts, v4l2_get_timebase(out), v4l2_timebase);
++    v4l2_pts = pts == AV_NOPTS_VALUE ? 0 :
++               av_rescale_q(pts, v4l2_get_timebase(out), v4l2_timebase) + V4L2_PTS_BIAS;
+     out->buf.timestamp.tv_usec = v4l2_pts % USEC_PER_SEC;
+     out->buf.timestamp.tv_sec = v4l2_pts / USEC_PER_SEC;
+ }
+@@ -80,6 +81,8 @@
+     /* convert pts back to encoder timebase */
+     v4l2_pts = (int64_t)avbuf->buf.timestamp.tv_sec * USEC_PER_SEC +
+                         avbuf->buf.timestamp.tv_usec;
++    if (v4l2_pts)
++        v4l2_pts -= V4L2_PTS_BIAS;
+ 
+     return av_rescale_q(v4l2_pts, v4l2_timebase, v4l2_get_timebase(avbuf));
+ }
+diff -ruN a/libavcodec/v4l2_context.c b/libavcodec/v4l2_context.c
+--- a/libavcodec/v4l2_context.c
++++ b/libavcodec/v4l2_context.c
+@@ -316,11 +316,34 @@
+     }
+ 
+     for (;;) {
+-        ret = poll(&pfd, 1, timeout);
++        /* The Meson driver may stop answering (out of CMA, broken stream, last
++         * HEVC frames): give up instead of blocking the player forever.
++         */
++        int draining = !V4L2_TYPE_IS_OUTPUT(ctx->type) && ctx_to_m2mctx(ctx)->draining;
++        int owned = 0;
++
++        ret = poll(&pfd, 1, timeout >= 0 ? timeout : draining ? 1000 : 3000);
+         if (ret > 0)
+             break;
+-        if (errno == EINTR)
++        if (ret < 0 && errno == EINTR)
++            continue;
++        if (ret < 0 || timeout >= 0)
++            return NULL;
++
++        if (draining) {
++            av_log(logger(ctx), AV_LOG_WARNING, "%s: the last frames did not come out\n", ctx->name);
++            ctx->done = 1;
++            return NULL;
++        }
++        /* With the player paused most frames may be with the user: that is no
++         * fault of the driver, which needs them back.
++         */
++        for (i = 0; ctx->buffers && i < ctx->num_buffers; i++)
++            owned += ctx->buffers[i].status == V4L2BUF_IN_DRIVER;
++        if (ctx_to_m2mctx(ctx)->got_frame && owned * 2 < ctx->num_buffers)
+             continue;
++        av_log(logger(ctx), AV_LOG_ERROR, "%s: no answer from the driver\n", ctx->name);
++        ctx_to_m2mctx(ctx)->stuck = 1;
+         return NULL;
+     }
+ 
+@@ -409,6 +432,9 @@
+ #endif
+         }
+ 
++        if (!V4L2_TYPE_IS_OUTPUT(ctx->type))
++            ctx_to_m2mctx(ctx)->got_frame = 1;
++
+         avbuf = &ctx->buffers[buf.index];
+         avbuf->status = V4L2BUF_AVAILABLE;
+         avbuf->buf = buf;
+@@ -611,6 +637,8 @@
+         return AVERROR(errno);
+ 
+     ctx->streamon = (cmd == VIDIOC_STREAMON);
++    if (!V4L2_TYPE_IS_OUTPUT(ctx->type))
++        ctx_to_m2mctx(ctx)->got_frame = 0;
+ 
+     return 0;
+ }
+@@ -676,6 +704,8 @@
+      */
+     avbuf = v4l2_dequeue_v4l2buf(ctx, timeout);
+     if (!avbuf) {
++        if (ctx_to_m2mctx(ctx)->stuck)
++            return AVERROR_EXTERNAL;
+         if (ctx->done)
+             return AVERROR_EOF;
+ 
+@@ -737,6 +767,37 @@
+     return ioctl(ctx_to_m2mctx(ctx)->fd, VIDIOC_S_FMT, &ctx->format);
+ }
+ 
++void ff_v4l2_context_release_idle(V4L2Context* ctx)
++{
++    struct v4l2_requestbuffers req = {
++        .memory = V4L2_MEMORY_MMAP,
++        .type = ctx->type,
++        .count = 0,
++    };
++
++    for (int i = 0; ctx->buffers && i < ctx->num_buffers; i++) {
++        V4L2Buffer *buffer = &ctx->buffers[i];
++
++        if (buffer->status == V4L2BUF_RET_USER)
++            continue;
++        for (int j = 0; j < buffer->num_planes; j++) {
++            struct V4L2Plane_info *p = &buffer->plane_info[j];
++
++            if (buffer->drm_frame.objects[j].fd >= 0)
++                close(buffer->drm_frame.objects[j].fd);
++            buffer->drm_frame.objects[j].fd = -1;
++            if (p->mm_addr && p->length)
++                munmap(p->mm_addr, p->length);
++            p->mm_addr = NULL;
++        }
++    }
++
++    /* the buffers still in use are orphaned: they live until their last fd */
++    if (ctx->buffers && ioctl(ctx_to_m2mctx(ctx)->fd, VIDIOC_REQBUFS, &req) < 0)
++        av_log(logger(ctx), AV_LOG_WARNING, "%s: could not release the idle buffers: %s\n",
++               ctx->name, strerror(errno));
++}
++
+ void ff_v4l2_context_release(V4L2Context* ctx)
+ {
+     int ret;
+diff -ruN a/libavcodec/v4l2_context.h b/libavcodec/v4l2_context.h
+--- a/libavcodec/v4l2_context.h
++++ b/libavcodec/v4l2_context.h
+@@ -132,6 +132,14 @@
+ void ff_v4l2_context_release(V4L2Context* ctx);
+ 
+ /**
++ * Releases, after VIDIOC_STREAMOFF, the exported buffers that the user does not
++ * hold. The next session needs their memory before the last frame is returned.
++ *
++ * @param[in] ctx A pointer to a V4L2Context.
++ */
++void ff_v4l2_context_release_idle(V4L2Context* ctx);
++
++/**
+  * Sets the status of a V4L2Context.
+  *
+  * @param[in] ctx A pointer to a V4L2Context.
+diff -ruN a/libavcodec/v4l2_m2m.c b/libavcodec/v4l2_m2m.c
+--- a/libavcodec/v4l2_m2m.c
++++ b/libavcodec/v4l2_m2m.c
+@@ -280,6 +280,8 @@
+         ret = ff_v4l2_context_set_status(&s->capture, VIDIOC_STREAMOFF);
+         if (ret)
+             av_log(s->avctx, AV_LOG_ERROR, "VIDIOC_STREAMOFF %s\n", s->capture.name);
++        else if (s->output_drm)
++            ff_v4l2_context_release_idle(&s->capture);
+     }
+ 
+     ff_v4l2_context_release(&s->output);
+diff -ruN a/libavcodec/v4l2_m2m_dec.c b/libavcodec/v4l2_m2m_dec.c
+--- a/libavcodec/v4l2_m2m_dec.c
++++ b/libavcodec/v4l2_m2m_dec.c
+@@ -153,6 +153,9 @@
+     V4L2Context *const output = &s->output;
+     int ret;
+ 
++    if (s->stuck)
++        return AVERROR_EXTERNAL;
++
+     if (!s->buf_pkt.size) {
+         ret = ff_decode_get_packet(avctx, &s->buf_pkt);
+         if (ret < 0) {
+@@ -206,6 +209,16 @@
+     capture = &s->capture;
+     output = &s->output;
+ 
++    /* HEVC Main 10 takes twice the memory per frame in the Meson driver (NV12
++     * plus the compressed reference), and twenty 1080p frames hardly fit in
++     * 256 MB of CMA. The driver asks for 16: with fewer it stops at the first
++     * header, waiting for a new REQBUFS. The bit depth is not known here.
++     */
++    if (avctx->codec_id == AV_CODEC_ID_HEVC) {
++        capture->num_buffers = FFMIN(capture->num_buffers, 16);
++        output->num_buffers  = FFMIN(output->num_buffers, 8);
++    }
++
+     /* if these dimensions are invalid (ie, 0 or too small) an event will be raised
+      * by the v4l2 driver; this event will trigger a full pipeline reconfig and
+      * the proper values will be retrieved from the kernel driver.
+diff -ruN a/libavcodec/v4l2_m2m.h b/libavcodec/v4l2_m2m.h
+--- a/libavcodec/v4l2_m2m.h
++++ b/libavcodec/v4l2_m2m.h
+@@ -72,6 +72,12 @@
+ 
+     /* generate DRM frames */
+     int output_drm;
++
++    /* a frame came out since the capture queue was started */
++    int got_frame;
++
++    /* the driver stopped answering: every call fails from now on */
++    int stuck;
+ } V4L2m2mContext;
+ 
+ typedef struct V4L2m2mPriv {

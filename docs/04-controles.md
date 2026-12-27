@@ -34,7 +34,7 @@ cabo ou a energia da porta USB: use um cabo curto ou um hub com fonte.
 | Botão | Ação |
 |---|---|
 | **Xbox** (aperto curto) | abre o menu do RetroArch: continuar, reiniciar, salvar/carregar estado, controles, fechar |
-| **Xbox segurado 5 s** (Home do 8BitDo: 1,5 s) | fecha o jogo e volta ao EmulationStation (vale também para os jogos nativos, o Kodi e o YouTube). O 8BitDo desliga com o Home segurado por ~3 s, por isso o tempo menor. No controle remoto, o mesmo vale para o **Home segurado 3 s** |
+| **Xbox segurado 5 s** (Home do 8BitDo: 1,5 s) | fecha o jogo e volta ao EmulationStation (vale também para os jogos nativos, o Kodi, o YouTube e o Nuvio). O 8BitDo desliga com o Home segurado por ~3 s, por isso o tempo menor. No controle remoto, o mesmo vale para o **Home segurado 3 s** |
 
 - No menu do RetroArch também vale o padrão Xbox: A (baixo) confirma, B (direita) volta
   (`menu_swap_ok_cancel_buttons`).

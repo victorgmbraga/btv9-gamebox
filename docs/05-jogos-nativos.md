@@ -15,6 +15,7 @@ da linha do jogo ou escreva uma. O instalador só deixa os que estão instalados
 | **Banjo-Kazooie** | Lighthouse (renderizador adaptado para OpenGL 2.1) | **seu cartucho** | 30 fps em 640x360 |
 | **GTA 2** | gta2_re nativo (SDL2 + OpenGL ES 2) | freeware (Rockstar Classics, 2004), baixado | 30 ticks/s, ~58 fps |
 | **Crash: The Wrath of Cortex** (protótipo) | NuWorld (renderizador OpenGL 2.1 próprio) | **sua cópia do jogo** (ISO de PS2) | 34–60 fps em 640x360, 16:9 |
+| **Tomb Raider 1, 2 e 3** | OpenLara (OpenGL ES 2) | **sua cópia do jogo** (PC ou PS1) | 60 fps em 720p (medido numa fase do primeiro) |
 | **re3** | re3 (OpenGL ES 2) | **sua cópia do jogo** (PC) | 30 fps em 640x360 |
 | **reVC** | reVC (OpenGL ES 2) | **sua cópia do jogo** (PC) | 30 fps em 640x360 |
 
@@ -100,6 +101,33 @@ O jogo grava esse arquivo ao sair: edite só com ele fechado. O instalador não 
 tem o jogo configurado; para pegar estes valores, mude as opções no menu do jogo ou no arquivo.
 
 Depois de instalar qualquer um dos dois: `sudo ./install.sh` para o lançador aparecer.
+
+## Tomb Raider (OpenLara)
+
+O [OpenLara](https://github.com/XProger/OpenLara) (BSD) é um motor aberto dos Tomb Raider clássicos. Compile e instale com:
+
+```bash
+export BTV9_HOST=root@IP-DO-APARELHO
+build/build-openlara.sh --deploy                       # compilação cruzada (menos de 1 min) e instala em /opt/btv9/openlara
+```
+
+Os dados saem da **sua** cópia do jogo e vão para o cartão, em `nativos/openlara`, com as pastas do disco:
+
+- **PC:** a pasta `DATA` (o motor procura `DATA/GYM.PHD` no primeiro jogo, `data/ASSAULT.TR2` no segundo e `data/JUNGLE.TR2` no terceiro);
+- **PS1:** as pastas do disco, com `PSXDATA/GYM.PSX` (primeiro jogo) ou `DATA/ASSAULT.PSX` / `DATA/JUNGLE.PSX` (segundo e terceiro);
+- **música do primeiro jogo:** faixas do CD em `audio/track_02.ogg`, `audio/track_03.ogg`... Sem elas, só faltam as músicas.
+
+Um jogo por pasta: para ter outro, use outra pasta e passe-a ao lançador no atalho
+(`OpenLara 2 | /opt/btv9/nativos/OpenLara.sh /media/JOGOS/nativos/openlara2`). Salvamentos e opções ficam em `~/.openlara`.
+
+O patch `build/patches/jogos/openlara/openlara-btv9.patch`:
+
+- desenha cada parte do corpo dos personagens em separado: o índice de osso variável passa das 512 instruções da
+  Mali-450, o shader não compila e o jogo ficava em 0,9 fps, sem a Lara;
+- começa com iluminação média e sombras simples (60 fps). Em `Detail Levels`, sombras em `Medium` baixam para 30 fps e
+  iluminação em `High` para 55–60. Ficam travadas a água acima de `Low` (o driver não desenha em textura de meia
+  precisão) e as sombras em `High` (mais pesadas que `Medium`; não foram medidas);
+- lê os gatilhos LT e RT do controle.
 
 ## GTA 2
 

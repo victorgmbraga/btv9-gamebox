@@ -361,6 +361,7 @@ nativo_ok() {
     "Quake (LibreQuake).sh") [ -f "$CARD/nativos/quake/id1/pak0.pak" ];;
     "GTA 2.sh") [ -x /opt/btv9/gta2/gta2.aarch64 ] && [ -d "$CARD/nativos/gta2/data" ];;
     "Crash - The Wrath of Cortex.sh") [ -x /opt/btv9/nuworld/NuWorld ] && [ -d "$CARD/nativos/nuworld/disc" ];;
+    "OpenLara.sh") [ -x /opt/btv9/openlara/OpenLara ] && [ -d "$CARD/nativos/openlara" ];;
     "re3.sh") [ -x /opt/btv9/re3/re3 ] && [ -d "$CARD/nativos/re3/models" ];;
     "reVC.sh") [ -x /opt/btv9/revc/reVC ] && [ -d "$CARD/nativos/revc/models" ];;
     *) true;;

@@ -1,0 +1,96 @@
+diff --git a/src/core.h b/src/core.h
+index e565a20..032fd41 100644
+--- a/src/core.h
++++ b/src/core.h
+@@ -70,6 +70,9 @@
+     #endif
+     #define INV_QUALITY
+     #define INV_STEREO
++    #ifdef BTV9
++        #define INV_GAMEPAD_ONLY
++    #endif
+ #elif __SDL3__
+     #define _GAPI_SW    1
+ #elif __HAIKU__
+@@ -244,7 +247,9 @@
+     // current etnaviv driver implementation uses uncompatible Mesa GLSL compiler
+     // it produce unimplemented TRUNC/ARL instructions instead of F2I
+     // so we can't use joints indexing in the shader (see MESH_SKINNING)
+-    #ifndef _OS_GCW0
++    // BTV9: idem na Mali-450: o lima troca o índice variável por uma cadeia de comparações que passa das
++    // 512 instruções da GPU; o shader não compila e o Mesa tenta de novo a cada desenho
++    #if !defined(_OS_GCW0) && !defined(BTV9)
+         #define MERGE_MODELS
+     #endif
+     #define MERGE_SPRITES
+@@ -404,6 +409,10 @@ namespace Core {
+             }
+ 
+             void setShadows(Quality value) {
++            #ifdef BTV9 // HIGH: 15 contatos por pixel nas salas, pesado demais para a Mali-450
++                if (value > MEDIUM)
++                    value = MEDIUM;
++            #endif
+             #if defined(_GAPI_SW) || defined(_GAPI_GU)
+                 shadows = LOW;
+             #else
+@@ -412,7 +421,7 @@ namespace Core {
+             }
+ 
+             void setWater(Quality value) {
+-            #if defined(_GAPI_SW) || defined(_GAPI_GU)
++            #if defined(_GAPI_SW) || defined(_GAPI_GU) || defined(BTV9) // o lima não desenha em textura de meia precisão
+                 water = LOW;
+             #else
+                 if (value > LOW && !(support.texFloat || support.texHalf))
+@@ -1038,6 +1047,13 @@ namespace Core {
+         settings.detail.setLighting (Core::Settings::MEDIUM);
+     #endif
+ 
++    #ifdef BTV9 // 60 quadros/s em 720p; as sombras projetadas (MEDIUM) baixam para 30
++        settings.detail.setFilter   (Core::Settings::MEDIUM);
++        settings.detail.setLighting (Core::Settings::MEDIUM);
++        settings.detail.setShadows  (Core::Settings::LOW);
++        settings.detail.setWater    (Core::Settings::LOW);
++    #endif
++
+     #if defined(_OS_GCW0)
+         settings.detail.setFilter   (Core::Settings::MEDIUM);
+         settings.detail.setShadows  (Core::Settings::MEDIUM);
+diff --git a/src/platform/sdl2/main.cpp b/src/platform/sdl2/main.cpp
+index 7ba7b7f..ee4c7ae 100644
+--- a/src/platform/sdl2/main.cpp
++++ b/src/platform/sdl2/main.cpp
+@@ -340,7 +340,7 @@ vec2 joyDir(const vec2 &value) {
+ void inputUpdate() {
+ // get input events
+ 
+-    int joyIndex;
++    int joyIndex = 0;
+     SDL_Event event;
+ 
+     while (SDL_PollEvent(&event) == 1) { // while there are still events to be processed
+@@ -402,6 +402,12 @@ void inputUpdate() {
+                     case SDL_CONTROLLER_AXIS_RIGHTY:
+                         joyR.y = joyAxisValue(event.caxis.value);
+                         break;
++                    case SDL_CONTROLLER_AXIS_TRIGGERLEFT:
++                        Input::setJoyPos(joyIndex, jkLT, vec2(joyAxisValue(event.caxis.value), 0.0f));
++                        break;
++                    case SDL_CONTROLLER_AXIS_TRIGGERRIGHT:
++                        Input::setJoyPos(joyIndex, jkRT, vec2(joyAxisValue(event.caxis.value), 0.0f));
++                        break;
+                 }
+                 Input::setJoyPos(joyIndex, jkL, joyDir(joyL));
+                 Input::setJoyPos(joyIndex, jkR, joyDir(joyR));
+@@ -431,7 +437,9 @@ void inputUpdate() {
+                 // Only handle the event if the joystick is incompatible with the SDL_GameController interface.
+                 // (Otherwise it will interfere with the normal action of the SDL_GameController API, because
+                 // the event is both a GameController event AND a Joystick event.)
+-                if (SDL_IsGameController(joyIndex)) {
++                // Os campos "which" de todos esses eventos ficam na mesma posição da união.
++                if (event.type == SDL_JOYDEVICEADDED ? SDL_IsGameController(event.jdevice.which)
++                                                     : joyIsController(event.jdevice.which)) {
+                     break;
+                 }
+ 

@@ -104,6 +104,10 @@ Durante o vídeo, com o menu aberto por trás: CPU entre 35% e 60%, 160 a 210 MB
 - **`nuvio-2.0.8-btv9.patch`:** cálculos dos degradês e recortes passados do pixel para o vértice, sem pontilhado; miniaturas
   reduzidas na CPU; player novo com a libmpv (`video_btv9.c`) e o plano de vídeo (`kmsvideo.c`); modo local; teclas da
   caixa. O quadro do vídeo e o da interface vão na mesma troca de tela: separados, um segurava o outro em 30 quadros/s.
+- **Letras e botões limpos sobre o vídeo (no mesmo patch):** o chip mistura cor × alfa, e o OpenGL já entrega a cor multiplicada:
+  as bordas escureciam duas vezes e pareciam um "fantasma". Com vídeo na tela, uma passada final divide a cor pelo alfa e
+  deixa a cor vazar 2 pixels para fora das bordas. Ela só roda onde há algo desenhado: na tela inteira, os controles do
+  player caíam de 60 para 45–52 quadros/s; assim, ficam em 60.
 - **`mpv-0.40.0-libmpv-btv9.patch`:** a saída `vo=btv9`, que entrega cada quadro ao app na hora certa, sem passar pela GPU.
 - **`ffmpeg-7.1-filmes-btv9.patch`:** o driver do HEVC pede 16 quadros de saída (com menos, para no cabeçalho) e às vezes trava
   no fim do vídeo. O player desiste em 1 s e segue. Também corrige tempos negativos, comuns em MP4.
@@ -121,8 +125,8 @@ Os dois últimos entram por cima dos patches que o `build-mpv.sh` já usa.
 
 ## Limites
 
-- **Defeito em aberto (27/12/2026):** na TV do teste, o vídeo fica preto e sem som, embora o registro mostre a decodificação a
-  24 quadros/s e o quadro certo no plano de vídeo. Os números acima vêm desse registro, não da imagem vista na TV.
+- **Tela preta sem causa conhecida (27/12/2026):** depois de umas 4 horas ligado, o aparelho passou a mostrar o vídeo preto, com
+  o registro normal. Voltou depois de religar na tomada. Se acontecer, religue e anote o que tocou antes.
 - **Falta de memória de vídeo:** se a memória contínua (CMA) está ocupada, o HEVC não abre no decodificador e cai para a CPU.
 - Só foi testado com o controle remoto; o controle de jogo usa o `padteclas.py`, o mesmo do YouTube, mas
   não foi conferido aqui. Pela internet, valem os limites do Wi-Fi descritos em [08-kodi.md](08-kodi.md): prefira o

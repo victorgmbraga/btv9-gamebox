@@ -14,6 +14,11 @@ camada de baixo. Programas OpenGL que deixam alfa < 255 na tela mostram uma imag
 
 Para um programa novo com o problema: `LD_PRELOAD=/opt/btv9/btv9-opaque.so programa`.
 
+O Nuvio é a exceção: o vídeo fica atrás da interface, então ele precisa do alfa. O chip mistura cor × alfa + vídeo × (1 − alfa),
+e o OpenGL costuma entregar a cor já multiplicada, o que deixa um contorno escuro nas letras. A correção é dividir a cor pelo
+alfa antes de mostrar ([11-nuvio.md](11-nuvio.md)). O bit do chip para cor já multiplicada (`VPP_OSD1_ALPHA_PREMULT`) não serve:
+deixa a imagem toda rosada.
+
 ## Preto acinzentado (o fundo preto do menu aparece cinza-escuro)
 
 Se a captura da tela mostra preto de verdade (`ffmpeg -f kmsgrab`, formato `bgra`) mas a TV mostra cinza, o problema está

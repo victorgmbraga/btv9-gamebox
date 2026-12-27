@@ -75,10 +75,42 @@ index 5ce7e1b..7fc7996 100644
    }
    gfx_osd_mult = 1.0f;
 diff --git a/src/gfx.c b/src/gfx.c
-index 407c8c6..ea584ae 100644
+index 407c8c6..487f67e 100644
 --- a/src/gfx.c
 +++ b/src/gfx.c
-@@ -404,6 +404,10 @@ static const char *FS_CABECA =
+@@ -139,6 +139,31 @@ static double fillGpuArea(GfxRect r, const float sub[4]) {
+   if (x1 <= x0 || y1 <= y0 || telaRealW <= 0 || telaRealH <= 0) return 0.0;
+   return (double)(x1 - x0) * (double)(y1 - y0) / ((double)telaRealW * (double)telaRealH);
+ }
++#ifdef NV_BTV9
++unsigned char gfx_malha[GFX_MALHA_L][GFX_MALHA_C];   // ver gfx.h
++static int giroOn;
++static void malhaMarcar(GfxRect r, const float sub[4], int valor) {
++  float x0 = r.x + r.w * sub[0], x1 = r.x + r.w * sub[2], y0 = r.y + r.h * sub[1], y1 = r.y + r.h * sub[3];
++  int l, c, l0, l1, c0, c1;
++  if (miniAtiva || telaW != telaRealW || telaH != telaRealH) return;   // o alvo nao e a tela
++  if (giroOn) { x0 = y0 = 0.0f; x1 = NV_TELA_W; y1 = NV_TELA_H; }
++  else if (recorteAtivo) {   // a tesoura conta do canto de baixo
++    float k = NV_TELA_H / (float)telaH;
++    x0 = fmaxf(x0, (float)recorteBox[0] * k); x1 = fminf(x1, (float)(recorteBox[0] + recorteBox[2]) * k);
++    y0 = fmaxf(y0, (float)(telaH - recorteBox[1] - recorteBox[3]) * k); y1 = fminf(y1, (float)(telaH - recorteBox[1]) * k);
++  }
++  if (x1 <= x0 || y1 <= y0) return;
++  // 5 = 1 px da borda suave e 2 do vazamento da passada final, em 720p.
++  c0 = (int)floorf((x0 - 5.0f) * GFX_MALHA_C / NV_TELA_W); c1 = (int)ceilf((x1 + 5.0f) * GFX_MALHA_C / NV_TELA_W);
++  l0 = (int)floorf((y0 - 5.0f) * GFX_MALHA_L / NV_TELA_H); l1 = (int)ceilf((y1 + 5.0f) * GFX_MALHA_L / NV_TELA_H);
++  if (c0 < 0) c0 = 0;
++  if (l0 < 0) l0 = 0;
++  if (c1 > GFX_MALHA_C) c1 = GFX_MALHA_C;
++  if (l1 > GFX_MALHA_L) l1 = GFX_MALHA_L;
++  for (l = l0; l < l1; l++)
++    for (c = c0; c < c1; c++) if (gfx_malha[l][c] < valor) gfx_malha[l][c] = (unsigned char)valor;
++}
++#endif
+ /* Pixels do alvo da tela por unidade de layout (1920 de largura): 1 em 1080p, 2 em 4K. */
+ float gfx_px_por_unidade(void) { return (float)telaRealW / NV_TELA_W; }
+ void gfx_tamanho_alvo(int w, int h) {
+@@ -404,6 +429,10 @@ static const char *FS_CABECA =
    // inteiro, entao todo fragmento toma o mesmo lado.
    "uniform float uLeve;\n"
    "uniform float uDither;\n"
@@ -89,7 +121,7 @@ index 407c8c6..ea584ae 100644
    "vec4 nv_dither(vec3 c, float a){\n"
    "  if (uDither == 0.0) return vec4(c, a);\n"
    "  float n = ((uLeve > 0.5 ? nv_ruido_leve() : nv_ruido()) - 0.5) * (uDither / 255.0);\n"
-@@ -413,6 +417,7 @@ static const char *FS_CABECA =
+@@ -413,6 +442,7 @@ static const char *FS_CABECA =
    "  float ad = (a > 0.0 && a < 1.0) ? clamp(a + 2.0*n, 0.0, 1.0) : a;\n"
    "  return vec4(clamp(c + n / max(a, 0.004), 0.0, 1.0), ad);\n"
    "}\n"
@@ -97,7 +129,7 @@ index 407c8c6..ea584ae 100644
    // uAlt = altura do rect em PIXELS DO ALVO. O SDF mede em fracao da altura,
    // entao 1 px la e 1/uAlt; e o que deixa a rampa da borda com 1 px em
    // qualquer tamanho (ver borda() em FS_SDF).
-@@ -1761,6 +1766,133 @@ static GLuint compila(GLenum tipo, const char *src) {
+@@ -1761,6 +1791,133 @@ static GLuint compila(GLenum tipo, const char *src) {
  // (o fragment shader mais pesado) so no primeiro desenho dele, porque numa
  // Mali-G52 sem cache o link de todos juntos segurava a tela preta por 12 s e
  // quem desligou o vidro (o padrao) nunca o desenha.
@@ -231,7 +263,7 @@ index 407c8c6..ea584ae 100644
  static GLuint vsProg;
  static int progMontar(int m) {
    GLuint vs = vsProg;
-@@ -1769,6 +1901,16 @@ static int progMontar(int m) {
+@@ -1769,6 +1926,16 @@ static int progMontar(int m) {
             FS_CABECA, m == GFX_CARD_HERO ? "#define HERO_CARD\n" : "",
             PRECISA[m].sdf ? FS_SDF : "", PRECISA[m].cover ? FS_COVER : "",
             FS_CORPO[m == GFX_CARD_HERO ? GFX_CARD : m]);
@@ -248,11 +280,92 @@ index 407c8c6..ea584ae 100644
    GLuint p = glCreateProgram();
    glAttachShader(p, vs);
    glAttachShader(p, compila(GL_FRAGMENT_SHADER, fonte));
+@@ -1927,6 +2094,11 @@ void gfx_tex_esquecer(GLuint tex) {
+   if (tex) vidroEsquecerFonte(tex);
+ }
+ 
++#ifdef NV_BTV9
++// Alguem usou outro programa por fora do gfx_rect (a passada final do gpunivel).
++void gfx_prog_esquecer(void) { progAtual = -1; }
++#endif
++
+ int    gfx_n_rect = 0, gfx_n_prog = 0, gfx_n_bind = 0, gfx_n_outros = 0;
+ double gfx_ms_rect = 0.0, gfx_ms_outros = 0.0;
+ // PREENCHIMENTO SUBMETIDO no quadro, em telas cheias (1920x1080 = 1,0).
+@@ -2293,6 +2465,9 @@ static void vidroFuro(GfxRect r) {
+ static void vidroAplicar(Programa *P, GfxRect r);
+ void gfx_novo_quadro(void) {
+   gfx_quadro_n++;
++#ifdef NV_BTV9
++  memset(gfx_malha, GFX_MALHA_COPIA, sizeof gfx_malha);   // o clear do quadro e opaco
++#endif
+   gfx_n_rect = gfx_n_prog = gfx_n_bind = gfx_n_outros = 0;
+   gfx_ms_rect = gfx_ms_outros = 0.0;
+   gfx_fill = 0.0; gfx_fill_vis = 0.0; gfx_n_cheio = 0; gfx_n_cheio_mistura = 0;
+@@ -2636,6 +2811,11 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
+   (void)gfxFreqMs;
+ #ifdef NV_PERF_FINO
+   Uint64 t0 = SDL_GetPerformanceCounter();
++#endif
++#ifdef NV_BTV9
++  // Preto multiplicado pelo alfa continua preto: veus e barras so se copiam.
++  malhaMarcar(r, subAtual, (modo == GFX_COR || modo == GFX_VEU_CSS) && cr == 0.0f && cg == 0.0f && cb == 0.0f
++                           ? GFX_MALHA_COPIA : GFX_MALHA_RETO);
+ #endif
+   gfx_n_rect++;
+   vidroDesenho(r, tex, modo, foco, parx, pary, raio, cr, cg, cb, ca);
+@@ -4526,6 +4706,14 @@ void gfx_furo(GfxRect r) {
+   y0 = (int)floorf((NV_TELA_H - (r.y + r.h)) * ey + 0.5f);
+   y1 = (int)floorf((NV_TELA_H - r.y) * ey + 0.5f);
+   if (x1 <= x0 || y1 <= y0) return;
++#ifdef NV_BTV9
++  if (!miniAtiva && telaW == telaRealW && telaH == telaRealH)   // so o que cabe inteiro no furo
++    for (int l = 0; l < GFX_MALHA_L; l++)
++      for (int c = 0; c < GFX_MALHA_C; c++)
++        if (r.y <= l * NV_TELA_H / GFX_MALHA_L && r.y + r.h >= (l + 1) * NV_TELA_H / GFX_MALHA_L &&
++            r.x <= c * NV_TELA_W / GFX_MALHA_C && r.x + r.w >= (c + 1) * NV_TELA_W / GFX_MALHA_C)
++          gfx_malha[l][c] = GFX_MALHA_NADA;
++#endif
+   GFX_OUTRO_INI();
+   glEnable(GL_SCISSOR_TEST);
+   glScissor(x0, y0, x1 - x0, y1 - y0);
+diff --git a/src/gfx.h b/src/gfx.h
+index 00bc2e6..40e001b 100644
+--- a/src/gfx.h
++++ b/src/gfx.h
+@@ -520,6 +520,17 @@ void gfx_encerrar(void);
+ // repetidos. Quem binda ou destroi textura POR FORA dele precisa avisar:
+ // passe o nome destruido, ou 0 para "esqueca tudo" (apos um upload).
+ void gfx_tex_esquecer(GLuint tex);
++// So no BTV9 (gfx.c e gpunivel.c): o que ha em cada quadradinho da tela neste
++// quadro, linhas de cima para baixo. A passada final so gasta onde precisa.
++void gfx_prog_esquecer(void);
++#define GFX_MALHA_L 36
++#define GFX_MALHA_C 8
++enum {
++  GFX_MALHA_NADA,    // furo aberto, sem desenho por cima
++  GFX_MALHA_COPIA,   // preto ou opaco: a cor ja serve como esta
++  GFX_MALHA_RETO     // borda ou veu claro sobre o video
++};
++extern unsigned char gfx_malha[GFX_MALHA_L][GFX_MALHA_C];
+ 
+ // Desenha um retangulo. `foco` 0..1 controla especular/sombra; `parx/pary`
+ // so deslocam a luz; a arte nunca e cortada nem deslocada (#176); `raio` em fracao do menor lado.
 diff --git a/src/gpunivel.c b/src/gpunivel.c
-index e986d9a..ad2b5c7 100644
+index e986d9a..403d0f4 100644
 --- a/src/gpunivel.c
 +++ b/src/gpunivel.c
-@@ -346,7 +346,7 @@ void gpun_iniciar(int w, int h) {
+@@ -11,6 +11,9 @@
+ #include "android.h"
+ #endif
+ #include "gfx.h"
++#ifdef NV_BTV9
++#include "kmsvideo.h"
++#endif
+ #include "dados.h"
+ #include "perfiltv.h"
+ #include "layout.h"
+@@ -346,7 +349,7 @@ void gpun_iniciar(int w, int h) {
  #endif
  #endif
    ptv_definir_gpu_fraca(ptv_gpu_fraca(renderer));
@@ -261,6 +374,160 @@ index e986d9a..ad2b5c7 100644
    ptv_definir_gpu_utgard(ptv_gpu_utgard(renderer));   // #286: mip na CPU e heroi de 960
  #endif
    chave = djb2(tizen, djb2(modelo, djb2(versaoGl, djb2(renderer, 5381))));
+@@ -551,8 +554,143 @@ static int intPreparar(void) {
+   return 1;
+ }
+ 
++#ifdef NV_BTV9
++// ALFA RETO COM VIDEO POR BAIXO. O controlador de video do S905X mistura
++// cor * alfa + video * (1 - alfa) e nao aceita cor ja multiplicada (o bit dele
++// para isso soma o desvio de croma do YUV e deixa a tela rosa). O GL entrega a
++// cor multiplicada, entao toda borda de letra e todo veu escurecia duas vezes: o
++// "fantasma" que so aparecia com o video tocando. Aqui o quadro vai para uma
++// textura e a passada final divide a cor pelo alfa. A cor ainda vaza ate 2
++// pixels para fora das bordas, porque o ampliador do chip filtra cor e alfa em
++// separado e traria o preto do vazio de volta. Conferido na TV em 27/12/2026.
++static GLuint retoFbo, retoTex, retoProg, copiaProg;
++static int retoLigado, retoFalhou, quadroNu;
++static const char *RETO_VS =
++  "attribute vec2 aPos;\n"
++  "uniform vec2 uPx;\n"
++  "varying highp vec2 v0, v1, v2, v3, v4;\n"
++  "void main(){\n"
++  "  v0 = aPos;\n"
++  // Entre quatro texels cada uma: juntas cobrem os 16 vizinhos em volta.
++  "  v1 = aPos + uPx * vec2(0.5, 1.5);  v2 = aPos + uPx * vec2(1.5, -0.5);\n"
++  "  v3 = aPos - uPx * vec2(0.5, 1.5);  v4 = aPos - uPx * vec2(1.5, -0.5);\n"
++  "  gl_Position = vec4(aPos * 2.0 - 1.0, 0.0, 1.0);\n"
++  "}\n";
++static const char *RETO_FS =
++  "precision mediump float;\n"
++  "uniform sampler2D uTex;\n"
++  "varying highp vec2 v0, v1, v2, v3, v4;\n"
++  "void main(){\n"
++  "  vec4 c = texture2D(uTex, v0);\n"
++  "  vec4 n = texture2D(uTex, v1) + texture2D(uTex, v2) + texture2D(uTex, v3) + texture2D(uTex, v4);\n"
++  "  float k = 1.0 - c.a;\n"   // opaco: a propria cor, exata; vazio: a dos vizinhos
++  "  vec4 s = c * 64.0 + n * (k * k);\n"
++  "  gl_FragColor = vec4(s.rgb / max(s.a, 0.001), c.a);\n"
++  "}\n";
++
++static const char *COPIA_FS =
++  "precision mediump float;\n"
++  "uniform sampler2D uTex;\n"
++  "varying highp vec2 v0;\n"
++  "void main(){ gl_FragColor = texture2D(uTex, v0); }\n";
++
++static GLuint retoCompilar(GLenum tipo, const char *fonte) {
++  GLuint s = glCreateShader(tipo);
++  GLint ok = 0;
++  glShaderSource(s, 1, &fonte, NULL);
++  glCompileShader(s);
++  glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
++  if (!ok) { char b[400] = ""; glGetShaderInfoLog(s, sizeof b, NULL, b); printf("[gpu-nivel] alfa reto: %s\n", b); }
++  return s;
++}
++
++static GLuint retoMontar(const char *fragmento) {
++  GLint ok = 0;
++  GLuint p = glCreateProgram();
++  glAttachShader(p, retoCompilar(GL_VERTEX_SHADER, RETO_VS));
++  glAttachShader(p, retoCompilar(GL_FRAGMENT_SHADER, fragmento));
++  glBindAttribLocation(p, 0, "aPos");   // o quad do gfx.c, ligado para sempre
++  glLinkProgram(p);
++  glGetProgramiv(p, GL_LINK_STATUS, &ok);
++  if (!ok) { glDeleteProgram(p); return 0; }
++  glUseProgram(p);
++  glUniform1i(glGetUniformLocation(p, "uTex"), 0);
++  glUniform2f(glGetUniformLocation(p, "uPx"), 1.0f / telaW, 1.0f / telaH);
++  gfx_prog_esquecer();
++  return p;
++}
++
++static int retoPreparar(void) {
++  if (retoFbo) return 1;
++  if (retoFalhou) return 0;
++  if (!retoProg) retoProg = retoMontar(RETO_FS);
++  if (!copiaProg) copiaProg = retoMontar(COPIA_FS);
++  if (!retoProg || !copiaProg || alvoCriar(&retoFbo, &retoTex, telaW, telaH) != GL_FRAMEBUFFER_COMPLETE) {
++    printf("[gpu-nivel] alfa reto indisponivel: bordas escuras sobre o video\n"); fflush(stdout);
++    retoFalhou = 1;
++    return 0;
++  }
++  return 1;
++}
++
++static int retoInicio(void) {
++  retoLigado = 0;
++  if (!kmsvideo_ativo()) { alvoApagar(&retoFbo, &retoTex); quadroNu = 0; return 0; }
++  // Nada claro por cima do video no quadro anterior: segue direto na janela,
++  // sem custo. A primeira legenda sai um quadro sem a correcao.
++  if (quadroNu || !retoPreparar()) return 0;
++  glBindFramebuffer(GL_FRAMEBUFFER, retoFbo);
++  glViewport(0, 0, telaW, telaH);
++  gfx_tamanho_alvo(telaW, telaH);
++  retoLigado = 1;
++  return 1;
++}
++
++static void retoFim(void) {
++  int l, c, l1, c1, v;
++  quadroNu = !memchr(gfx_malha, GFX_MALHA_RETO, sizeof gfx_malha);
++  if (!retoLigado) return;
++  retoLigado = 0;
++  glBindFramebuffer(GL_FRAMEBUFFER, 0);
++  glViewport(0, 0, telaW, telaH);
++  glDisable(GL_SCISSOR_TEST);
++  glClearColor(0, 0, 0, 0); glClear(GL_COLOR_BUFFER_BIT);   // o vazio ja sai pronto daqui
++  glDisable(GL_BLEND);
++  glActiveTexture(GL_TEXTURE0);
++  glBindTexture(GL_TEXTURE_2D, retoTex);
++  glEnable(GL_SCISSOR_TEST);
++  // Retangulos de quadradinhos iguais: o maximo para o lado, depois para baixo.
++  for (v = GFX_MALHA_COPIA; v <= GFX_MALHA_RETO; v++) {
++    glUseProgram(v == GFX_MALHA_RETO ? retoProg : copiaProg);
++    for (l = 0; l < GFX_MALHA_L; l++)
++      for (c = 0; c < GFX_MALHA_C; c = c1) {
++        for (c1 = c; c1 < GFX_MALHA_C && gfx_malha[l][c1] == v; c1++) { }
++        if (c1 == c) { c1++; continue; }
++        for (l1 = l + 1; l1 < GFX_MALHA_L; l1++) {
++          int k = c;
++          while (k < c1 && gfx_malha[l1][k] == v) k++;
++          if (k < c1) break;
++        }
++        for (int m = l; m < l1; m++) memset(&gfx_malha[m][c], GFX_MALHA_NADA, (size_t)(c1 - c));
++        glScissor(telaW * c / GFX_MALHA_C, telaH - telaH * l1 / GFX_MALHA_L,
++                  telaW * c1 / GFX_MALHA_C - telaW * c / GFX_MALHA_C,
++                  telaH * l1 / GFX_MALHA_L - telaH * l / GFX_MALHA_L);
++        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
++      }
++  }
++  glDisable(GL_SCISSOR_TEST);
++  glBindTexture(GL_TEXTURE_2D, 0);   // volta a ser alvo no quadro seguinte
++  gfx_tex_esquecer(0);
++  gfx_prog_esquecer();
++  glEnable(GL_BLEND);
++}
++#endif
++
+ void gpun_quadro_inicio(void) {
+   intLigado = 0;
++#ifdef NV_BTV9
++  if (retoInicio()) return;
++#endif
+   // A granted 720p drawable is already scaled by the platform compositor.
+   if (!gfx_hdr_output && forca720 && telaW <= 1280 && telaH <= 720) return;
+   if ((!gfx_hdr_output && !forca720 && !alvo1080) || !intPreparar()) return;
+@@ -565,6 +703,9 @@ void gpun_quadro_inicio(void) {
+ }
+ 
+ void gpun_quadro_fim(void) {
++#ifdef NV_BTV9
++  retoFim();
++#endif
+   if (intLigado) {
+     GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
+     float asp = gfx_tex_aspect_atual, op = gfx_opacidade_grupo;
 diff --git a/src/home.c b/src/home.c
 index 61d12e3..edc12b2 100644
 --- a/src/home.c
@@ -276,10 +543,10 @@ index 61d12e3..edc12b2 100644
    if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE) return;
 diff --git a/src/kmsvideo.c b/src/kmsvideo.c
 new file mode 100644
-index 0000000..6b5fa60
+index 0000000..067d3c2
 --- /dev/null
 +++ b/src/kmsvideo.c
-@@ -0,0 +1,433 @@
+@@ -0,0 +1,435 @@
 +// PLANO DE VIDEO DO BTV9 (Amlogic S905X, DRM/KMS). Ver kmsvideo.h.
 +//
 +// O plano YUV do Meson fica ATRAS do plano da interface e o hardware mistura os
@@ -680,6 +947,8 @@ index 0000000..6b5fa60
 +static const struct mpv_btv9_saida SAIDA = { NULL, mostrar, limpar };
 +const struct mpv_btv9_saida *kmsvideo_saida(void) { return &SAIDA; }
 +
++int kmsvideo_ativo(void) { return K.ligado || K.visivel; }
++
 +void kmsvideo_ligar(int sim) {
 +  pthread_mutex_lock(&mCache);
 +  pthread_mutex_lock(&K.m);
@@ -715,10 +984,10 @@ index 0000000..6b5fa60
 +#endif
 diff --git a/src/kmsvideo.h b/src/kmsvideo.h
 new file mode 100644
-index 0000000..0388165
+index 0000000..b7b6ff3
 --- /dev/null
 +++ b/src/kmsvideo.h
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,22 @@
 +// Plano de video do BTV9: recebe os quadros da libmpv (vo=btv9) e os mostra por
 +// hardware atras da interface. Ver kmsvideo.c.
 +#ifndef NV_KMSVIDEO_H
@@ -735,6 +1004,7 @@ index 0000000..0388165
 +// `fd` = o DRM do SDL. Chamar no fio de desenho, com a janela ja na tela.
 +int  kmsvideo_iniciar(int fd);
 +const struct mpv_btv9_saida *kmsvideo_saida(void);
++int  kmsvideo_ativo(void);      // ha video aberto ou ainda na tela
 +void kmsvideo_ligar(int sim);   // 0 = tira o video da tela e larga os quadros
 +// Destino na tela de 1920x1080; recorte em pixels do video (sw 0 = inteiro, com barras).
 +void kmsvideo_janela(int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh);

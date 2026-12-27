@@ -544,6 +544,14 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - Uso, números e limites em [11-nuvio.md](11-nuvio.md).
 - **Kodi fora do aparelho:** com o Nuvio no lugar, o Kodi foi desinstalado (671 MB). O `install.sh` ganhou o `--sem-kodi`,
   conferido num contêiner com os comandos do sistema simulados.
-- **Defeito em aberto:** na TV, o vídeo do Nuvio fica preto e sem som. As fotos de teste liam os planos na memória e não provavam
-  o que chega à TV: conferir sempre na tela.
+- **Tela preta no vídeo:** apareceu depois de ~4 h ligado, logo após o HEVC falhar por falta de memória contínua, e sumiu ao
+  religar. Causa em aberto. As fotos de teste (`kmsgrab`) leem os planos na memória e não provam o que chega à TV: conferir
+  sempre na tela.
+- **Fantasma nas letras sobre o vídeo:** o alfa pré-multiplicado do OpenGL era multiplicado de novo pelo chip. Achado com telas
+  numeradas na TV (mesmas letras, com e sem ampliação, com e sem vídeo). Descartado: o bit do chip para isso, que deixa a
+  imagem rosada. Corrigido no app.
+- **Comparar letra branca só sobre fundo escuro:** a primeira rodada, sobre um fundo quase branco, fez a versão certa parecer ruim.
 - **Não repetir:** ler os registradores da VPU por `/dev/mem` com vídeo tocando. O aparelho deixou de aceitar comandos por SSH.
+  Ele também travou uma vez numa medição com `glFinish` e a GPU presa em 744 MHz; causa não provada.
+- O sistema grava no disco a cada 10 minutos (`commit=600`): depois de copiar algo para teste, rode `sync`, ou um travamento
+  deixa o arquivo corrompido.

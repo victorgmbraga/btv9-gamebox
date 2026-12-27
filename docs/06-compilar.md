@@ -23,6 +23,7 @@ export BTV9_WORK=~/btv9-work             # opcional: onde ficam fontes e compila
 | Script | O que faz |
 |---|---|
 | `build/build-es.sh [--deploy\|--rollback]` | EmulationStation do [fork](https://github.com/victorgmbraga/emulation-station-btv9) (branch `main`) com GLES 2.0, `-mcpu=cortex-a53` e patch de repouso (`emulationstation-btv9-idle.patch`) |
+| `build/build-launcher.sh [--deploy\|--rollback]` | o launcher deste repositório (`launcher/`), em `/opt/btv9/launcher` (ver [12-launcher.md](12-launcher.md)) |
 | `build/build-mesa.sh [--deploy\|--rollback]` | Mesa 25.0.7 (driver Lima otimizado para Mali-450, OpenGL 2.1 + GLES 2 + Wayland) em `/opt/btv9/mesa` |
 | `build/build-sdl2.sh [--deploy\|--rollback]` | SDL2 2.32.4 com escalonador KMS em hardware (`BTV9_KMS_HEIGHT`) em `/opt/btv9/sdl2` |
 | `build/build-cores.sh [--deploy\|--rollback] NÚCLEO... \| all` | núcleos libretro com `-mcpu=cortex-a53` e commits conhecidos |
@@ -51,8 +52,8 @@ Patches de jogos específicos ficam em `build/patches/jogos/<jogo>/`: `sm64ex` (
 | `tools/vpad.py`, `tools/dev/vkeyd.py` | controle/teclado virtual (uinput) para testar o ES por SSH, sem controle |
 | `tools/check-publico.sh` | antes de publicar um fork: procura chaves, senhas, IPs e ROMs no histórico do git |
 
-## Atualizações do EmulationStation
+## Atualizações do menu
 
-O aparelho baixa sozinho os releases `btv9-*` do fork (menu **Procurar atualizações**). Num fork seu, o
-workflow do GitHub Actions do repositório do ES compila e publica o release; troque `REPO=` em
-`files/rootfs/opt/btv9/es-update.sh` para apontar para ele.
+O aparelho baixa sozinho os releases do menu em uso (menu **Procurar atualizações**): `btv9-*` do fork do EmulationStation ou
+`launcher-*` deste repositório. Nos dois, o workflow do GitHub Actions compila e publica o release. Num fork seu, troque o
+`REPO=` do menu em `files/rootfs/opt/btv9/es-update.sh` para apontar para ele.

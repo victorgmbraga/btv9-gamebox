@@ -1,0 +1,95 @@
+# BTV9: compila o launcher (launcher/) e publica o release que o atualizador do aparelho instala.
+# - push na main que mexa no launcher: release launcher-AAAA.MM.DD.N
+# - tag launcher-* (ex.: launcher-2026.12.28): release com a tag informada
+# - manual: só compila e guarda o pacote como artefato
+name: Launcher
+
+on:
+  push:
+    branches: [main]
+    tags: ['launcher-*']
+    paths: ['launcher/**', '.github/workflows/launcher.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Dependências
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            g++ make pkg-config git ca-certificates libfreetype-dev libgles-dev libegl-dev libgbm-dev libdrm-dev \
+            libgl1-mesa-dri libegl1
+
+      - uses: actions/checkout@v5
+
+      - name: Compilar
+        run: make -C launcher -j"$(nproc)" btv9-launcher teste CXXFLAGS="-O2 -g1 -mcpu=cortex-a53"
+
+      - name: Conferir que abre
+        run: |
+          # desenha as telas em memória, com os atalhos do modelo; falha se faltar algum arquivo dentro do executável
+          export HOME="$(mktemp -d)" RUNTIME_DIRECTORY="$(mktemp -d)"
+          install -D files/launcher/atalhos.conf "$HOME/.config/btv9-launcher/atalhos.conf"
+          launcher/saida/teste-launcher fotos "@inicio start @menu b right right right a @grade"
+          ls -l fotos
+
+      - name: Empacotar
+        id: package
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            VERSION="$GITHUB_REF_NAME"
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            commit_date="$(git -c safe.directory="$GITHUB_WORKSPACE" show -s --format=%cs HEAD)"
+            VERSION="launcher-${commit_date//-/.}.${GITHUB_RUN_NUMBER}"
+          else
+            VERSION="dev-${GITHUB_SHA::7}"
+          fi
+          printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
+          mkdir -p pkg/btv9-launcher
+          strip -o pkg/btv9-launcher/btv9-launcher launcher/saida/btv9-launcher
+          printf '%s\n%s\n' "$VERSION" "$GITHUB_SHA" > pkg/btv9-launcher/VERSION
+          # falha se faltar alguma biblioteca
+          if ldd pkg/btv9-launcher/btv9-launcher | grep 'not found'; then exit 1; fi
+          tar -C pkg -czf btv9-launcher-arm64.tar.gz btv9-launcher
+          sha256sum btv9-launcher-arm64.tar.gz > btv9-launcher-arm64.tar.gz.sha256
+          cat btv9-launcher-arm64.tar.gz.sha256
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: btv9-launcher-arm64
+          path: btv9-launcher-arm64.tar.gz*
+
+  release:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: btv9-launcher-arm64
+      - name: Publicar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          sha256sum --check btv9-launcher-arm64.tar.gz.sha256
+          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $VERSION já publicado."
+            exit 0
+          fi
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then onde=(--verify-tag); else onde=(--target "$GITHUB_SHA"); fi
+          gh release create "$VERSION" btv9-launcher-arm64.tar.gz btv9-launcher-arm64.tar.gz.sha256 \
+            --repo "$GITHUB_REPOSITORY" --title "$VERSION" --generate-notes "${onde[@]}"

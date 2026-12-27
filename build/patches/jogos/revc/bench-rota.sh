@@ -12,10 +12,10 @@ PASTA=${PASTA:-/tmp/btv9-revc-bench}
 temp() { cat /sys/class/thermal/thermal_zone0/temp; }
 [ -d "$DADOS/models" ] || { echo "Dados do jogo não encontrados em $DADOS"; exit 1; }
 pgrep -x 'reVC|re3|retroarch|kodi.bin|mpv' >/dev/null && { echo "Há um jogo ou vídeo aberto; teste cancelado."; exit 1; }
-menu=$(systemctl is-active emulationstation)
-fim() { pkill -x "$(basename "$BIN")"; [ "$menu" = active ] && systemctl start emulationstation; }
+menu=; for m in emulationstation btv9-launcher; do systemctl is-active -q $m && menu=$m; done
+fim() { pkill -x "$(basename "$BIN")"; [ -n "$menu" ] && systemctl start "$menu"; }
 trap fim EXIT; trap 'exit 1' INT TERM HUP
-[ "$menu" = active ] && systemctl stop emulationstation
+[ -n "$menu" ] && systemctl stop "$menu"
 . /opt/btv9/gpu-env.sh
 mkdir -p "$PASTA"; chmod 755 "$PASTA"
 n=0

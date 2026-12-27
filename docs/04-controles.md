@@ -9,13 +9,16 @@ O BTV9 não tem Bluetooth funcionando: use controle **USB**. Testados:
 O **controle remoto original** (2.4 GHz) também funciona, como teclado: ver
 [docs/09-controle-remoto.md](09-controle-remoto.md).
 
-Todos já vêm configurados (EmulationStation e RetroArch). Outro controle: na primeira vez o
-EmulationStation pede para configurar os botões; no RetroArch, use o menu **Controles**.
+Todos já vêm configurados (EmulationStation, launcher e RetroArch). Outro controle: na primeira vez o
+EmulationStation pede para configurar os botões; no launcher, use **Configurar controle** se algum botão sair trocado; no
+RetroArch, o menu **Controles**.
 
 Se o controle desconecta sozinho com frequência (`dmesg` mostra *disconnect*), o problema costuma ser o
 cabo ou a energia da porta USB: use um cabo curto ou um hub com fonte.
 
-## No EmulationStation
+## No menu
+
+Vale para o EmulationStation. O [launcher](12-launcher.md#botões-e-menus) usa os mesmos botões, sem o Select.
 
 | Botão | Ação |
 |---|---|
@@ -25,7 +28,7 @@ cabo ou a energia da porta USB: use um cabo curto ou um hub com fonte.
 | Select | opções da lista (favoritos, filtros) |
 
 - **WI-FI**: lista as redes, pede a senha com teclado na tela, esquece redes salvas.
-- **PROCURAR ATUALIZAÇÕES**: baixa versão nova do EmulationStation (instala ao reiniciar o ES) e atualiza
+- **PROCURAR ATUALIZAÇÕES**: baixa versão nova do menu (instala ao reiniciar o menu) e atualiza
   os pacotes do Debian (sem kernel/Device Tree). Se o sistema pedir, oferece reiniciar.
 - **Escurecer a tela após**: tempo até escurecer (0 = nunca).
 
@@ -34,7 +37,7 @@ cabo ou a energia da porta USB: use um cabo curto ou um hub com fonte.
 | Botão | Ação |
 |---|---|
 | **Xbox** (aperto curto) | abre o menu do RetroArch: continuar, reiniciar, salvar/carregar estado, controles, fechar |
-| **Xbox segurado 5 s** (Home do 8BitDo: 1,5 s) | fecha o jogo e volta ao EmulationStation (vale também para os jogos nativos, o Kodi, o YouTube e o Nuvio). O 8BitDo desliga com o Home segurado por ~3 s, por isso o tempo menor. No controle remoto, o mesmo vale para o **Home segurado 3 s** |
+| **Xbox segurado 5 s** (Home do 8BitDo: 1,5 s) | fecha o jogo e volta ao menu (vale também para os jogos nativos, o Kodi, o YouTube e o Nuvio). O 8BitDo desliga com o Home segurado por ~3 s, por isso o tempo menor. No controle remoto, o mesmo vale para o **Home segurado 3 s** |
 
 - No menu do RetroArch também vale o padrão Xbox: A (baixo) confirma, B (direita) volta
   (`menu_swap_ok_cancel_buttons`).

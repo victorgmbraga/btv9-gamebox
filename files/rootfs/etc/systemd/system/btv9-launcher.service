@@ -1,0 +1,38 @@
+[Unit]
+Description=Launcher do BTV9 (tela inicial, KMS)
+# espera o Plymouth, para assumir a tela sem piscar o console, e o cartão de jogos (sem cartão, inicia mesmo assim)
+After=systemd-user-sessions.service plymouth-start.service media-JOGOS.mount
+Wants=media-JOGOS.mount
+# um menu de cada vez; o After= faz um esperar o outro largar a tela
+Conflicts=getty@tty1.service emulationstation.service
+After=emulationstation.service
+# se ele não ficar no ar (5 quedas em 1 minuto), entra o EmulationStation
+StartLimitIntervalSec=60
+StartLimitBurst=5
+OnFailure=emulationstation.service
+
+[Service]
+Type=simple
+User=@USER@
+Group=@USER@
+WorkingDirectory=@HOME@
+Environment=HOME=@HOME@
+RuntimeDirectory=btv9-launcher
+TTYPath=/dev/tty1
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+# os comandos com + rodam como root
+ExecStartPre=-+/opt/btv9/es-update.sh apply
+ExecStartPre=-+/usr/bin/plymouth quit --retain-splash
+ExecStartPre=-+/bin/chvt 1
+ExecStart=/opt/btv9/launcher.sh
+ExecStartPost=-+/bin/sh -c "/opt/btv9/es-update.sh confirm >/dev/null 2>&1 &"
+# ao sair pelo menu, devolve o console de login no tty1
+ExecStopPost=-+/opt/btv9/es-stoppost.sh %n
+Restart=on-failure
+RestartMode=direct
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

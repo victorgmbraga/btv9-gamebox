@@ -14,7 +14,7 @@ Opções:
 
 | Opção | Efeito |
 |---|---|
-| `--usuario NOME` | conta que roda o EmulationStation (padrão: a conta comum criada no 1º boot, UID 1000) |
+| `--usuario NOME` | conta que roda o menu e os jogos (padrão: a conta comum criada no 1º boot, UID 1000) |
 | `--minimo` | só emuladores; sem Doom, ScummVM, OpenTTD nem downloads de jogos |
 | `--so-nativos` | sem emuladores de console: não instala os núcleos deles nem cria as pastas no cartão, e deixa no menu só Jogos nativos, Doom e TV e mídia ([detalhes](#só-jogos-nativos)) |
 | `--sem-boot` | não mexe no `/boot` (fica sem imagem de abertura e na resolução que a TV pedir) |
@@ -22,6 +22,7 @@ Opções:
 | `--reconfigurar` | volta as configurações da pasta do usuário (ES, RetroArch, jogos) ao padrão do repositório |
 | `--kodi-filmes` | Kodi com filmes e séries no estilo do Stremio: Arctic Fuse 2, TMDb Helper e Jacktook ([docs/08-kodi.md](08-kodi.md#filmes-e-séries-opcional)) |
 | `--sem-kodi` | não instala o Kodi, por exemplo quando o [Nuvio](11-nuvio.md) fica no lugar dele ([detalhes](#sem-o-kodi)) |
+| `--launcher` | põe no lugar do EmulationStation um menu mais leve, só com os atalhos que você escreve ([12-launcher.md](12-launcher.md)). Depois de instalado, não precisa repetir a opção |
 
 Pode rodar de novo a qualquer momento (`git pull && ./install.sh`): os arquivos do sistema são atualizados
 (o original de cada arquivo substituído fica como `*.antes-btv9`); na pasta do usuário ele só cria o que
@@ -62,13 +63,14 @@ opções, menos com `--kodi-filmes`.
    | `/opt/btv9/ra.sh` | abre um jogo no RetroArch (procura o núcleo compilado antes do do Debian; troca MAME 2003 → 2003-Plus para os jogos de `mame2003plus.txt`) |
    | `/opt/btv9/btv9-hold-exit` + `btv9-hold-exit.service` | daemon em C (inotify, sem polling): segurar o botão Xbox 5 s (8BitDo: 1,5 s) ou o Home do controle remoto 3 s fecha qualquer jogo ou app |
    | `/opt/btv9/gpu-env.sh` + `/opt/btv9/es-run.sh` | ativa automaticamente `/opt/btv9/mesa` (Lima otimizado) e `/opt/btv9/sdl2` (escalonador KMS) quando instalados |
-   | `/opt/btv9/wifi.sh` | backend do menu WI-FI do EmulationStation (nmcli) |
+   | `/opt/btv9/wifi.sh` | backend do menu WI-FI (nmcli) |
    | `/opt/btv9/wifi-watchdog.sh` + `btv9-wifi-watchdog.service` | reativa a rede salva quando o NetworkManager desiste de reconectar |
-   | `/opt/btv9/es-update.sh` + `btv9-es-update.timer` | baixa versões novas do EmulationStation do GitHub (instala no próximo início; volta sozinho se a nova cair) e atualiza o Debian pelo menu |
+   | `/opt/btv9/es-update.sh` + `btv9-es-update.timer` | baixa versões novas do menu em uso (EmulationStation ou launcher) do GitHub (instala no próximo início; volta sozinho se a nova cair) e atualiza o Debian pelo menu |
    | `/opt/btv9/nativos/*.sh` | lançadores do sistema "Jogos nativos" |
    | `emulationstation.service` (+ `.d/`) | liga direto no ES no tty1, como o usuário; espera o cartão; cria o volume "Master" |
+   | `/opt/btv9/launcher.sh` + `btv9-launcher.service` | o mesmo com o launcher; só é ligado com `--launcher` |
    | `/etc/asound.conf` | volume por software (a saída HDMI não tem volume de hardware) |
-   | `/etc/sudoers.d/btv9-*` | o ES pode desligar, reiniciar, mexer no Wi-Fi e atualizar — só esses comandos |
+   | `/etc/sudoers.d/btv9-*` | o menu pode desligar, reiniciar, mexer no Wi-Fi e atualizar — só esses comandos |
    | `journald.conf.d`, `apt-daily*.d`, `man-db*.d` | log só na RAM; tarefas do apt com prioridade mínima e 40 min depois de ligar |
    | `modprobe.d/btv9-no-bluetooth.conf` | o Bluetooth desta placa não funciona (timeout); fica desligado |
    | `sysctl.d/99-btv9-perf.conf`, `tmpfiles.d/btv9-zswap.conf` | `zswap` desligado (sem compressão dupla com o `zram` em `lz4`) e `vm.page-cluster=0` |
@@ -83,11 +85,11 @@ opções, menos com `--kodi-filmes`.
    [buildbot do libretro](https://buildbot.libretro.com/nightly/linux/aarch64/latest/) para
    `/usr/local/lib/libretro`. Para usar versões compiladas por você, veja docs/06.
 7. **EmulationStation**: baixa o release mais novo do [fork](https://github.com/victorgmbraga/emulation-station-btv9/releases)
-   para `/opt/emulationstation`.
+   para `/opt/emulationstation`. Com `--launcher`, também o launcher, para `/opt/btv9/launcher`, e a lista de atalhos.
 8. **Cartão de jogos** `JOGOS` no `/etc/fstab` (`/media/JOGOS`), cria as pastas e copia o Freedoom.
 9. **Jogos livres** para o cartão: LibreQuake e Cave Story.
 10. Só deixa em "Jogos nativos" o que está instalado.
-11. **Serviços**: liga ES, hold-exit, wifi-watchdog, nec-remote e o timer de atualização; desliga Bluetooth, rpcbind, NFS, vnstat, rsyslog, openvpn, rng-tools, cron, e2scrub, logrotate, dpkg-db-backup e NetworkManager-wait-online (e move o watchdog do CatTube para dentro do `YouTube.sh`).
+11. **Serviços**: liga o ES (ou o launcher), hold-exit, wifi-watchdog, nec-remote e o timer de atualização; desliga Bluetooth, rpcbind, NFS, vnstat, rsyslog, openvpn, rng-tools, cron, e2scrub, logrotate, dpkg-db-backup e NetworkManager-wait-online (e move o watchdog do CatTube para dentro do `YouTube.sh`).
 12. **Boot**: tema do Plymouth, `video=HDMI-A-1:1280x720@60e`, `zswap.enabled=0` e `quiet splash` no `APPEND` do `uEnv.txt`
     (backup em `/root/btv9-backup-boot`), e refaz o initramfs. O console e os jogos ficam nesse 720p; o menu, o Kodi
     e o YouTube passam a 1080p ao abrir, e a TV troca de modo ao entrar e ao sair de um jogo.
@@ -96,4 +98,4 @@ opções, menos com `--kodi-filmes`.
 
 - Voltar um arquivo: `mv ARQUIVO.antes-btv9 ARQUIVO`.
 - Boot como antes: `cp /root/btv9-backup-boot/uEnv.txt /boot/ && plymouth-set-default-theme -R armbian`.
-- Login normal em vez do ES: `systemctl disable --now emulationstation`.
+- Login normal em vez do menu: `systemctl disable --now emulationstation` (ou `btv9-launcher`).

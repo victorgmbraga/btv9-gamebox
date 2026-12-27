@@ -4,7 +4,9 @@ Transforma uma TV box **BTV9 / B9** (Amlogic S905X, 1 GB, GPU Mali-450) num vide
 numa interface de jogos, controlada só pelo controle:
 
 - **EmulationStation** ([fork próprio](https://github.com/victorgmbraga/emulation-station-btv9), em português,
-  modo pixel 640x360, menu de Wi-Fi e atualização pelo próprio menu) com o tema **minui**;
+  modo pixel 640x360, menu de Wi-Fi e atualização pelo próprio menu) com o tema **minui**; ou, no lugar dele, o
+  **launcher** deste repositório: mesmo visual, metade da memória e só os atalhos que você escreve
+  (ver [docs/12-launcher.md](docs/12-launcher.md));
 - **RetroArch** com NES, SNES, Game Boy/Color/Advance, Master System, Mega Drive, Sega CD, PC Engine/CD,
   PlayStation, Atari 2600 e fliperama (FBNeo e MAME 2003);
 - **jogos nativos**: Doom (Freedoom), Quake (LibreQuake), Cave Story, OpenTTD e aventuras do
@@ -34,6 +36,7 @@ Nenhum jogo comercial, ROM ou BIOS vem neste repositório.
 | 6. Compilar no PC (EmulationStation, núcleos, jogos) | [docs/06-compilar.md](docs/06-compilar.md) | — |
 | Kodi e CatTube (YouTube) | [docs/08-kodi.md](docs/08-kodi.md) | — |
 | Nuvio (filmes e séries com complementos do Stremio) | [docs/11-nuvio.md](docs/11-nuvio.md) | ~30 min |
+| Launcher: o menu próprio, com atalhos escritos à mão (opcional) | [docs/12-launcher.md](docs/12-launcher.md) | — |
 | Problemas conhecidos | [docs/07-problemas.md](docs/07-problemas.md) | — |
 | Atualizar o kernel (manual, com volta) | [docs/10-kernel.md](docs/10-kernel.md) | — |
 | Histórico: o que foi tentado e por quê | [docs/historico.md](docs/historico.md) | — |
@@ -62,8 +65,10 @@ install.sh        instalador (roda no aparelho)
 files/rootfs/     arquivos copiados para / (scripts em /opt/btv9, serviços, sudoers, splash)
 files/home/       configurações do EmulationStation, RetroArch e jogos (vão para a pasta do usuário)
 files/cartao/     LEIA-ME.txt do cartão de jogos
+files/launcher/   modelo da lista de atalhos do launcher
 theme/minui/      tema do EmulationStation
-build/            compilação no PC via Docker (ES, núcleos libretro, Super Mario 64, Banjo-Kazooie, re3, reVC, Nuvio);
+launcher/         código do launcher (C++, OpenGL ES 2, direto no KMS)
+build/            compilação no PC via Docker (ES, launcher, núcleos libretro, Super Mario 64, Banjo-Kazooie, re3, reVC, Nuvio);
                   patches gerais em build/patches/ e de jogos específicos em build/patches/jogos/
 tools/            ferramentas do PC (organizar ROMs, conferir romsets, gerar ícones, checagem de publicação)
 docs/             guias
@@ -75,6 +80,8 @@ docs/             guias
 - Tema `theme/minui`: adaptação do design do MinUI (Shaun Inman) e do tema
   [minui-menu-es-de](https://github.com/anthonycaccese/minui-menu-es-de) (Anthony Caccese), sob
   **CC BY-NC-SA 4.0** — uso não comercial (ver `theme/minui/LEIA-ME.txt`). Fonte Press Start 2P: SIL OFL 1.1.
+- `launcher/`: MIT, com as imagens e os ícones do EmulationStation (MIT), a fonte Figtree (SIL OFL 1.1), a `stb_image`
+  (domínio público) e a `nanosvg` (zlib).
 - Os patches em `build/patches/` seguem a licença dos projetos a que se aplicam.
 - Programas baixados pelo instalador (RetroArch, núcleos libretro, jogos) têm as licenças dos seus autores;
   alguns núcleos (FBNeo, MAME 2003) proíbem uso comercial.

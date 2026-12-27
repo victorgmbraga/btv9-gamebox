@@ -19,8 +19,8 @@ injeta na linha do receptor IR do S905X.
 3. A linha tem ruído: pulsos espúrios de 60 a 300 µs entre e dentro dos quadros. Os decodificadores do kernel
    perdem a maioria dos apertos e geram códigos falsos (principalmente `imon`).
 4. O `nec-remote` lê os pulsos brutos de `/dev/lirc0`, descarta o ruído, decodifica o NEC e confere o checksum.
-5. Cada código válido vira uma tecla no teclado virtual `nec-2g4-remote` (uinput), que o Kodi, o
-   EmulationStation (ver abaixo) e o systemd-logind leem como um teclado.
+5. Cada código válido vira uma tecla no teclado virtual `nec-2g4-remote` (uinput), que o Kodi, o menu
+   (ver abaixo) e o systemd-logind leem como um teclado.
 
 Verificado no aparelho: `lsusb` não mostra nenhum dispositivo do controle, e as capturas brutas mostram quadros
 NEC com líder de 9000 µs + 4500 µs.
@@ -45,7 +45,7 @@ Endereço NEC `0x4040`; todas confirmadas com `evtest` em 2026-11-18.
 | Tecla no controle | Comando | Tecla Linux | Observação |
 |---|---|---|---|
 | Power | `0x4d` | `KEY_POWER` | toque curto ignorado; segurar 5 s desliga (logind) |
-| Home | `0x1a` | `KEY_HOMEPAGE` | segurar 3 s fecha o jogo ou app aberto e volta ao EmulationStation |
+| Home | `0x1a` | `KEY_HOMEPAGE` | segurar 3 s fecha o jogo ou app aberto e volta ao menu |
 | Voltar | `0x42` | `KEY_BACK` | |
 | Menu | `0x45` | `KEY_MENU` | |
 | ↑ ↓ ← → | `0x0b` `0x0e` `0x10` `0x11` | `KEY_UP` `KEY_DOWN` `KEY_LEFT` `KEY_RIGHT` | |
@@ -107,15 +107,17 @@ sem enviar nada (provavelmente "dormindo" ou longe) e voltou ao normal sozinho.
 - **Um toque no Power longe do aparelho** pode chegar sem as repetições: isso só impede o desligamento, nunca
   o provoca.
 
-## Home segurado: voltar ao EmulationStation
+## Home segurado: voltar ao menu
 
 Segurar o **Home por 3 s** fecha o que estiver aberto (Kodi, YouTube, Nuvio, RetroArch ou jogo nativo) e volta ao
-EmulationStation, como o botão Xbox segurado no controle. Quem faz isso é o mesmo `btv9-hold-exit`
+menu, como o botão Xbox segurado no controle. Quem faz isso é o mesmo `btv9-hold-exit`
 (`btv9-hold-exit.service`, compilado de `build/daemons/btv9-hold-exit.c`), que monitora o teclado virtual `nec-2g4-remote` além dos controles via `inotify`: o `KEY_HOMEPAGE` tem de
 ficar pressionado por `REMOTE_HOLD_SECS` (3 s). O toque curto continua chegando aos programas (no Kodi, vai para a
 tela inicial dele). Como no Power, se as repetições se perderem a tecla é solta e nada fecha.
 
-## EmulationStation
+## No menu
+
+O [launcher](12-launcher.md) lê as teclas direto do Linux (setas, OK, Voltar e Menu) e não precisa de configuração.
 
 O ES só usa o teclado se houver uma entrada `Keyboard` no `~/.emulationstation/es_input.cfg` (a função de
 mapeamento padrão existe no código, mas nunca é chamada). O `es_input.cfg` do repositório já traz:

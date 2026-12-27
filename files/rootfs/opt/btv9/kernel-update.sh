@@ -3,7 +3,7 @@
 #   kernel-update.sh status            mostra o kernel em uso, o mais novo da série e se há um em teste
 #   kernel-update.sh prepare [6.12.N]  baixa e confere o kernel (padrão: o mais novo da série); não muda o boot
 #   kernel-update.sh install           instala ao lado do atual e aponta o uEnv.txt para ele; não reinicia
-#   kernel-update.sh verify            confere vídeo, som, controle remoto, rede, cartão e EmulationStation
+#   kernel-update.sh verify            confere vídeo, som, controle remoto, rede, cartão e menu
 #   kernel-update.sh confirm           (no kernel novo) passa no verify e dá o kernel como bom
 #   kernel-update.sh rollback          devolve o uEnv.txt anterior; vale no próximo boot
 #   kernel-update.sh clean             apaga kernels instalados por aqui que não estão em uso nem são a volta
@@ -157,7 +157,7 @@ cmd_verify() {
   if grep -qiE 'xbox|x-box' /proc/bus/input/devices; then ok "controle Xbox"; else aviso "controle Xbox não conectado"; fi
   [ -n "$(ip route show default)" ] && ok "rede" || ruim "sem rota de rede"
   mountpoint -q /media/JOGOS && ok "cartão de jogos" || ruim "cartão de jogos não montado"
-  systemctl is-active -q emulationstation && ok "EmulationStation" || ruim "EmulationStation parado"
+  systemctl -q is-active emulationstation btv9-launcher && ok "Menu (EmulationStation ou launcher)" || ruim "Menu parado"
   m=$(systemctl --failed --no-legend --plain | wc -l)
   [ "$m" = 0 ] && ok "nenhum serviço com falha" || aviso "$m serviço(s) com falha: $(systemctl --failed --no-legend --plain | awk '{print $1}' | tr '\n' ' ')"
   m=$(dmesg -l emerg,alert,crit,err 2>/dev/null | wc -l)

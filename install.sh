@@ -12,6 +12,8 @@
 #   sudo ./install.sh --reconfigurar   volta as configurações do usuário (ES, RetroArch, jogos) ao padrão
 #   sudo ./install.sh --kodi-filmes    Kodi com filmes e séries no estilo do Stremio (docs/08-kodi.md)
 #   sudo ./install.sh --sem-kodi       sem o Kodi (ex.: quando o Nuvio fica no lugar dele, docs/11-nuvio.md)
+#   sudo ./install.sh --launcher       menu próprio, com os atalhos escritos à mão, no lugar do EmulationStation
+#                                      (docs/12-launcher.md); depois de instalado, não precisa repetir a opção
 # Pode rodar de novo quantas vezes quiser (ex.: depois de instalar o Super Mario 64 ou de trocar o cartão).
 #
 # O que NÃO é feito: Device Tree, u-boot e GPIO ficam como estão; os pacotes do kernel ficam em hold.
@@ -22,7 +24,7 @@ FILES="$REPO_DIR/files"
 CORES_URL=https://buildbot.libretro.com/nightly/linux/aarch64/latest
 CARD=/media/JOGOS
 
-USUARIO="" MINIMO=0 BOOT=1 BAIXAR=1 RECONF=0 KODI_FILMES=0 SO_NATIVOS=0 SEM_KODI=0
+USUARIO="" MINIMO=0 BOOT=1 BAIXAR=1 RECONF=0 KODI_FILMES=0 SO_NATIVOS=0 SEM_KODI=0 LAUNCHER=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --reconfigurar) RECONF=1; shift;;
@@ -33,7 +35,8 @@ while [ $# -gt 0 ]; do
     --sem-baixar) BAIXAR=0; shift;;
     --kodi-filmes) KODI_FILMES=1; shift;;
     --sem-kodi) SEM_KODI=1; shift;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0;;
+    --launcher) LAUNCHER=1; shift;;
+    -h|--help) sed -n '2,19p' "$0"; exit 0;;
     *) echo "opção desconhecida: $1" >&2; exit 2;;
   esac
 done
@@ -45,6 +48,8 @@ SISTEMAS_EMU=(nes snes gb gbc gba n64 mastersystem megadrive segacd pcengine pce
 PULAR=""
 [ $SO_NATIVOS = 0 ] || PULAR='^opt/btv9/(n64\.sh|mame2003plus\.txt)$|^\.config/retroarch/config/(remaps/)?(Beetle|FinalBurn|Gambatte|Genesis|MAME|Nestopia|PCSX|Snes9x|Stella|mGBA)'
 [ $SEM_KODI = 0 ] || PULAR="${PULAR:+$PULAR|}"'^opt/btv9/(midia/Kodi\.sh|kodi-texto\.py)$|^\.kodi/'
+# quem já usa o launcher continua com ele
+if systemctl is-enabled -q btv9-launcher.service 2>/dev/null; then LAUNCHER=1; fi
 
 etapa() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 aviso() { printf '\033[33mAVISO:\033[0m %s\n' "$*" >&2; }
@@ -66,7 +71,7 @@ fi
 getent passwd "$USUARIO" >/dev/null || falha "a conta '$USUARIO' não existe"
 CASA=$(getent passwd "$USUARIO" | cut -d: -f6)
 UID_U=$(id -u "$USUARIO"); GID_U=$(id -g "$USUARIO")
-echo "Conta que vai rodar o EmulationStation: $USUARIO ($CASA)"
+echo "Conta que vai rodar o menu e os jogos: $USUARIO ($CASA)"
 echo "Memória: $(awk '/MemTotal/{printf "%d MB", $2/1024}' /proc/meminfo); livre em /: $(df -h / | awk 'NR==2{print $4}')"
 
 # ---------------------------------------------------------------- pacotes
@@ -158,7 +163,7 @@ chmod 755 /opt/btv9/*.sh /opt/btv9/*.py /opt/btv9/nativos/*.sh /opt/btv9/midia/*
 chmod 0440 /etc/sudoers.d/btv9-*
 visudo -cq || falha "sudoers inválido (veja /etc/sudoers.d/btv9-*)"
 
-etapa "Copiando as configurações do EmulationStation e do RetroArch"
+etapa "Copiando as configurações do menu e do RetroArch"
 # na pasta do usuário só cria o que falta (controles configurados e opções dos jogos ficam);
 # --reconfigurar troca tudo pelo padrão do repositório (o anterior fica como .antes-btv9)
 if [ $RECONF = 1 ]; then copiar_arvore "$FILES/home" "$CASA" "$USUARIO"
@@ -231,6 +236,22 @@ else
   /opt/btv9/es-update.sh apply
   [ -x /opt/emulationstation/emulationstation ] || falha "não foi possível instalar o EmulationStation"
   echo "instalado: $(head -1 /opt/emulationstation/VERSION)"
+fi
+
+# ---------------------------------------------------------------- launcher (no lugar do ES, que fica de reserva)
+if [ $LAUNCHER = 1 ]; then
+  etapa "Instalando o launcher (release mais recente do GitHub)"
+  if [ -x /opt/btv9/launcher/btv9-launcher ]; then
+    echo "já instalado: $(head -1 /opt/btv9/launcher/VERSION 2>/dev/null || echo local) — atualizações chegam pelo menu dele"
+  else
+    MENU=launcher /opt/btv9/es-update.sh download || true
+    MENU=launcher /opt/btv9/es-update.sh apply
+    if [ -x /opt/btv9/launcher/btv9-launcher ]; then echo "instalado: $(head -1 /opt/btv9/launcher/VERSION)"
+    else
+      aviso "não foi possível baixar o launcher: o menu fica sendo o EmulationStation. Compile no PC com build/build-launcher.sh --deploy (docs/12-launcher.md) e rode de novo com --launcher"
+      LAUNCHER=0
+    fi
+  fi
 fi
 
 # ---------------------------------------------------------------- Kodi
@@ -372,7 +393,9 @@ for s in nfs-blkmap.service vnstat.service rsyslog.service openvpn.service nfs-c
   systemctl disable --now "$s" >/dev/null 2>&1 || true
 done
 rm -f /etc/systemd/system/btv9-cattube-watchdog.service
-systemctl enable emulationstation.service btv9-hold-exit.service btv9-wifi-watchdog.service btv9-es-update.timer
+systemctl enable btv9-hold-exit.service btv9-wifi-watchdog.service btv9-es-update.timer
+if [ $LAUNCHER = 1 ]; then systemctl disable emulationstation.service; systemctl enable btv9-launcher.service
+else systemctl disable btv9-launcher.service; systemctl enable emulationstation.service; fi
 systemctl enable --now seatd.service >/dev/null 2>&1 || true
 # YouTube (CatTube) só aparece no menu depois de compilado (build/build-cattube.sh --deploy). Sobras de versões
 # anteriores: o nome antigo no menu e o script que forçava o decodificador (o Loveseat já lê o mpv.conf).
@@ -385,6 +408,19 @@ if [ $SEM_KODI = 1 ]; then   # um Kodi já instalado só sai do menu
   [ ! -e /opt/btv9/midia/Kodi.sh ] || mv -f /opt/btv9/midia/Kodi.sh /opt/btv9/midia/Kodi.sh.antes-sem-kodi
 elif [ -e /opt/btv9/midia/Kodi.sh.antes-nuvio.bak ]; then
   mv -f /opt/btv9/midia/Kodi.sh /opt/btv9/midia/Kodi.sh.antes-nuvio.bak
+fi
+# atalhos do launcher: depois de criada, a lista é de quem usa (nem o --reconfigurar mexe nela). O que não está instalado
+# começa comentado; num comando com parâmetros, o jogo é o último deles.
+ATALHOS="$CASA/.config/btv9-launcher/atalhos.conf"
+if [ $LAUNCHER = 1 ] && [ ! -e "$ATALHOS" ]; then
+  install -d -o "$USUARIO" -g "$USUARIO" "$(dirname "$ATALHOS")"
+  while IFS= read -r l; do
+    if [[ "$l" =~ ^[^#[].*\ \|\ (/.*)$ ]]; then
+      c=${BASH_REMATCH[1]}; [ -e "$c" ] || [ -e "${c##* }" ] || l="# $l"
+    fi
+    printf '%s\n' "$l"
+  done < "$FILES/launcher/atalhos.conf" > "$ATALHOS"
+  chown "$USUARIO:$USUARIO" "$ATALHOS"
 fi
 systemctl restart btv9-hold-exit.service btv9-wifi-watchdog.service
 # o brcmfmac carrega pelo initramfs; roamoff=1 (modprobe.d/btv9-brcmfmac.conf) vale a partir do próximo boot
@@ -422,6 +458,6 @@ fi
 etapa "Pronto"
 cat <<EOF
 Reinicie o aparelho:   sudo reboot
-Ele liga direto no EmulationStation. Coloque os jogos no cartão JOGOS (veja LEIA-ME.txt nele).
+Ele liga direto no $([ $LAUNCHER = 1 ] && echo "launcher (atalhos: $ATALHOS)" || echo EmulationStation). Coloque os jogos no cartão JOGOS (veja LEIA-ME.txt nele).
 Controle: botão Xbox abre o menu do RetroArch; segurar 5 s fecha o jogo.
 EOF

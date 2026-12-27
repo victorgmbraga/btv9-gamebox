@@ -1,7 +1,7 @@
 # 11. Nuvio (filmes e séries com complementos do Stremio)
 
-O sistema **TV e mídia** pode abrir o [Nuvio Legacy](https://github.com/iqui27/nuvio-native-legacy) (C, SDL2 e GLES 2,
-licença GPL-3), um app de filmes e séries no estilo do Stremio, feito para TVs antigas. Aqui ele foi adaptado para a
+O sistema **TV e mídia** (ou a tela inicial do [launcher](12-launcher.md)) pode abrir o
+[Nuvio Legacy](https://github.com/iqui27/nuvio-native-legacy) (C, SDL2 e GLES 2, licença GPL-3), um app de filmes e séries no estilo do Stremio, feito para TVs antigas. Aqui ele foi adaptado para a
 Mali-450: a interface é desenhada em 720p a 60 quadros/s, e o vídeo, em até 1080p, sai do decodificador do S905X direto para
 um plano da tela, atrás dela.
 
@@ -16,14 +16,15 @@ BTV9_HOST=root@IP build/build-nuvio.sh --deploy
 ```
 
 Depois, rode o `install.sh` de novo no aparelho, com as mesmas opções da primeira vez: ele põe o Nuvio no menu e recompila o
-`btv9-hold-exit`, que fecha o app pelo botão Xbox ou pelo Home. Sem o app instalado, a entrada não aparece.
+`btv9-hold-exit`, que fecha o app pelo botão Xbox ou pelo Home. Sem o app instalado, a entrada não aparece. No launcher,
+escreva o atalho: `Nuvio | /opt/btv9/midia/Nuvio.sh`.
 
 - **Precisa** do Mesa e do SDL2 do BTV9 (`build/build-mesa.sh` e `build/build-sdl2.sh`). O módulo de vídeo corrigido
   (`build/build-meson-vdec.sh`) evita vídeos que abrem com a tela preta. Só foi testado com os três.
 - **Desfazer:** `build/build-nuvio.sh --rollback` volta a versão anterior ou, se era a primeira, tira o app.
 - **No lugar do Kodi:** para não instalar o Kodi, use `install.sh --sem-kodi` ([detalhes](02-instalador.md#sem-o-kodi)). Para só
-  tirá-lo do menu, sem desinstalar, rode os comandos abaixo no aparelho. O `install.sh` respeita essa escolha. Para voltar,
-  faça o `mv` ao contrário.
+  tirá-lo do menu, sem desinstalar, rode os comandos abaixo no aparelho; no launcher, basta um `#` na linha dele. O
+  `install.sh` respeita essa escolha. Para voltar, faça o `mv` ao contrário.
 
   ```bash
   sudo mv /opt/btv9/midia/Kodi.sh /opt/btv9/midia/Kodi.sh.antes-nuvio.bak

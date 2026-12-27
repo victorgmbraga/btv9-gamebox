@@ -6,7 +6,7 @@ O framebuffer do BTV9 (KMS, `AR24`) tem canal alfa, e o OSD do Amlogic mistura p
 camada de baixo. Programas OpenGL que deixam alfa < 255 na tela mostram uma imagem fantasma.
 
 - EmulationStation: corrigido no fork (`glBlendFuncSeparate` com alfa fixo).
-- RetroArch: não tem o problema (usa `XR24`).
+- RetroArch e launcher: não têm o problema (usam `XR24`).
 - Super Mario 64: corrigido no patch (`glColorMask` sem alfa).
 - ScummVM, Banjo-Kazooie, Mupen64Plus, GTA 2, re3 e reVC: `LD_PRELOAD=/opt/btv9/btv9-opaque.so` (ver
   `build/opaque/btv9-opaque.c`): intercepta `DRM_IOCTL_MODE_ADDFB2` na criação do swapchain e troca `AR24` por `XR24`
@@ -88,6 +88,7 @@ O log fica só na RAM (zero escrita na eMMC) e some ao reiniciar. Para investiga
 `Storage=persistent` em `/etc/systemd/journald.conf.d/btv9.conf` temporariamente.
 
 - EmulationStation: `journalctl -u emulationstation` e `~/.emulationstation/es_log.txt`
+- Launcher, e o que os jogos abertos por ele escrevem: `journalctl -u btv9-launcher`
 - Atualizações: `journalctl -t btv9-es-update`
 
 ## Pouca memória
@@ -97,7 +98,7 @@ São ~790 MB utilizáveis. O Armbian usa `zram` (swap comprimida na RAM), config
 
 ## Wi-Fi
 
-O menu WI-FI do EmulationStation usa o NetworkManager. Redes configuradas antes pelo netplan do Armbian
+O menu WI-FI usa o NetworkManager. Redes configuradas antes pelo netplan do Armbian
 (`/etc/netplan/*.yaml`) não aparecem como "salvas" no menu; conecte de novo pelo menu e apague a do netplan.
 
 Quedas em sequência (`CTRL-EVENT-DISCONNECTED ... reason=0 locally_generated=1` a cada poucos segundos e

@@ -1,6 +1,6 @@
 # Instruções para agentes
 
-Este repositório configura uma TV box **BTV9 / B9** (Amlogic S905X, GPU Mali-450 GLES2/GL 2.1, 1 GB de RAM, Armbian Debian 13 trixie ARM64) como console de jogos e mídia (EmulationStation + RetroArch + jogos nativos + Kodi + CatTube).
+Este repositório configura uma TV box **BTV9 / B9** (Amlogic S905X, GPU Mali-450 GLES2/GL 2.1, 1 GB de RAM, Armbian Debian 13 trixie ARM64) como console de jogos e mídia (EmulationStation ou o launcher próprio + RetroArch + jogos nativos + Kodi + CatTube).
 
 Leia [README.md](README.md) e [docs/historico.md](docs/historico.md) antes de alterações estruturais.
 
@@ -16,6 +16,9 @@ Leia [README.md](README.md) e [docs/historico.md](docs/historico.md) antes de al
 
 - **Menu, Kodi e CatTube em 1080p; jogos em 720p de propósito.** O kernel mantém `1280x720@60` para preservar FPS e escala inteira 3× de 240p nos jogos — não "corrigir" jogos para 1080p sem perguntar.
 - **Menu "vitrine" (estilo TV box) com letra lisa, desenhado em 1080p:** opção `Interface` do `es_settings.cfg`; `classica` volta ao carrossel em pixel art. As telas dos jogos seguem com pixels nítidos.
+- **Launcher próprio (`launcher/`, `docs/12-launcher.md`):** é o menu em uso no aparelho desde 2026-12-27, igual à vitrine e só
+  com atalhos escritos à mão (`~/.config/btv9-launcher/atalhos.conf`): sem busca de jogos nem funções de emulador. O
+  EmulationStation continua como padrão do instalador e como reserva no aparelho.
 - **Visual pixel art nítido nos jogos:** use ampliação inteira com filtro `nearest`/point; não propor suavização (`Scale2x`, `xBR`, bilinear) como padrão.
 - **CatTube em 1080p no aparelho:** 1080p60 com o player próprio (`build/build-mpv.sh`) e a rede pelo cabo. Pelo Wi-Fi, que a decodificação de 1080p60 derruba, vídeos de 60 fps ficam em 720p60 (`YouTube.sh`). A decimação para 30 fps vale só no `mpv` do Debian, usado quando falta o player próprio.
 - **Nuvio: interface em 720p a 60 quadros/s e vídeo em 1080p, de propósito.** O vídeo vai num plano da tela atrás da interface (`build/build-nuvio.sh`, `docs/11-nuvio.md`); em 1080p a interface não passa de ~30 quadros/s na Mali-450.

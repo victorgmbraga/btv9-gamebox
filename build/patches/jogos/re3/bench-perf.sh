@@ -9,8 +9,8 @@ mkdir -p "$root"
 chmod 755 "$root"
 exec 9>"$root/bench.lock"
 flock -n 9 || { echo 'Já há um benchmark em execução.' >&2; exit 1; }
-active=0
-systemctl is-active --quiet emulationstation && active=1
+menu=   # o que está na tela: EmulationStation ou launcher
+for m in emulationstation btv9-launcher; do if systemctl is-active --quiet "$m"; then menu=$m; fi; done
 original_gpu=$(cat "$gpu/governor")
 game=
 monitor=
@@ -26,7 +26,7 @@ cleanup() {
     if [[ $(cat "$gpu/governor") != "$original_gpu" ]]; then
         printf '%s\n' "$original_gpu" > "$gpu/governor"
     fi
-    if ((active)); then systemctl start emulationstation; fi
+    if [[ -n $menu ]]; then systemctl start "$menu"; fi
 }
 trap cleanup EXIT
 trap 'exit 130' HUP INT TERM
@@ -34,7 +34,7 @@ if pgrep -x 're3|re3.bench|re3.arena|re3.perf|re3.kms|re3.city|retroarch' >/dev/
     echo 'Há um jogo em execução; teste cancelado.' >&2
     exit 1
 fi
-if ((active)); then systemctl stop emulationstation; fi
+if [[ -n $menu ]]; then systemctl stop "$menu"; fi
 for spec in "$@"; do
     IFS=: read -r label height lod governor duration car ped binary copy weather opaque kms vsync mode scene <<< "$spec"
     governor=${governor:-simple_ondemand}

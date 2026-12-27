@@ -555,3 +555,23 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   Ele também travou uma vez numa medição com `glFinish` e a GPU presa em 744 MHz; causa não provada.
 - O sistema grava no disco a cada 10 minutos (`commit=600`): depois de copiar algo para teste, rode `sync`, ou um travamento
   deixa o arquivo corrompido.
+
+## 2026-12-27 — Launcher próprio
+
+- Pedido: um menu próprio, igual à "vitrine", só com atalhos escritos à mão, sem as funções de emulador. Uso, números e o que
+  ficou de fora em [12-launcher.md](12-launcher.md).
+- C++ com OpenGL ES 2, direto no KMS e no evdev (~4.900 linhas em `launcher/`). As telas foram comparadas com fotos do ES,
+  pixel a pixel: mudam o relógio, alguns textos (trocados de propósito) e a altura de caixas com menos linhas.
+- **Sai da memória enquanto um jogo roda.** O programa termina e o `launcher.sh` abre o atalho; na volta, o primeiro quadro sai
+  em menos de meio segundo, no mesmo lugar.
+- **Reserva testada sem querer:** na primeira vez no aparelho ele não abriu, caiu 5 vezes, e o ES entrou sozinho.
+- **Arquivos embutidos com `.incbin` no ARM64:** com rótulos locais, o endereço do fim virava o do começo e tudo ficava com tamanho
+  zero. No PC (x86) funcionava. Rótulos globais e ocultos resolvem; o workflow abre o programa antes de publicar.
+- **Sinais:** bloqueie o SIGTERM antes de abrir o EGL. O Mesa cria threads próprias, e o sinal entregue a uma delas mata o
+  programa sem devolver o teclado e o modo do console.
+- **Dono do tty1:** o systemd avisa todos os processos do serviço ao mesmo tempo. Se o script que abriu o terminal sai antes do
+  programa, o kernel derruba o programa no meio. O script espera (`trap`).
+- **systemd:** `Conflicts=` não ordena; sem `After=`, os dois menus disputam a tela na troca. Sem `RestartMode=direct`, o
+  `OnFailure=` dispara na primeira queda, e não depois da quinta.
+- **Volume:** a placa de som aparece depois do menu, e o `alsa-restore` repõe o volume salvo por último. Por isso ele é acertado
+  antes de abrir cada atalho, e não ao iniciar.

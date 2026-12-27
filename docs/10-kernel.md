@@ -1,6 +1,6 @@
 # 10. Atualizar o kernel
 
-O atualizador do EmulationStation não mexe no kernel, de propósito: um kernel que não inicia deixa o aparelho sem
+O atualizador do menu não mexe no kernel, de propósito: um kernel que não inicia deixa o aparelho sem
 sistema para se consertar. A troca é manual, por SSH, com `/opt/btv9/kernel-update.sh`.
 
 O script instala o kernel novo **ao lado** do atual e muda só as linhas `LINUX` e `INITRD` do `/boot/uEnv.txt`. O
@@ -32,7 +32,7 @@ Depois do boot (~25 s), entre de novo por SSH:
 /opt/btv9/kernel-update.sh verify
 ```
 
-O `verify` confere HDMI, EDID, GPU, som, receptor do remoto, rede, cartão e EmulationStation. Ele não testa tudo.
+O `verify` confere HDMI, EDID, GPU, som, receptor do remoto, rede, cartão e menu. Ele não testa tudo.
 Antes de confirmar, abra na TV um jogo com 3D (Super Mario 64), um emulador com som, use o controle remoto e o
 Xbox, e reinicie uma vez: o kernel 6.12.103 só mostrava o defeito ao reiniciar.
 

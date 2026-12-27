@@ -1,5 +1,6 @@
 # fontes e resultados da compilação
 work/
+launcher/saida/
 # lixo do macOS
 .DS_Store
 ._*

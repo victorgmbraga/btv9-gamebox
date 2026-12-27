@@ -1,7 +1,8 @@
 # 5. Jogos nativos
 
-O sistema **Jogos nativos** lista os lançadores de `/opt/btv9/nativos`. O instalador só deixa os que estão
-instalados; depois de instalar algo novo, rode `sudo ./install.sh` outra vez.
+O sistema **Jogos nativos** lista os lançadores de `/opt/btv9/nativos`. No [launcher](12-launcher.md#atalhos), tire o `#`
+da linha do jogo ou escreva uma. O instalador só deixa os que estão instalados; depois de instalar algo novo, rode
+`sudo ./install.sh` outra vez.
 
 | Jogo | Programa | Dados | Desempenho no BTV9 |
 |---|---|---|---|
@@ -69,7 +70,7 @@ build/build-lighthouse.sh --deploy                     # compila (~30 min) e ins
 ```
 
 Os dados (`bk.o2r`) são gerados **no aparelho**, pelo próprio jogo, a partir do ROM. Copie o ROM e rode uma
-vez como o usuário dos jogos (com o ES parado):
+vez como o usuário dos jogos, com o menu parado (no launcher, troque `emulationstation` por `btv9-launcher`):
 
 ```bash
 scp "Banjo-Kazooie (USA) (Rev 1).z64" usuario@IP:~/.local/share/lighthouse/baserom.z64

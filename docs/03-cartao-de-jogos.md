@@ -35,7 +35,7 @@ Freedoom e os jogos livres.
 | `nativos/` | dados de jogos nativos (Quake, Cave Story) | | |
 
 Sistemas sem jogos não aparecem no menu. Depois de copiar jogos: **Start → Sair → Reiniciar o
-EmulationStation**.
+EmulationStation**. O [launcher](12-launcher.md#atalhos) não lista as pastas: escreva um atalho para cada jogo.
 
 ## Telas dos jogos
 

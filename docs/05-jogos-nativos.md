@@ -16,6 +16,7 @@ da linha do jogo ou escreva uma. O instalador só deixa os que estão instalados
 | **GTA 2** | gta2_re nativo (SDL2 + OpenGL ES 2) | freeware (Rockstar Classics, 2004), baixado | 30 ticks/s, ~58 fps |
 | **Crash: The Wrath of Cortex** (protótipo) | NuWorld (renderizador OpenGL 2.1 próprio) | **sua cópia do jogo** (ISO de PS2) | 34–60 fps em 640x360, 16:9 |
 | **Tomb Raider 1, 2 e 3** | OpenLara (OpenGL ES 2) | **sua cópia do jogo** (PC ou PS1) | 60 fps em 720p (medido numa fase do primeiro) |
+| **Mario Party 1, 2 e 3** | mario-party-trinity-recomp (OpenGL ES 2) | **seus cartuchos** (os três, americanos) | 30 fps, o do console |
 | **Need for Speed Underground 2** (experimental) | VitaU2 (OpenGL ES 2) | **sua cópia do jogo** (PC, versão 1.2) | 30 fps travados em 960x540; menus a 60 |
 | **re3** | re3 (OpenGL ES 2) | **sua cópia do jogo** (PC) | 30 fps em 640x360 |
 | **reVC** | reVC (OpenGL ES 2) | **sua cópia do jogo** (PC) | 30 fps em 640x360 |
@@ -129,6 +130,35 @@ O patch `build/patches/jogos/openlara/openlara-btv9.patch`:
   iluminação em `High` para 55–60. Ficam travadas a água acima de `Low` (o driver não desenha em textura de meia
   precisão) e as sombras em `High` (mais pesadas que `Medium`; não foram medidas);
 - lê os gatilhos LT e RT do controle.
+
+## Mario Party 1, 2 e 3 (Trinity)
+
+O [mario-party-trinity-recomp](https://github.com/n64hub/mario-party-trinity-recomp) (GPL-3) recompila os três jogos num programa
+só, em cima do Mario Party 3: os 20 tabuleiros e os minijogos dos três na mesma partida. O original pede Vulkan, que a Mali-450 não
+tem. Aqui `build/mptrinity/` (também GPL-3) troca o vídeo e a tela inicial por uma camada em OpenGL ES 2, com o plugin glide64mk2
+do mupen64plus. Compile e instale com:
+
+```bash
+export BTV9_HOST=root@IP-DO-APARELHO
+build/build-mptrinity.sh PASTA-DAS-ROMS --deploy       # ~20 min na primeira vez, com ~3 GB de download; instala em /opt/btv9/mptrinity
+```
+
+`PASTA-DAS-ROMS` tem as **suas** três ROMs americanas em `.z64` (32 MB cada), com qualquer nome: o script as reconhece pelo conteúdo.
+O código dos jogos sai delas, então o programa pronto é só para uso próprio; não distribua. O jogo também as lê ao rodar. No
+cartão, elas ficam em `nativos/marioparty`, com estes nomes: `marioparty.us.z64`, `marioparty2.us.z64` e `marioparty3.us.z64`.
+Depois, `sudo ./install.sh` para o lançador aparecer. No aparelho:
+
+- **Controles:** cada controle ligado é um jogador, na ordem em que foi ligado. RB acelera o jogo enquanto apertado. Segurar o botão
+  Xbox fecha.
+- **Partidas e opções:** `~/.config/mptrinity`. Não há tela de opções: elas estão nos arquivos `.json` de lá.
+- **Imagem:** 4:3, como no console, em 720p.
+- **Medido:** 30 fps nos menus, em dois tabuleiros (um do Mario Party 1, outro do 2) e em sete minijogos dos três jogos. Cai para
+  14–28 por instantes nas aberturas e trocas de cena. ~530 MB de memória, parte dela no swap comprimido; 68–77 °C; ~15 s para abrir.
+  Os 14 tabuleiros do 1 e do 2 e os minijogos dos três foram conferidos por foto, num PC.
+- **Não testado:** partida inteira até o fim, dois ou mais controles e jogo pela internet (desligado aqui).
+
+Para testar sem ninguém no controle, `BTV9_ROTEIRO=arquivo` joga sozinho e vai direto a qualquer minijogo (comandos em
+`build/mptrinity/src/teste.cpp`). `BTV9_STATS=1` escreve os fps e `BTV9_FOTOS=pasta,N` guarda uma foto a cada N quadros.
 
 ## Need for Speed Underground 2 (VitaU2)
 

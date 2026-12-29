@@ -592,3 +592,17 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - **Botão Xbox:** ao voltar da corrida o jogo se reabre por `/proc/self/exe`, e o processo passava a se chamar `exe`. O nome é fixado
   ao abrir, senão o `btv9-hold-exit` não o acharia.
 - **exFAT não aceita `:`** no nome, e o jogo procura `ux0:data`: é um atalho simbólico na pasta do programa.
+
+## 2026-12-29 — Mario Party 1, 2 e 3 (Trinity)
+
+- Pedido: instalar o mario-party-trinity-recomp. O programa pronto é só x86 com Vulkan, então virou um port. Uso, números e o que
+  falta testar em [05-jogos-nativos.md](05-jogos-nativos.md#mario-party-1-2-e-3-trinity).
+- **O vídeo é a única troca grande.** O RT64 saiu e entrou o glide64mk2, que já desenhava N64 em OpenGL ES 2. O que o jogo recompilado tem
+  de diferente do console: listas de desenho e imagens acima dos 16 MB (o plugin cortava os endereços) e os comandos extras do RT64
+  (`0x64`), que o plugin agora lê.
+- **Defeitos do plugin achados nas fotos:** imagens carregadas aos pedaços saíam trocadas (o endereço andava a cada carga); texto em
+  faixas perdia uma linha por faixa quando ampliado; fundos que começam um pixel fora da tela sumiam.
+- **Conferir muitos minijogos:** o projeto original tem um mecanismo que leva a qualquer cena. Um piloto (`BTV9_ROTEIRO`) usa isso, joga
+  sozinho e tira fotos. Os minijogos do próprio Mario Party 3 só começam se a cena for pedida com o parâmetro `0x14`.
+- **ROM do Mario Party 3:** o jogo regravava uma cópia de 32 MB a cada abertura. O lançador põe um atalho no lugar.
+- **Controle virtual em teste:** se o teste acaba antes do roteiro, o controle continua apertando botões no menu. Encerre os dois juntos.

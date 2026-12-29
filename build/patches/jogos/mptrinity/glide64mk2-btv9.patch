@@ -1,0 +1,367 @@
+diff --git a/src/Glide64/Gfx_1.3.h b/src/Glide64/Gfx_1.3.h
+index 9bad3e1..966af0e 100644
+--- a/src/Glide64/Gfx_1.3.h
++++ b/src/Glide64/Gfx_1.3.h
+@@ -305,7 +305,10 @@ void ReleaseGfx ();
+ // add to it.
+ __inline wxUint32 segoffset (wxUint32 so)
+ {
+-	return (rdp.segment[(so>>24)&0x0f] + (so&BMASK))&BMASK;
++	// BTV9: endereco completo (0x80...) pode passar dos 16 MB que um segmento alcanca
++	if (so & 0x80000000)
++		return so & BMASK;
++	return (rdp.segment[(so>>24)&0x0f] + (so&0x00FFFFFF))&BMASK;
+ }
+ 
+ /* Plugin types */
+diff --git a/src/Glide64/Main.cpp b/src/Glide64/Main.cpp
+index 7c09722..3121ff9 100644
+--- a/src/Glide64/Main.cpp
++++ b/src/Glide64/Main.cpp
+@@ -1882,6 +1882,9 @@ static void CheckDRAMSize()
+     BMASK = 0x7FFFFF;
+   else
+     BMASK = WMASK;
++  // BTV9: o N64Recomp poe as listas e os remendos do jogo depois dos 8 MB do console, e as imagens
++  // que o motor faz, depois dos 16 (a memoria do jogo aqui e um bloco de 512 MB)
++  BMASK = 0x1FFFFFFF;
+ #ifdef LOGGING
+   sprintf (out_buf, "Detected RDRAM size: %08lx\n", BMASK);
+   LOG (out_buf);
+diff --git a/src/Glide64/btv9_ex.h b/src/Glide64/btv9_ex.h
+new file mode 100644
+index 0000000..a882bba
+--- /dev/null
++++ b/src/Glide64/btv9_ex.h
+@@ -0,0 +1,200 @@
++// BTV9: os comandos estendidos do RT64 (rt64_extended_gbi.h), que os jogos do N64Recomp põem na lista de desenho com o
++// código 0x64. A maior parte serve à interpolação e às laterais além de 4:3 e aqui só é pulada, com o tamanho certo; o
++// que muda o desenho em 4:3 (guardar e repor o estado, recorte, matriz em ponto flutuante) é feito.
++static wxUint32 btv9_last[256][2];  // o último comando de cada tipo, para repor o estado
++
++static int btv9_ex_size(wxUint32 cmd)
++{
++  switch (cmd & 0xFFFFFF)
++  {
++  case 0x02: case 0x08: return 3;                                       // texrect, setscissoralign
++  case 0x04: case 0x05: case 0x06: case 0x07: case 0x0C: case 0x13:     // viewport, scissor, rectalign, viewportalign, grupos
++  case 0x14: case 0x30: case 0x31: return 2;                            // vertex, matriz float, segmento
++  default: return 1;
++  }
++}
++
++static void btv9_again(int op, const wxUint32 *w)
++{
++  if ((w[0] >> 24) != (wxUint32)op)
++    return;
++  rdp.cmd0 = w[0];
++  rdp.cmd1 = w[1];
++  btv9_last[op][0] = w[0];
++  btv9_last[op][1] = w[1];
++  gfx_instruction[settings.ucode][op] ();
++}
++
++#define BTV9_STACK 8
++struct Btv9Stack
++{
++  wxUint32 w[BTV9_STACK][2];
++  int n;
++  void push(int op) { if (n < BTV9_STACK) { w[n][0] = btv9_last[op][0]; w[n][1] = btv9_last[op][1]; } n++; }
++  void pop(int op) { if (n > 0 && --n < BTV9_STACK) btv9_again(op, w[n]); }
++};
++static Btv9Stack btv9_scissor, btv9_combine, btv9_env, btv9_blend, btv9_fog, btv9_fill, btv9_prim;
++static struct { wxUint32 h, l; } btv9_mode[BTV9_STACK];
++static wxUint32 btv9_geom[BTV9_STACK];
++static float btv9_proj[BTV9_STACK][4][4], btv9_view[BTV9_STACK][6];
++static int btv9_mode_n, btv9_geom_n, btv9_proj_n, btv9_view_n;
++static wxUint32 btv9_seen[0x40];
++
++// Posição horizontal, em quartos de pixel, de um lado preso à esquerda, ao centro ou à direita da tela de 320
++static int btv9_edge(int origin, int x)
++{
++  return origin == 0x800 ? x : x + origin * 320 * 4 / 0x400;
++}
++
++static void btv9_ex()
++{
++  const wxUint32 op = rdp.cmd0 & 0xFFFFFF, w1 = rdp.cmd1;
++  const wxUint32 a = (rdp.pc[rdp.pc_i] & BMASK) >> 2;
++  const wxUint32 *more = (wxUint32*)gfx.RDRAM + a;
++  rdp.pc[rdp.pc_i] = (rdp.pc[rdp.pc_i] + (btv9_ex_size(rdp.cmd0) - 1) * 8) & BMASK;
++  if (op < 0x40)
++    btv9_seen[op]++;
++
++  switch (op)
++  {
++  case 0x02:  // retângulo com textura, com os lados soltos: o mesmo, dentro da tela
++    {
++      int ulx = btv9_edge((w1 >> 3) & 0xFFF, (short)(more[0] >> 16)), uly = (short)more[0];
++      int lrx = btv9_edge((w1 >> 15) & 0xFFF, (short)(more[1] >> 16)), lry = (short)more[1];
++      if (lrx <= 0 || lry <= 0 || ulx >= 320 * 4 || lrx <= ulx || lry <= uly)
++        break;  // além de 4:3
++      const wxUint32 step = more[3];
++      int s = (short)(more[2] >> 16), t = (short)more[2];
++      // o que começa antes da borda perde só o pedaço de fora (passo em 1/1024 de texel por pixel; s e t, em 1/32)
++      const int quarter = rdp.cycle_mode == 2 ? 512 : 128;
++      if (ulx < 0) { s -= ulx * (short)(step >> 16) / quarter; ulx = 0; }
++      if (uly < 0) { t -= uly * (short)step / 128; uly = 0; }
++      lrx = min(lrx, 0xFFF); lry = min(lry, 0xFFF);
++      wxUint32 *spot = (wxUint32*)gfx.RDRAM + a - 2;  // no próprio lugar: E4, E1, F1
++      const wxUint32 st = ((wxUint32)s << 16) | (t & 0xFFFF);
++      spot[0] = 0xE4000000 | (lrx << 12) | lry;
++      spot[1] = ((w1 & 7) << 24) | (ulx << 12) | uly;
++      spot[2] = 0xE1000000; spot[3] = st;
++      spot[4] = 0xF1000000; spot[5] = step;
++      rdp.pc[rdp.pc_i] = (a - 2) << 2;
++    }
++    break;
++  case 0x04:  // viewport
++    rdp.cmd0 = 0xDC080008;
++    rdp.cmd1 = more[1];
++    gfx_instruction[settings.ucode][0xDC] ();
++    if ((w1 & 0xFFF) != 0x800)
++    {
++      rdp.view_trans[0] += ((int)(w1 & 0xFFF) * 320 / 0x400) * rdp.scale_x;
++      rdp.update |= UPDATE_VIEWPORT;
++    }
++    break;
++  case 0x05:  // recorte
++    {
++      int ulx = btv9_edge((w1 >> 2) & 0xFFF, (short)(more[0] >> 16)), uly = (short)more[0];
++      int lrx = btv9_edge((w1 >> 14) & 0xFFF, (short)(more[1] >> 16)), lry = (short)more[1];
++      ulx = max(0, min(ulx, 320 * 4)); lrx = max(0, min(lrx, 320 * 4));
++      uly = max(0, min(uly, 0xFFF)); lry = max(0, min(lry, 0xFFF));
++      const wxUint32 w[2] = { 0xED000000 | ((wxUint32)ulx << 12) | (wxUint32)uly,
++        ((w1 & 3) << 24) | ((wxUint32)lrx << 12) | (wxUint32)lry };
++      btv9_again(0xED, w);
++    }
++    break;
++  case 0x15:
++    if (btv9_view_n < BTV9_STACK)
++      for (int i = 0; i < 3; i++) { btv9_view[btv9_view_n][i] = rdp.view_scale[i]; btv9_view[btv9_view_n][i + 3] = rdp.view_trans[i]; }
++    btv9_view_n++;
++    break;
++  case 0x16:
++    if (btv9_view_n > 0 && --btv9_view_n < BTV9_STACK)
++    {
++      for (int i = 0; i < 3; i++) { rdp.view_scale[i] = btv9_view[btv9_view_n][i]; rdp.view_trans[i] = btv9_view[btv9_view_n][i + 3]; }
++      rdp.update |= UPDATE_VIEWPORT;
++    }
++    break;
++  case 0x17: btv9_scissor.push(0xED); break;
++  case 0x18: btv9_scissor.pop(0xED); break;
++  case 0x19:
++    if (btv9_mode_n < BTV9_STACK) { btv9_mode[btv9_mode_n].h = rdp.othermode_h; btv9_mode[btv9_mode_n].l = rdp.othermode_l; }
++    btv9_mode_n++;
++    break;
++  case 0x1A:
++    if (btv9_mode_n > 0 && --btv9_mode_n < BTV9_STACK)
++    {
++      rdp.cmd0 = 0xEF000000 | (btv9_mode[btv9_mode_n].h & 0xFFFFFF);
++      rdp.cmd1 = btv9_mode[btv9_mode_n].l;
++      rdp_setothermode ();
++    }
++    break;
++  case 0x1B: btv9_combine.push(0xFC); break;
++  case 0x1C: btv9_combine.pop(0xFC); break;
++  case 0x1D:
++    if (btv9_proj_n < BTV9_STACK) memcpy(btv9_proj[btv9_proj_n], rdp.proj, 64);
++    btv9_proj_n++;
++    break;
++  case 0x1E:
++    if (btv9_proj_n > 0 && --btv9_proj_n < BTV9_STACK) projection_load(btv9_proj[btv9_proj_n]);
++    break;
++  case 0x1F: btv9_env.push(0xFB); break;
++  case 0x20: btv9_env.pop(0xFB); break;
++  case 0x21: btv9_blend.push(0xF9); break;
++  case 0x22: btv9_blend.pop(0xF9); break;
++  case 0x23: btv9_fog.push(0xF8); break;
++  case 0x24: btv9_fog.pop(0xF8); break;
++  case 0x25: btv9_fill.push(0xF7); break;
++  case 0x26: btv9_fill.pop(0xF7); break;
++  case 0x27: btv9_prim.push(0xFA); break;
++  case 0x28: btv9_prim.pop(0xFA); break;
++  case 0x29:
++    if (btv9_geom_n < BTV9_STACK) btv9_geom[btv9_geom_n] = btv9_last[0xD9][1];
++    btv9_geom_n++;
++    break;
++  case 0x2A:
++    if (btv9_geom_n > 0 && --btv9_geom_n < BTV9_STACK)
++    {
++      const wxUint32 w[2] = { 0xD9000000, btv9_geom[btv9_geom_n] };
++      btv9_again(0xD9, w);
++    }
++    break;
++  case 0x30:  // matriz em ponto flutuante, nas mesmas opções de G_MTX
++    {
++      DECLAREALIGN16VAR(m[4][4]);
++      const float *src = (const float*)(gfx.RDRAM + (segoffset(more[1]) & BMASK));
++      memcpy(m, src, 64);
++      switch ((w1 ^ 1) & 7)
++      {
++      case 0: modelview_mul (m); break;
++      case 1: modelview_mul_push (m); break;
++      case 2: modelview_load (m); break;
++      case 3: modelview_load_push (m); break;
++      case 4: case 5: projection_mul (m); break;
++      default: projection_load (m); break;
++      }
++    }
++    break;
++  }
++}
++
++// Todo comando da lista passa por aqui
++static inline void btv9_command()
++{
++  const wxUint32 op = rdp.cmd0 >> 24;
++  if (op == 0x64)
++  {
++    btv9_ex ();
++    return;
++  }
++  if (op == 0xD9)  // o modo de geometria só muda em parte: guarda o resultado
++    btv9_last[0xD9][1] = (btv9_last[0xD9][1] & (rdp.cmd0 & 0xFFFFFF)) | rdp.cmd1;
++  else
++    btv9_last[op][1] = rdp.cmd1;
++  btv9_last[op][0] = rdp.cmd0;
++  gfx_instruction[settings.ucode][op] ();
++}
++
++static void btv9_start_list()
++{
++  btv9_scissor.n = btv9_combine.n = btv9_env.n = btv9_blend.n = btv9_fog.n = btv9_fill.n = btv9_prim.n = 0;
++  btv9_mode_n = btv9_geom_n = btv9_proj_n = btv9_view_n = 0;
++  btv9_last[0xD9][1] = 0;
++}
+diff --git a/src/Glide64/rdp.cpp b/src/Glide64/rdp.cpp
+index 9e1040d..0f1d4e5 100644
+--- a/src/Glide64/rdp.cpp
++++ b/src/Glide64/rdp.cpp
+@@ -244,6 +244,7 @@ static bool load_microcode(wxUint32 addr, wxUint32 size)
+ #include "ucode.h"
+ #include "ucode09rdp.h"
+ #include "turbo3D.h"
++#include "btv9_ex.h"
+ 
+ static int reset = 0;
+ static int old_ucode = -1;
+@@ -273,8 +274,8 @@ void RDP::Reset()
+   fog_mode = RDP::fog_enabled;
+   maincimg[0].addr = maincimg[1].addr = last_drawn_ci_addr = 0x7FFFFFFF;
+ 
+-  hotkey_info.hk_ref = 90;
+-  hotkey_info.hk_motionblur = (settings.buff_clear == 0)?0:90;
++  hotkey_info.hk_ref = 0;
++  hotkey_info.hk_motionblur = 0;  // BTV9: sem avisos na tela ao abrir
+   hotkey_info.hk_filtering = hotkey_info.hk_motionblur;
+ 
+   CheckKeyPressed(G64_VK_BACK, 1); //BACK
+@@ -775,6 +776,7 @@ EXPORT void CALL ProcessDList(void)
+   }
+ 
+   // Start executing at the start of the display list
++  btv9_start_list ();
+   rdp.pc_i = 0;
+   rdp.pc[rdp.pc_i] = dlist_start;
+   rdp.dl_count = -1;
+@@ -816,7 +818,7 @@ EXPORT void CALL ProcessDList(void)
+         perf_cur = wxDateTime::UNow();
+ #endif
+         // Process this instruction
+-        gfx_instruction[settings.ucode][rdp.cmd0>>24] ();
++        btv9_command ();
+ 
+         // check DL counter
+         if (rdp.dl_count != -1)
+@@ -1246,6 +1248,9 @@ static void rdp_texrect()
+     }
+   }
+ 
++  const bool flip = ((rdp.cmd0>>24)&0xFF) == 0xE5;
++  const bool exact = rdp.cycle_mode == 2 || rdp.filter_mode == 0;
++
+   struct {
+     float ul_u, ul_v, lr_u, lr_v;
+   } texUV[2]; //struct for texture coordinates
+@@ -1330,13 +1335,26 @@ static void rdp_texrect()
+         texUV[i].ul_u -= tile.f_ul_s;
+         texUV[i].ul_v -= tile.f_ul_t;
+ 
+-        texUV[i].lr_u = texUV[i].ul_u + off_size_x * sx;
+-        texUV[i].lr_v = texUV[i].ul_v + off_size_y * sy;
++        float c_off = rdp.cur_cache[i]->c_off;
++        if (exact)
++        {
++          // sem filtro: cada texel ocupa o mesmo número de pixels, também ampliado
++          c_off = 0.0f;
++          if (dsdx < 0) texUV[i].ul_u -= dsdx * sx;
++          if (dtdy < 0) texUV[i].ul_v -= dtdy * sy;
++          texUV[i].lr_u = texUV[i].ul_u + (flip ? lr_y - ul_y : lr_x - ul_x) * dsdx * sx;
++          texUV[i].lr_v = texUV[i].ul_v + (flip ? lr_x - ul_x : lr_y - ul_y) * dtdy * sy;
++        }
++        else
++        {
++          texUV[i].lr_u = texUV[i].ul_u + off_size_x * sx;
++          texUV[i].lr_v = texUV[i].ul_v + off_size_y * sy;
++        }
+ 
+-        texUV[i].ul_u = rdp.cur_cache[i]->c_off + rdp.cur_cache[i]->c_scl_x * texUV[i].ul_u;
+-        texUV[i].lr_u = rdp.cur_cache[i]->c_off + rdp.cur_cache[i]->c_scl_x * texUV[i].lr_u;
+-        texUV[i].ul_v = rdp.cur_cache[i]->c_off + rdp.cur_cache[i]->c_scl_y * texUV[i].ul_v;
+-        texUV[i].lr_v = rdp.cur_cache[i]->c_off + rdp.cur_cache[i]->c_scl_y * texUV[i].lr_v;
++        texUV[i].ul_u = c_off + rdp.cur_cache[i]->c_scl_x * texUV[i].ul_u;
++        texUV[i].lr_u = c_off + rdp.cur_cache[i]->c_scl_x * texUV[i].lr_u;
++        texUV[i].ul_v = c_off + rdp.cur_cache[i]->c_scl_y * texUV[i].ul_v;
++        texUV[i].lr_v = c_off + rdp.cur_cache[i]->c_scl_y * texUV[i].lr_v;
+       }
+     }
+     else
+@@ -1754,7 +1772,6 @@ static void rdp_loadtlut()
+ 
+   load_palette (rdp.timg.addr, start, count);
+ 
+-  rdp.timg.addr += count << 1;
+ 
+   if (rdp.tbuff_tex) //paranoid check.
+   {
+@@ -2053,15 +2070,16 @@ static void rdp_loadblock()
+     lr_s = 1;   // 1 so that it doesn't die on memcpy
+     ul_s = 511;
+   }
+-  if (ul_s+lr_s > 512)
+-    lr_s = 512-ul_s;
++  if (lr_s >= ul_s + 512)
++    lr_s = ul_s + 511;
+ 
+   if (addr+(lr_s<<3) > BMASK+1)
+     lr_s = (wxUint16)((BMASK-addr)>>3);
+ 
+   //angrylion's advice to use ul_s in texture image offset and cnt calculations.
+   //Helps to fix Vigilante 8 jpeg backgrounds and logos
+-  wxUint32 off = rdp.timg.addr + (ul_s << rdp.tiles[tile].size >> 1);
++  // BTV9: ul_s aqui conta de 4 em 4 texels; o endereco e no texel exato
++  wxUint32 off = rdp.timg.addr + (((rdp.cmd0 >> 12) & 0xFFF) << rdp.tiles[tile].size >> 1);
+   unsigned char *dst = ((unsigned char *)rdp.tmem) + (rdp.tiles[tile].t_mem<<3);
+   wxUint32 cnt = lr_s-ul_s+1;
+   if (rdp.tiles[tile].size == 3)
+@@ -2077,7 +2095,7 @@ static void rdp_loadblock()
+   else
+     loadBlock((uint32_t *)gfx.RDRAM, (uint32_t *)dst, off, _dxt, cnt);
+ 
+-  rdp.timg.addr += cnt << 3;
++  // BTV9: carregar nao muda o endereco da imagem (o motor carrega varios pedacos de uma so)
+   rdp.tiles[tile].lr_t = ul_t + ((dxt*cnt)>>11);
+ 
+   rdp.update |= UPDATE_TEXTURE;
+@@ -3486,7 +3504,9 @@ void DetectFrameBufferUsage ()
+     // Go to the next instruction
+     rdp.pc[rdp.pc_i] = (a+8) & BMASK;
+ 
+-    if (wxPtrToUInt(reinterpret_cast<void*>(gfx_instruction_lite[settings.ucode][rdp.cmd0>>24])))
++    if ((rdp.cmd0>>24) == 0x64)
++      rdp.pc[rdp.pc_i] = (rdp.pc[rdp.pc_i] + (btv9_ex_size(rdp.cmd0) - 1) * 8) & BMASK;
++    else if (wxPtrToUInt(reinterpret_cast<void*>(gfx_instruction_lite[settings.ucode][rdp.cmd0>>24])))
+       gfx_instruction_lite[settings.ucode][rdp.cmd0>>24] ();
+ 
+     // check DL counter

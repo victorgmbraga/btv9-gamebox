@@ -56,7 +56,13 @@ sub('src/vita_bloom.c', [('#include <vita2d.h>\n', '#include <vita2d.h>\n#includ
     ('ramp, CONTRAST_RAMP_WORDS * 4u);\n', 'ramp, CONTRAST_RAMP_WORDS * 4u);\n    btv9_touch(words);\n    btv9_touch(words + CONTRAST_GAIN_WORDS);\n', 1)])
 v = pathlib.Path(sys.argv[2])  # libvita2d
 root = v
-sub('libvita2d/source/vita2d.c', [('(void *)((unsigned int)pool_addr + ', '(void *)((uintptr_t)pool_addr + ', 2),
+# Tres areas temporarias, uma por quadro: a linha do GL ainda le o quadro anterior, e os menus, o carregamento e os filmes do
+# VitaU2 (ao contrario do mundo) escrevem sempre do comeco. Sem isto os icones e textos do menu piscam trocados.
+sub('libvita2d/source/vita2d.c', [
+    ('static void *pool_addr = NULL;\n', 'static void *pool_addr = NULL;\n#define BTV9_POOLS 3u\nstatic void *pool_base = NULL;\nstatic unsigned int pool_turn = 0;\n', 1),
+    ('\t\tpool_size,\n\t\tsizeof(void *),\n\t\tSCE_GXM_MEMORY_ATTRIB_READ,\n\t\t&poolUid);\n', '\t\tpool_size * BTV9_POOLS,\n\t\tsizeof(void *),\n\t\tSCE_GXM_MEMORY_ATTRIB_READ,\n\t\t&poolUid);\n\tpool_base = pool_addr;\n', 1),
+    ('\tpool_index = 0;\n', '\tpool_index = 0;\n\tpool_turn = (pool_turn + 1) % BTV9_POOLS;\n\tpool_addr = (void *)((uintptr_t)pool_base + (uintptr_t)pool_turn * pool_size);\n', 1),
+    ('(void *)((unsigned int)pool_addr + ', '(void *)((uintptr_t)pool_addr + ', 2),
     ('void vita2d_end_drawing()\n{\n', 'extern void btv9_ime_draw(void);\nvoid vita2d_end_drawing()\n{\n\tbtv9_ime_draw();\n', 1),
     ('int vita2d_common_dialog_update()\n', 'static int vita2d_common_dialog_update_vita()\n', 1)])
 sub('libvita2d/source/vita2d_texture.c', [('void vita2d_free_texture(vita2d_texture *texture)\n{\n\tif (texture) {\n', 'extern void btv9_texture_drop(const SceGxmTexture *);\nvoid vita2d_free_texture(vita2d_texture *texture)\n{\n\tif (texture) {\n\t\tbtv9_texture_drop(&texture->gxm_tex);\n', 1)])

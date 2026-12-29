@@ -2,7 +2,7 @@
 
 O sistema **TV e mídia** (ou a tela inicial do [launcher](12-launcher.md)) pode abrir o
 [Nuvio Legacy](https://github.com/iqui27/nuvio-native-legacy) (C, SDL2 e GLES 2, licença GPL-3), um app de filmes e séries no estilo do Stremio, feito para TVs antigas. Aqui ele foi adaptado para a
-Mali-450: a interface é desenhada em 720p a 60 quadros/s, e o vídeo, em até 1080p, sai do decodificador do S905X direto para
+Mali-450: a interface é desenhada em 1080p a 60 quadros/s, e o vídeo, em até 1080p, sai do decodificador do S905X direto para
 um plano da tela, atrás dela.
 
 O repositório não traz nenhuma fonte de vídeo nem chave. Sem um complemento configurado, o app só mostra o catálogo.
@@ -85,12 +85,19 @@ Para fechar: Voltar duas vezes na tela inicial, o Home do remoto segurado 3 s ou
 
 Uma rodada de cada, em quadros por segundo:
 
-| Interface | Original em 1080p | Original em 720p | Adaptada em 720p |
-|---|---|---|---|
-| Parada | 10 | 20 | 60 |
-| Trocando de fileira | 8 | 22 | 59,7 |
-| Para os lados | 7 | 14 | 59,7 |
-| Página do título | 7 | 18 | 58,7 |
+| Interface | Original em 1080p | Original em 720p | Primeira adaptação, 720p | Atual, 1080p |
+|---|---|---|---|---|
+| Parada | 10 | 20 | 60 | 59,6 |
+| Trocando de fileira | 8 | 22 | 59,5 | 59,4 |
+| Para os lados | 7 | 14 | 59,7 | 59,8 |
+| Página do título | 7 | 18 | 60 | 60 |
+| Rolando a página do título | — | — | 57,2 | 56,4 |
+| Página de série, com episódios | — | — | 53,3 | 56 |
+| Ajustes | — | — | 15–20 | 60 |
+| Controles do player sobre o vídeo | — | — | 60 | 60 |
+
+Na rolagem, na série e ao saltar no vídeo (55–58), quem segura é a CPU, não a resolução. Para voltar a interface a 720p, ponha
+`BTV9_KMS_HEIGHT=720` no `Nuvio.sh`.
 
 | Vídeo (arquivo local) | Onde decodifica | Quadros por segundo |
 |---|---|---|
@@ -102,6 +109,9 @@ Durante o vídeo, com o menu aberto por trás: CPU entre 35% e 60%, 160 a 210 MB
 
 ## O que muda no código
 
+- **Interface em 1080p (no mesmo patch, `malha*` em `gfx.c`):** em tela cheia, cada instrução por pixel custa ~0,85 ms dos 16,7 ms
+  de um quadro. Os degradês, os véus e o miolo de cartões, painéis e vidros viram malhas com a conta feita nos vértices: o
+  pixel fica com 1 a 5 instruções, e os shaders longos só rodam na borda de 1–2 pixels e nos cantos.
 - **`nuvio-2.0.8-btv9.patch`:** cálculos dos degradês e recortes passados do pixel para o vértice, sem pontilhado; miniaturas
   reduzidas na CPU; player novo com a libmpv (`video_btv9.c`) e o plano de vídeo (`kmsvideo.c`); modo local; teclas da
   caixa. O quadro do vídeo e o da interface vão na mesma troca de tela: separados, um segurava o outro em 30 quadros/s.
@@ -129,9 +139,10 @@ Os dois últimos entram por cima dos patches que o `build-mpv.sh` já usa.
 - **Tela preta sem causa conhecida (27/12/2026):** depois de umas 4 horas ligado, o aparelho passou a mostrar o vídeo preto, com
   o registro normal. Voltou depois de religar na tomada. Se acontecer, religue e anote o que tocou antes.
 - **Falta de memória de vídeo:** se a memória contínua (CMA) está ocupada, o HEVC não abre no decodificador e cai para a CPU.
+  Acontece em 720p e em 1080p, em que a interface ocupa uns 14 MB a mais dessa memória.
 - Só foi testado com o controle remoto; o controle de jogo usa o `padteclas.py`, o mesmo do YouTube, mas
   não foi conferido aqui. Pela internet, valem os limites do Wi-Fi descritos em [08-kodi.md](08-kodi.md): prefira o
   cabo de rede.
-- A tela de Ajustes roda a 15–20 quadros/s, e os trailers estão desligados.
+- Os trailers estão desligados.
 - Parte das sinopses vem em inglês, como o Cinemeta entrega.
 - Para depurar, crie o arquivo `~/.local/share/nuvio/registrar`: o registro vai para `/tmp/nuvio.log`.

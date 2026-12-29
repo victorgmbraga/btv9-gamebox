@@ -74,11 +74,75 @@ index 5ce7e1b..7fc7996 100644
      if (episodios_aberto() && sinopse_aberta()) sinopse_desenhar();
    }
    gfx_osd_mult = 1.0f;
+diff --git a/src/detail.c b/src/detail.c
+index 5c0c6c8..2ee02be 100644
+--- a/src/detail.c
++++ b/src/detail.c
+@@ -1506,7 +1506,13 @@ static void desenhaArteDetalhe(GfxRect alvo, GLuint tex, const char *arte,
+     } else {
+       GfxRect holes[N_ITENS * 2];
+       int n = epFuros(holes);
++#ifdef NV_BTV9
++      gfx_arte_opaca_atual = tex_opaca(arte);
++#endif
+       gfx_rect_furos(alvo, tex, GFX_DETALHE, veu, 0, 0, 0, 0, 0, 0, alpha, holes, n);
++#ifdef NV_BTV9
++      gfx_arte_opaca_atual = 0;
++#endif
+     }
+   } else {
+     float ap = gfx_tex_aspect_atual > 0.05f ? gfx_tex_aspect_atual : (2.0f / 3.0f);
+@@ -8027,6 +8033,12 @@ static void detalheFundo(float s) {
+                        tex ? aEntrada * (1.0f - 0.85f * pg) : 1.0f, pg);
+     return;
+   }
++#ifdef NV_BTV9
++  // Aqui o GFX_DETALHE sai opaco (sem o "vazar"): com a arte inteira na tela, o
++  // fundo desfocado era uma tela pintada e escondida (5,5 ms em 1080p).
++  if (!(tex && !artePoster && (1.0f - pg) * aEntrada >= 0.999f && alvo.x <= 0.0f && alvo.y <= 0.0f &&
++        alvo.x + alvo.w >= NV_TELA_W && alvo.y + alvo.h >= NV_TELA_H))
++#endif
+   { GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
+     fundo_borrada_veu(DET_VEU_BORRADA);
+     fundo_desenhar_modo(modo, tela, 0.0f, arte, aEntrada);
+@@ -8035,7 +8047,7 @@ static void detalheFundo(float s) {
+     if (pg > 0.005f) gfx_cor(tela, 0.0f, 0.043f, 0.047f, 0.055f, 0.55f * pg * aEntrada); } // vidro-ok: full-screen scrim
+   // A arte nitida do topo, vazando nas bordas (o GFX_DETALHE com o caminho
+   // "vazar": alfa = 1 - vinheta, em vez de misturar no #0d0d0d).
+-  if (tex && (1.0f - pg) * aEntrada > 0.005f) {
++  if (tex && (1.0f - pg) * aEntrada > 0.008f) {   // abaixo disso muda no maximo 2 niveis de 255
+     if (artePoster) {
+       desenhaArteDetalhe(alvo, tex, arte, 1, aEntrada * (1.0f - pg), pg);
+       return;
+@@ -8050,7 +8062,13 @@ static void detalheFundo(float s) {
+     // ~30 fps, clr 22 ms + swap 21 ms). O teto de 0,998 que havia aqui
+     // obrigava o caminho misturado; sem fundo intacto o caminho continua o
+     // misturado (o "vazar"), com alfa 1 em vez de 0,998.
++#ifdef NV_BTV9
++    gfx_arte_opaca_atual = tex_opaca(arte);
++#endif
+     gfx_rect(alvo, tex, GFX_DETALHE, 1.0f, 0, 0, 0.0f, 0, 0, 0, aEntrada * (1.0f - pg));
++#ifdef NV_BTV9
++    gfx_arte_opaca_atual = 0;
++#endif
+     gfx_tex_aspect_atual = 0.0f;
+     nv_ambiente_forca = salva;
+   }
 diff --git a/src/gfx.c b/src/gfx.c
-index 407c8c6..487f67e 100644
+index 407c8c6..25139ce 100644
 --- a/src/gfx.c
 +++ b/src/gfx.c
-@@ -139,6 +139,31 @@ static double fillGpuArea(GfxRect r, const float sub[4]) {
+@@ -9,6 +9,9 @@
+ #include <stdlib.h>
+ #include <math.h>
+ #include "anim.h"
++#ifdef NV_BTV9
++#include "kmsvideo.h"
++#endif
+ #include "corviva.h"
+ #include "gpunivel.h"
+ #include "ajustes.h"
+@@ -139,6 +142,31 @@ static double fillGpuArea(GfxRect r, const float sub[4]) {
    if (x1 <= x0 || y1 <= y0 || telaRealW <= 0 || telaRealH <= 0) return 0.0;
    return (double)(x1 - x0) * (double)(y1 - y0) / ((double)telaRealW * (double)telaRealH);
  }
@@ -110,7 +174,7 @@ index 407c8c6..487f67e 100644
  /* Pixels do alvo da tela por unidade de layout (1920 de largura): 1 em 1080p, 2 em 4K. */
  float gfx_px_por_unidade(void) { return (float)telaRealW / NV_TELA_W; }
  void gfx_tamanho_alvo(int w, int h) {
-@@ -404,6 +429,10 @@ static const char *FS_CABECA =
+@@ -404,6 +432,10 @@ static const char *FS_CABECA =
    // inteiro, entao todo fragmento toma o mesmo lado.
    "uniform float uLeve;\n"
    "uniform float uDither;\n"
@@ -121,7 +185,7 @@ index 407c8c6..487f67e 100644
    "vec4 nv_dither(vec3 c, float a){\n"
    "  if (uDither == 0.0) return vec4(c, a);\n"
    "  float n = ((uLeve > 0.5 ? nv_ruido_leve() : nv_ruido()) - 0.5) * (uDither / 255.0);\n"
-@@ -413,6 +442,7 @@ static const char *FS_CABECA =
+@@ -413,6 +445,7 @@ static const char *FS_CABECA =
    "  float ad = (a > 0.0 && a < 1.0) ? clamp(a + 2.0*n, 0.0, 1.0) : a;\n"
    "  return vec4(clamp(c + n / max(a, 0.004), 0.0, 1.0), ad);\n"
    "}\n"
@@ -129,7 +193,7 @@ index 407c8c6..487f67e 100644
    // uAlt = altura do rect em PIXELS DO ALVO. O SDF mede em fracao da altura,
    // entao 1 px la e 1/uAlt; e o que deixa a rampa da borda com 1 px em
    // qualquer tamanho (ver borda() em FS_SDF).
-@@ -1761,6 +1791,133 @@ static GLuint compila(GLenum tipo, const char *src) {
+@@ -1761,6 +1794,131 @@ static GLuint compila(GLenum tipo, const char *src) {
  // (o fragment shader mais pesado) so no primeiro desenho dele, porque numa
  // Mali-G52 sem cache o link de todos juntos segurava a tela preta por 12 s e
  // quem desligou o vidro (o padrao) nunca o desenha.
@@ -181,10 +245,8 @@ index 407c8c6..487f67e 100644
 +  "  vCob = (vUv - 0.5) * k + 0.5;\n"
 +  "#endif\n"
 +  "#ifdef B_CARD\n"
-+  // Veu da base: a curva do FS_CORPO vira uma reta so (vR.x = quanto escurece).
-+  "  float vn = mix(0.06 + vUv.y * 1.05, (vUv.y - 0.60) * 1.6, step(uVeu.x, -1.5));\n"
-+  "  float vp = uVeu.y * (1.0 - (1.0 - vUv.y) / max(uVeu.x, 0.001));\n"
-+  "  vR.x = mix(vp, vn, step(uVeu.x, -0.001));\n"
++  // Veu da base: vR.x = quanto escurece, uma reta so (malhaVeuReta).
++  "  vR.x = uVeu.x + uVeu.y * vUv.y;\n"
 +  "  vR.y = (0.66 - vUv.x) * 2.7777778;\n"
 +  "#endif\n"
 +  "#ifdef B_HERO\n"
@@ -263,7 +325,7 @@ index 407c8c6..487f67e 100644
  static GLuint vsProg;
  static int progMontar(int m) {
    GLuint vs = vsProg;
-@@ -1769,6 +1926,16 @@ static int progMontar(int m) {
+@@ -1769,6 +1927,16 @@ static int progMontar(int m) {
             FS_CABECA, m == GFX_CARD_HERO ? "#define HERO_CARD\n" : "",
             PRECISA[m].sdf ? FS_SDF : "", PRECISA[m].cover ? FS_COVER : "",
             FS_CORPO[m == GFX_CARD_HERO ? GFX_CARD : m]);
@@ -280,7 +342,17 @@ index 407c8c6..487f67e 100644
    GLuint p = glCreateProgram();
    glAttachShader(p, vs);
    glAttachShader(p, compila(GL_FRAGMENT_SHADER, fonte));
-@@ -1927,6 +2094,11 @@ void gfx_tex_esquecer(GLuint tex) {
+@@ -1874,6 +2042,9 @@ int gfx_iniciar(void) {
+     glGenBuffers(1, &vbo);
+     glBindBuffer(GL_ARRAY_BUFFER, vbo);
+     glBufferData(GL_ARRAY_BUFFER, sizeof quad, quad, GL_STATIC_DRAW);
++#ifdef NV_BTV9
++    { extern void gfx_btv9_quad(GLuint); gfx_btv9_quad(vbo); }
++#endif
+     glEnableVertexAttribArray(0);
+     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, (const void *)0);
+   }
+@@ -1927,6 +2098,11 @@ void gfx_tex_esquecer(GLuint tex) {
    if (tex) vidroEsquecerFonte(tex);
  }
  
@@ -292,7 +364,17 @@ index 407c8c6..487f67e 100644
  int    gfx_n_rect = 0, gfx_n_prog = 0, gfx_n_bind = 0, gfx_n_outros = 0;
  double gfx_ms_rect = 0.0, gfx_ms_outros = 0.0;
  // PREENCHIMENTO SUBMETIDO no quadro, em telas cheias (1920x1080 = 1,0).
-@@ -2293,6 +2465,9 @@ static void vidroFuro(GfxRect r) {
+@@ -2290,9 +2466,19 @@ static void vidroFuro(GfxRect r) {
+   f = vidroFuros[vidroNFuros++];
+   f[0] = r.x; f[1] = r.y; f[2] = r.x + r.w; f[3] = r.y + r.h;
+ }
++// Os parametros do proximo GFX_VIDRO, postos por gfx_vidro e enviados por
++// gfx_rect (vidroAplicar) com o retangulo ja em layout de tela.
++static struct {
++  int tipo;
++  GLuint fonte;   // the blurred backdrop, 0 = chapado
++  float raio, scrT[4], scrB[4], aro, aroLuz, dens[4];
++} vidPend;
  static void vidroAplicar(Programa *P, GfxRect r);
  void gfx_novo_quadro(void) {
    gfx_quadro_n++;
@@ -302,7 +384,543 @@ index 407c8c6..487f67e 100644
    gfx_n_rect = gfx_n_prog = gfx_n_bind = gfx_n_outros = 0;
    gfx_ms_rect = gfx_ms_outros = 0.0;
    gfx_fill = 0.0; gfx_fill_vis = 0.0; gfx_n_cheio = 0; gfx_n_cheio_mistura = 0;
-@@ -2636,6 +2811,11 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
+@@ -2452,6 +2638,535 @@ void gfx_rect_furos(GfxRect r, GLuint tex, GfxModo modo, float foco,
+   memcpy(subAtual, saved, sizeof saved);
+ }
+ 
++#ifdef NV_BTV9
++// MALHA (interface em 1080p a 60 q/s). A 1080p cada instrucao de fragmento em
++// tela cheia custa ~0,8 ms dos 16,7 do quadro, e so limpar e gravar a tela ja
++// custa ~5,5. As rampas do destaque e o veu do cartaz sao retas por trechos:
++// quebrando o retangulo onde a reta muda, o fragmento vira `textura * k + c`,
++// com k e c interpolados. A imagem e a mesma. MEDIDO em 27/12/2026: destaque em
++// tela cheia de 9,6 para ~2,5 ms.
++// No cartaz e nos paineis, so a moldura (onde ha canto) paga a conta da borda.
++typedef struct { GLfloat x, y, u, v, r, g, b, k; } MalhaV;
++#define MALHA_MAX 2100
++static MalhaV malhaV[MALHA_MAX];
++static int malhaN;
++static struct { GLuint prog; GLint cor; float corAtual[4]; } malhaP[6];   // ver FSM
++static GLuint quadVbo;
++static int malhaEspecial;                // alguem trocou a funcao de mistura: so os shaders de sempre
++static int malhaFuro;                    // o quadro abriu um furo para o video: o alfa da tela ja nao e 1
++static int malhaVazia, malhaVaziaModo;   // so o clear (ou destaques iguais) na tela ate aqui
++static GfxRect malhaVaziaR;
++
++void gfx_btv9_quad(GLuint v) { quadVbo = v; }
++void gfx_btv9_tela_limpa(void) { malhaFuro = 0; malhaVazia = 1; malhaVaziaModo = -1; }   // logo depois do clear do quadro
++
++static int malhaMontar(int i) {
++  static const char *VSM =
++    NV_GLSL_PREFIXO
++    "attribute vec4 aPos;\nattribute vec4 aK;\n"
++    "varying highp vec2 vT;\nvarying mediump vec4 vK;\n"
++    "void main(){ vT = aPos.zw; vK = aK; gl_Position = vec4(aPos.xy, 0.0, 1.0); }\n";
++  // Instrucoes no driver do aparelho (LIMA_DEBUG=shaderdb): 5, 1, 1, 3, 2 e 1.
++  static const char *FSM[6] = {
++    NV_GLSL_PREFIXO
++    "uniform lowp sampler2D uTex;\nuniform vec4 uCor;\n"
++    "varying highp vec2 vT;\nvarying mediump vec4 vK;\n"
++    "void main(){ gl_FragColor = vec4(texture2D(uTex, vT).rgb * vK.a + vK.rgb, uCor.a); }\n",
++    NV_GLSL_PREFIXO
++    "uniform vec4 uCor;\nvoid main(){ gl_FragColor = uCor; }\n",
++    NV_GLSL_PREFIXO
++    "uniform lowp sampler2D uTex;\nuniform vec4 uCor;\nvarying highp vec2 vT;\n"
++    "void main(){ gl_FragColor = texture2D(uTex, vT) * uCor; }\n",
++    // Estes dois nao escrevem um alfa que preste: ver MALHA_CONST e MALHA_FUNDO.
++    NV_GLSL_PREFIXO
++    "uniform lowp sampler2D uTex;\nvarying highp vec2 vT;\nvarying mediump vec4 vK;\n"
++    "void main(){ gl_FragColor = texture2D(uTex, vT) * vK.a + vK; }\n",
++    NV_GLSL_PREFIXO
++    "uniform lowp sampler2D uTex;\nvarying highp vec2 vT;\nvarying mediump vec4 vK;\n"
++    "void main(){ gl_FragColor = texture2D(uTex, vT) * vK; }\n",
++    NV_GLSL_PREFIXO
++    "varying mediump vec4 vK;\nvoid main(){ gl_FragColor = vK; }\n" };
++  GLint ok = 0;
++  GLuint p;
++  if (malhaP[i].prog) return 1;
++  p = glCreateProgram();
++  glAttachShader(p, compila(GL_VERTEX_SHADER, VSM));
++  glAttachShader(p, compila(GL_FRAGMENT_SHADER, FSM[i]));
++  glBindAttribLocation(p, 0, "aPos");
++  glBindAttribLocation(p, 1, "aK");
++  glLinkProgram(p);
++  glGetProgramiv(p, GL_LINK_STATUS, &ok);
++  if (!ok) { glDeleteProgram(p); return 0; }
++  malhaP[i].prog = p;
++  malhaP[i].cor = glGetUniformLocation(p, "uCor");
++  malhaP[i].corAtual[3] = -1.0f;
++  glUseProgram(p); progAtual = GFX_NMODOS + i;
++  if (i != 1) glUniform1i(glGetUniformLocation(p, "uTex"), 0);
++  return 1;
++}
++
++static void malhaPonto(GfxRect r, float u, float v, float cx, float cy, float a, float f) {
++  MalhaV *q;
++  if (malhaN >= MALHA_MAX) return;
++  q = &malhaV[malhaN++];
++  q->x = (r.x + u * r.w) / uTelaW * 2.0f - 1.0f;
++  q->y = 1.0f - (r.y + v * r.h) / uTelaH * 2.0f;
++  q->u = (u - 0.5f) * cx + 0.5f; q->v = (v - 0.5f) * cy + 0.5f;
++  // c = fundo * a, k = (1 - a) * f (f = brilho do cartaz; 1 no destaque)
++  q->r = NV_COR_FUNDO_R * a; q->g = NV_COR_FUNDO_G * a; q->b = NV_COR_FUNDO_B * a;
++  q->k = (1.0f - a) * f;
++}
++
++// Como a malha entra na tela.
++enum {
++  MALHA_NORMAL,   // a mistura de sempre
++  MALHA_OPACA,    // sem mistura
++  MALHA_CONST,    // o alfa e o de glBlendColor; o alfa da tela (1) fica como esta
++  MALHA_FUNDO,    // fonte ja multiplicada: o que faltar para 1 e o proprio fundo limpo
++  MALHA_SOMA      // soma sobre um clear feito com a cor do veu
++};
++// O alfa da tela e 1 em todo pixel: pode desenhar sem escrever nele.
++static int malhaAlfa1(void) {
++  return !malhaFuro && !malhaEspecial && !dinAdiado && !kmsvideo_ativo() && !snapAtivo && !miniAtiva && telaW == telaRealW && telaH == telaRealH;
++}
++
++static void malhaSoltar(int i, int n, GLuint tex, float cr, float cg, float cb, float ca, int como) {
++  float cor[4] = { cr, cg, cb, ca };
++  int comK = i == 0 || i >= 3;
++  if (n < 3) return;
++  if (como == MALHA_CONST && ca >= 0.999f) como = -1;   // opaca, so sem escrever o alfa
++  if (progAtual != GFX_NMODOS + i) { glUseProgram(malhaP[i].prog); progAtual = GFX_NMODOS + i; gfx_n_prog++; }
++  if (malhaP[i].cor >= 0 && memcmp(malhaP[i].corAtual, cor, sizeof cor)) {
++    glUniform4fv(malhaP[i].cor, 1, cor); memcpy(malhaP[i].corAtual, cor, sizeof cor); }
++  if (tex && tex != texAtual) { glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, tex); texAtual = tex; gfx_n_bind++; }
++  glBindBuffer(GL_ARRAY_BUFFER, 0);
++  glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(MalhaV), &malhaV[0].x);
++  if (comK) {
++    glEnableVertexAttribArray(1);
++    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(MalhaV), &malhaV[0].r);
++  }
++  if (como == MALHA_SOMA && !blendLigado) glEnable(GL_BLEND);
++  if (como == MALHA_CONST) { glBlendColor(0, 0, 0, ca); glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA); }
++  else if (como == MALHA_FUNDO) glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
++  else if (como == MALHA_SOMA) glBlendFunc(GL_ONE, GL_ONE);
++  else if (como != MALHA_NORMAL && blendLigado) glDisable(GL_BLEND);
++  if (como == -1 || como >= MALHA_CONST) glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
++  glDrawArrays(GL_TRIANGLES, 0, n);
++  if (como == -1 || como >= MALHA_CONST) glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
++  if (como >= MALHA_CONST) glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
++  else if (como != MALHA_NORMAL && blendLigado) glEnable(GL_BLEND);
++  if (como == MALHA_SOMA && !blendLigado) glDisable(GL_BLEND);
++  if (comK) glDisableVertexAttribArray(1);
++  glBindBuffer(GL_ARRAY_BUFFER, quadVbo);
++  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, (const void *)0);
++}
++
++static int malhaQuebras(float *q, float ini, float fim, float a, float b) {
++  int n = 0;
++  if (a > b) { float t = a; a = b; b = t; }
++  q[n++] = ini;
++  if (a > ini + 1e-4f && a < fim - 1e-4f) q[n++] = a;
++  if (b > ini + 1e-4f && b < fim - 1e-4f && b > a + 1e-4f) q[n++] = b;
++  q[n++] = fim;
++  return n;
++}
++
++// GFX_HERO, GFX_HERO_CHEIO e GFX_DETALHE: mistura = max(rampa em x, rampa em y).
++static int malhaDestaque(GfxRect r, GLuint tex, GfxModo modo, float foco, float alfa, int opaco) {
++  float ax, bx, ay, by, xs[4], ys[4], cx = 1.0f, cy = 1.0f, forca = modo == GFX_DETALHE ? foco : 1.0f;
++  int nx, ny, lisoN = 0, pula, alfa1 = malhaAlfa1();
++  static MalhaV liso[54];
++  if (!malhaMontar(0) || !malhaMontar(1) || !malhaMontar(3) || !malhaMontar(4) || r.w <= 0.0f || r.h <= 0.0f) return 0;
++  if (modo == GFX_HERO)            { ax = 1.0f; bx = -1.0f / 0.45f; ay = -0.82f / 0.18f; by = 1.0f / 0.18f; }
++  else if (modo == GFX_HERO_CHEIO) { ax = 1.6f; bx = -1.6f / 0.65f; ay = -0.64f / 0.30f; by = 1.0f / 0.30f; }
++  else                             { ax = 1.0f; bx = -1.0f / 0.82f; ay = -0.70f * 3.0666667f; by = 3.0666667f; }
++  if (gfx_tex_aspect_atual >= 0.01f) {
++    float ra = r.w / r.h / gfx_tex_aspect_atual;
++    cx = fminf(ra, 1.0f); cy = fminf(1.0f / ra, 1.0f);
++  }
++  // Onde a rampa satura, a arte vira o proprio fundo: se embaixo ja esta o
++  // fundo limpo, nao ha o que desenhar.
++  // Na troca de arte (duas camadas) a de baixo sobra um tico a mais nas rampas:
++  // no pior ponto, 6% do contraste dela.
++  pula = malhaVazia && forca >= 0.9999f && alfa1 && gfx_arte_opaca_atual &&
++         (malhaVaziaModo < 0 || (malhaVaziaModo == (int)modo && !memcmp(&malhaVaziaR, &r, sizeof r)));
++  nx = malhaQuebras(xs, subAtual[0], subAtual[2], (1.0f - ax) / bx, -ax / bx);
++  ny = malhaQuebras(ys, subAtual[1], subAtual[3], (1.0f - ay) / by, -ay / by);
++  malhaN = 0;
++  for (int j = 0; j + 1 < ny; j++) for (int i = 0; i + 1 < nx; i++) {
++    float u[4] = { xs[i], xs[i + 1], xs[i + 1], xs[i] }, v[4] = { ys[j], ys[j], ys[j + 1], ys[j + 1] };
++    float a[4], d[4];
++    int mais = 0, menos = 0, cheio = 1;
++    for (int k = 0; k < 4; k++) {
++      float rx = anim_clamp(ax + bx * u[k], 0.0f, 1.0f), ry = anim_clamp(ay + by * v[k], 0.0f, 1.0f);
++      d[k] = rx - ry; a[k] = fmaxf(rx, ry) * forca;
++      if (d[k] > 1e-4f) mais = 1;
++      if (d[k] < -1e-4f) menos = 1;
++      if (a[k] < 0.9999f) cheio = 0;
++    }
++    if (cheio) {
++      static const int T[6] = { 0, 1, 2, 0, 2, 3 };
++      int ini = malhaN;
++      if (pula) continue;
++      for (int k = 0; k < 6; k++) malhaPonto(r, u[T[k]], v[T[k]], cx, cy, 1.0f, 1.0f);
++      if (lisoN + 6 <= 54) { memcpy(liso + lisoN, malhaV + ini, 6 * sizeof(MalhaV)); lisoN += 6; }
++      malhaN = ini;
++      continue;
++    }
++    if (!(mais && menos)) {
++      static const int T[6] = { 0, 1, 2, 0, 2, 3 };
++      for (int k = 0; k < 6; k++) malhaPonto(r, u[T[k]], v[T[k]], cx, cy, a[T[k]], 1.0f);
++      continue;
++    }
++    // As duas rampas se cruzam aqui: corta o quadro na reta em que empatam.
++    for (int lado = 0; lado < 2; lado++) {
++      float pu[8], pv[8], pa[8];
++      int n = 0;
++      for (int k = 0; k < 4; k++) {
++        int p = (k + 1) & 3;
++        float dk = lado ? -d[k] : d[k], dp = lado ? -d[p] : d[p];
++        if (dk >= 0.0f) { pu[n] = u[k]; pv[n] = v[k]; pa[n++] = a[k]; }
++        if ((dk > 0.0f && dp < 0.0f) || (dk < 0.0f && dp > 0.0f)) {
++          float t = dk / (dk - dp);
++          pu[n] = u[k] + (u[p] - u[k]) * t; pv[n] = v[k] + (v[p] - v[k]) * t;
++          pa[n] = anim_clamp(ax + bx * pu[n], 0.0f, 1.0f) * forca; n++;
++        }
++      }
++      for (int k = 1; k + 1 < n; k++) {
++        malhaPonto(r, pu[0], pv[0], cx, cy, pa[0], 1.0f);
++        malhaPonto(r, pu[k], pv[k], cx, cy, pa[k], 1.0f);
++        malhaPonto(r, pu[k + 1], pv[k + 1], cx, cy, pa[k + 1], 1.0f);
++      }
++    }
++  }
++  if (pula) {
++    for (int k = 0; k < malhaN; k++) malhaV[k].r = malhaV[k].g = malhaV[k].b = malhaV[k].k *= alfa;
++    malhaSoltar(4, malhaN, tex, 0, 0, 0, alfa, MALHA_FUNDO);
++  } else if (alfa1) malhaSoltar(3, malhaN, tex, 0, 0, 0, alfa, MALHA_CONST);
++  else malhaSoltar(0, malhaN, tex, 0, 0, 0, alfa, opaco ? MALHA_OPACA : MALHA_NORMAL);
++  if (lisoN) {
++    memcpy(malhaV, liso, (size_t)lisoN * sizeof(MalhaV));
++    malhaSoltar(1, lisoN, 0, NV_COR_FUNDO_R, NV_COR_FUNDO_G, NV_COR_FUNDO_B, alfa, opaco ? MALHA_OPACA : MALHA_NORMAL);
++  }
++  if (malhaVazia) { malhaVaziaModo = (int)modo; malhaVaziaR = r; }
++  return 1;
++}
++
++// Imagem inteira num quad: GFX_SNAP (mix com uma cor) e o caso comum do
++// GFX_TEXTO (textura * cor). Este ultimo era 8 instrucoes por causa do negrito
++// falso, que segue no shader de sempre.
++static int malhaImagem(GfxRect r, GLuint tex, GfxModo modo, float foco, float parx, float pary,
++                       float cr, float cg, float cb, float alfa, int opaco, int limpa) {
++  static const int T[6] = { 0, 1, 2, 0, 2, 3 };
++  const float u[4] = { subAtual[0], subAtual[2], subAtual[2], subAtual[0] };
++  const float v[4] = { subAtual[1], subAtual[1], subAtual[3], subAtual[3] };
++  int i = modo == GFX_SNAP ? 0 : 2, alfa1 = i ? 0 : malhaAlfa1();
++  float b = 1.0f - foco;
++  if (!malhaMontar(i) || !malhaMontar(2) || !malhaMontar(3)) return 0;
++  malhaN = 0;
++  for (int k = 0; k < 6; k++) {
++    MalhaV *q = &malhaV[malhaN];
++    malhaPonto(r, u[T[k]], v[T[k]], 1.0f, 1.0f, 0.0f, b);
++    if (!i) {
++      q->r = cr * foco; q->g = cg * foco; q->b = cb * foco;
++      if (pary > 0.5f) q->v = 1.0f - q->v;
++    }
++  }
++  if (!i && opaco && alfa1 && limpa && r.x <= 0.0f && r.y <= 0.0f && r.x + r.w >= NV_TELA_W && r.y + r.h >= NV_TELA_H &&
++      !recorteAtivo && subAtual[0] <= 0.0f && subAtual[1] <= 0.0f && subAtual[2] >= 1.0f && subAtual[3] >= 1.0f) {
++    // Primeiro desenho do quadro e a tela toda: a parte do veu vira a cor do clear.
++    if (foco > 0.0f) {
++      glClearColor(cr * foco, cg * foco, cb * foco, 1.0f);
++      glClear(GL_COLOR_BUFFER_BIT);
++    }
++    malhaSoltar(2, malhaN, tex, b, b, b, 1.0f, foco > 0.0f ? MALHA_SOMA : MALHA_CONST);
++  }
++  else if (!i && alfa1) malhaSoltar(3, malhaN, tex, 0, 0, 0, alfa, MALHA_CONST);
++  else if (!i) malhaSoltar(0, malhaN, tex, 0, 0, 0, alfa, opaco ? MALHA_OPACA : MALHA_NORMAL);
++  else if (parx > 0.5f) malhaSoltar(2, malhaN, tex, cr * b, cg * b, cb * b, alfa, MALHA_NORMAL);
++  else malhaSoltar(2, malhaN, tex, b, b, b, alfa, MALHA_NORMAL);
++  return 1;
++}
++
++// Divide r em BORDA (pontos em `anel`, no espaco de aPos: vai com o shader de
++// sempre) e MIOLO (ate 7 retangulos em `m` = u0 v0 u1 v1). A borda e `b` px nos
++// lados retos e, em cada canto, o que sobra fora do quadrado que cabe dentro da
++// curva de raio R. `mg` = a margem do VS (1 px so nos modos com SDF e raio).
++// Devolve quantos pontos ha em `anel`; 0 = nao compensa.
++#define MALHA_ANEL 144
++#define MALHA_MIOLO 7
++static float malhaGrade(float x, float e, int cima) { return (cima ? ceilf(x * e - 0.01f) : floorf(x * e + 0.01f)) / e; }
++static int malhaForma(GfxRect r, float R, float b, float mg, GLfloat *anel, float m[MALHA_MIOLO][4], int *nm) {
++  // As divisas caem entre dois pixels: as partes nao se sobrepoem nem deixam fresta.
++  float ex = (float)telaW / uTelaW, ey = (float)telaH / uTelaH, w = r.w + 2.0f * mg, h = r.h + 2.0f * mg;
++  float t = b + R * 0.2929f + 1.0f, c = b + R + 1.0f, X[8], Y[8];
++  int n = 0, k = 0;
++  if (R < 1.0f) t = c = b;
++  // X e Y: fora, borda, dentro da curva, fim da curva | e o espelho
++  for (int e = 0; e < 2; e++) {
++    float *q = e ? Y : X, o = e ? r.y : r.x, l = e ? r.h : r.w, z = e ? ey : ex;
++    q[0] = o - mg; q[7] = o + l + mg;
++    q[1] = malhaGrade(o + b, z, 1); q[6] = malhaGrade(o + l - b, z, 0);
++    q[2] = malhaGrade(o + t, z, 1); q[5] = malhaGrade(o + l - t, z, 0);
++    q[3] = malhaGrade(o + c, z, 1); q[4] = malhaGrade(o + l - c, z, 0);
++    if (q[5] <= q[2]) return 0;
++    if (q[4] < q[3]) q[3] = q[4] = malhaGrade(o + l * 0.5f, z, 0);   // pilula: os cantos se encontram no meio
++    if (q[3] < q[2] || q[4] > q[5]) return 0;
++  }
++#define MIOLO(x0, y0, x1, y1) if ((x1) > (x0) && (y1) > (y0)) { \
++    m[k][0] = ((x0) - r.x) / r.w; m[k][1] = ((y0) - r.y) / r.h; m[k][2] = ((x1) - r.x) / r.w; m[k][3] = ((y1) - r.y) / r.h; k++; }
++  MIOLO(X[1], Y[3], X[6], Y[4]);
++  MIOLO(X[3], Y[1], X[4], Y[3]); MIOLO(X[3], Y[4], X[4], Y[6]);
++  MIOLO(X[2], Y[2], X[3], Y[3]); MIOLO(X[4], Y[2], X[5], Y[3]);
++  MIOLO(X[2], Y[4], X[3], Y[5]); MIOLO(X[4], Y[4], X[5], Y[5]);
++#undef MIOLO
++#define BORDA(x0, y0, x1, y1) if ((x1) > (x0) && (y1) > (y0)) { \
++    float a0 = ((x0) - X[0]) / w, a1 = ((x1) - X[0]) / w, b0 = ((y0) - Y[0]) / h, b1 = ((y1) - Y[0]) / h; \
++    const GLfloat p[12] = { a0,b0, a1,b0, a1,b1, a0,b0, a1,b1, a0,b1 }; memcpy(anel + n * 2, p, sizeof p); n += 6; }
++  BORDA(X[3], Y[0], X[4], Y[1]); BORDA(X[3], Y[6], X[4], Y[7]);   // lados retos
++  BORDA(X[0], Y[3], X[1], Y[4]); BORDA(X[6], Y[3], X[7], Y[4]);
++  BORDA(X[0], Y[0], X[3], Y[2]); BORDA(X[0], Y[2], X[2], Y[3]);   // cada canto e um L
++  BORDA(X[4], Y[0], X[7], Y[2]); BORDA(X[5], Y[2], X[7], Y[3]);
++  BORDA(X[0], Y[5], X[3], Y[7]); BORDA(X[0], Y[4], X[2], Y[5]);
++  BORDA(X[4], Y[5], X[7], Y[7]); BORDA(X[5], Y[4], X[7], Y[5]);
++#undef BORDA
++  *nm = k;
++  return n;
++}
++static int malhaInteira(void) { return subAtual[0] <= 0.0f && subAtual[1] <= 0.0f && subAtual[2] >= 1.0f && subAtual[3] >= 1.0f; }
++
++static void malhaCelula(GfxRect r, const float *m, float cx, float cy, float f) {
++  static const int T[6] = { 0, 1, 2, 0, 2, 3 };
++  const float u[4] = { m[0], m[2], m[2], m[0] }, v[4] = { m[1], m[1], m[3], m[3] };
++  for (int k = 0; k < 6; k++) malhaPonto(r, u[T[k]], v[T[k]], cx, cy, 0.0f, f);
++}
++
++// nv_social do shader, nos vertices.
++static float malhaDegrau(float a, float b, float x) {
++  x = anim_clamp((x - a) / (b - a), 0.0f, 1.0f); return x * x * (3.0f - 2.0f * x);
++}
++static void malhaSocialCor(MalhaV *q, float x, float y) {
++  static const float A[3] = { 0.105f, 0.065f, 0.095f }, B[3] = { 0.40f, 0.14f, 0.18f },
++                     F[3] = { 0.065f, 0.028f, 0.020f }, Z[3] = { 0.047f, 0.045f, 0.055f };
++  float dx = x - 0.88f, dy = (y - 0.18f) * 1.25f, *c = &q->r;
++  float glow = 1.0f - malhaDegrau(0.0f, 0.95f, sqrtf(dx * dx + dy * dy));
++  float fita = 1.0f - malhaDegrau(0.04f, 0.40f, fabsf(y - 0.12f - x * 0.44f)), z = malhaDegrau(0.44f, 1.0f, y);
++  for (int k = 0; k < 3; k++) {
++    float t = A[k] + (B[k] - A[k]) * glow + F[k] * fita * glow;
++    c[k] = t + (Z[k] - t) * z;
++  }
++}
++static int malhaSocial(GfxRect r, float alfa) {
++  enum { NX = 24, NY = 14 };
++  if (!malhaInteira() || !malhaMontar(5)) return 0;
++  malhaN = 0;
++  for (int j = 0; j < NY; j++) for (int i = 0; i < NX; i++) {
++    const float m[4] = { (float)i / NX, (float)j / NY, (float)(i + 1) / NX, (float)(j + 1) / NY };
++    int n = malhaN;
++    malhaCelula(r, m, 1, 1, 1);
++    for (; n < malhaN; n++) { malhaSocialCor(&malhaV[n], malhaV[n].u, malhaV[n].v); malhaV[n].k = alfa; }
++  }
++  malhaSoltar(5, malhaN, 0, 0, 0, 0, 0, alfa < 0.999f ? MALHA_NORMAL : MALHA_OPACA);
++  return 1;
++}
++
++// GFX_VEU_CSS: o degrade em faixas, com o alfa nos vertices.
++static int malhaVeu(GfxRect r, int borda, float curva, float fim, float base, float cr, float cg, float cb, float alfa) {
++  enum { N = 24 };
++  int reta = curva > 0.99f && curva < 1.01f, n = reta ? 1 : N;
++  if (!malhaInteira() || !malhaMontar(5)) return 0;
++  if (fim < 0.001f) fim = 0.001f;
++  malhaN = 0;
++  for (int k = 0; k <= n; k++) {   // a ultima faixa e o que sobra depois do fim do veu
++    float a = fim * k / n, b = k < n ? fim * (k + 1) / n : 1.0f, m[4] = { 0, 0, 1, 1 };
++    int i = malhaN;
++    if (b > 1.0f) b = 1.0f;
++    if (b <= a + 1e-5f || (k == n && base <= 0.0f)) break;
++    if (borda == 0)      { m[1] = 1.0f - b; m[3] = 1.0f - a; }
++    else if (borda == 1) { m[1] = a; m[3] = b; }
++    else if (borda == 2) { m[0] = a; m[2] = b; }
++    else                 { m[0] = 1.0f - b; m[2] = 1.0f - a; }
++    malhaCelula(r, m, 1, 1, 1);
++    for (; i < malhaN; i++) {
++      MalhaV *q = &malhaV[i];
++      float d = borda == 0 ? 1.0f - q->v : borda == 1 ? q->v : borda == 2 ? q->u : 1.0f - q->u;
++      d = anim_clamp(d / fim, 0.0f, 1.0f);
++      q->r = cr; q->g = cg; q->b = cb;
++      q->k = base + (1.0f - base) * alfa * (curva > 0.0f ? powf(1.0f - d, curva) : 1.0f - malhaDegrau(0.0f, 1.0f, d));
++    }
++  }
++  malhaSoltar(5, malhaN, 0, 0, 0, 0, 0, MALHA_NORMAL);
++  return 1;
++}
++
++// GFX_BRILHO_TOPO: a rampa em faixas no meio; as colunas dos cantos (em `anel`)
++// ficam com o shader de sempre.
++static int malhaBrilho(GfxRect r, float e0, float e1, float raio, float cr, float cg, float cb, float alfa, GLfloat *anel) {
++  enum { N = 16 };
++  float ex = (float)telaW / uTelaW, u0 = 0.0f, u1 = 1.0f, ini = e0 > 0.0f ? 0.0f : e0;
++  int vira = e0 > 0.0f;
++  if (!malhaInteira() || !malhaMontar(5)) return 0;
++  if (e1 < e0 + 0.001f) e1 = e0 + 0.001f;
++  if (e1 > 1.001f) return 0;
++  if (raio > 0.0f) {
++    float R = raio * r.h + 2.0f, x0 = ceilf((r.x + R) * ex) / ex, x1 = floorf((r.x + r.w - R) * ex) / ex, a0, a1;
++    if (x1 - x0 < 0.3f * r.w) return 0;
++    u0 = (x0 - r.x) / r.w; u1 = (x1 - r.x) / r.w;
++    a0 = (x0 - r.x + 1.0f) / (r.w + 2.0f); a1 = (x1 - r.x + 1.0f) / (r.w + 2.0f);
++    { const GLfloat t[24] = { 0,0, a0,0, a0,1, 0,0, a0,1, 0,1, a1,0, 1,0, 1,1, a1,0, 1,1, a1,1 };
++      memcpy(anel, t, sizeof t); }
++  }
++  malhaN = 0;
++  for (int k = vira ? -1 : 0; k < N; k++) {
++    float a = k < 0 ? ini : e0 + (e1 - e0) * k / N, b = k < 0 ? e0 : e0 + (e1 - e0) * (k + 1) / N;
++    float m[4] = { u0, vira ? 1.0f - b : a, u1, vira ? 1.0f - a : b };
++    int n = malhaN;
++    malhaCelula(r, m, 1, 1, 1);
++    for (; n < malhaN; n++) {
++      MalhaV *q = &malhaV[n];
++      float t = 1.0f - malhaDegrau(e0, e1, vira ? 1.0f - q->v : q->v);
++      q->r = cr; q->g = cg; q->b = cb; q->k = alfa * t * t;
++    }
++  }
++  malhaSoltar(5, malhaN, 0, 0, 0, 0, 0, MALHA_NORMAL);
++  return raio > 0.0f ? 12 : 1;
++}
++
++// GFX_ANEL sem tracejado: so a moldura (o miolo e vazio, mas pagava o SDF).
++// GFX_AVATAR: o quadrado de dentro do disco e so a foto.
++static int malhaRedondo(GfxRect r, GLuint tex, GfxModo modo, float parx, float pary, float raio, float alfa, GLfloat *anel) {
++  float m[MALHA_MIOLO][4], cx = 1.0f, cy = 1.0f;
++  int nm, n;
++  if (!malhaInteira()) return 0;
++  if (modo == GFX_ANEL) {
++    float esp = fmaxf(parx * r.h, 0.0015f * r.h) + 1.0f;
++    if (raio <= 0.0f || pary != 0.0f || r.h < 12.0f) return 0;
++    return malhaForma(r, fmaxf(fminf(raio * r.h, 0.5f * fminf(r.w, r.h)) - esp, 0.0f), esp, 1.0f, anel, m, &nm);
++  }
++  if (!tex || r.h < 24.0f || fabsf(r.w - r.h) > 0.5f || !(n = malhaForma(r, r.h * 0.5f, 1.0f, 0.0f, anel, m, &nm)) || !malhaMontar(0)) return 0;
++  if (gfx_tex_aspect_atual > 0.0f) { float ra = r.w / r.h / gfx_tex_aspect_atual; cx = fminf(ra, 1.0f); cy = fminf(1.0f / ra, 1.0f); }
++  malhaN = 0;
++  for (int k = 0; k < nm; k++) malhaCelula(r, m[k], cx, cy, 1.0f);
++  for (int k = 0; k < malhaN; k++) malhaV[k].v -= pary;
++  malhaSoltar(0, malhaN, tex, 0, 0, 0, alfa, alfa < 0.999f ? MALHA_NORMAL : MALHA_OPACA);
++  return n;
++}
++
++// GFX_VIDRO chapado (sem o fundo desfocado): dentro do aro e so um degrade
++// vertical translucido, e o shader inteiro (~150 instrucoes) fica no aro.
++static int malhaVidro(GfxRect r, float raio, const float *t, const float *b, float alfa, GLfloat *anel) {
++  float m[MALHA_MIOLO][4];
++  int nm, n;
++  if (raio <= 0.0f || !malhaInteira() || r.h < 12.0f ||
++      !(n = malhaForma(r, fminf(raio * r.h, 0.5f * fminf(r.w, r.h)), 2.0f, 1.0f, anel, m, &nm)) || !malhaMontar(5)) return 0;
++  malhaN = 0;
++  for (int k = 0; k < nm; k++) malhaCelula(r, m[k], 1, 1, 1);
++  for (int k = 0; k < malhaN; k++) {
++    MalhaV *q = &malhaV[k];
++    q->r = t[0] + (b[0] - t[0]) * q->v; q->g = t[1] + (b[1] - t[1]) * q->v; q->b = t[2] + (b[2] - t[2]) * q->v;
++    q->k = (t[3] + (b[3] - t[3]) * q->v) * alfa;
++  }
++  malhaSoltar(5, malhaN, 0, 0, 0, 0, 0, MALHA_NORMAL);
++  return n;
++}
++
++// O cartao que carrega: GFX_ESQUELETO (cor lisa e uma faixa clara que passa) e
++// GFX_VEU_CARD (rampa de cinco paradas), com a conta nos vertices.
++static int malhaCartao(GfxRect r, GfxModo modo, float foco, float parx, float pary, float raio,
++                       float cr, float cg, float cb, float alfa, GLfloat *anel) {
++  float m[MALHA_MIOLO][4] = { { 0, 0, 1, 1 } };
++  int nm = 1, n = 1, veu = modo == GFX_VEU_CARD;
++  if (r.w * r.h < 4000.0f || r.h < 16.0f || !malhaInteira()) return 0;
++  if (raio > 0.0f && !(n = malhaForma(r, fminf(raio * r.h, 0.5f * fminf(r.w, r.h)), 1.0f, 1.0f, anel, m, &nm))) return 0;
++  if (!malhaMontar(5)) return 0;
++  malhaN = 0;
++  for (int k = 0; k < nm; k++) {
++    int e = veu ? 1 : 0;   // o eixo em que a cor muda
++    float d = m[k][2 + e] - m[k][e];
++    int p = (int)ceilf(d * (veu ? 24.0f : fminf(fmaxf(foco * 40.0f, 4.0f), 32.0f)));
++    for (int i = 0; i < p; i++) {
++      float c[4] = { m[k][0], m[k][1], m[k][2], m[k][3] };
++      int a = malhaN;
++      c[e] = m[k][e] + d * i / p; c[2 + e] = m[k][e] + d * (i + 1) / p;
++      malhaCelula(r, c, 1, 1, 1);
++      for (; a < malhaN; a++) {
++        MalhaV *q = &malhaV[a];
++        float luz = 0.0f, g = 1.0f;
++        if (veu) {
++          float t = q->v;
++          g = 0.06f + 0.12f * malhaDegrau(0.0f, 0.22f, t);
++          g += (0.62f - g) * malhaDegrau(0.22f, 0.52f, t);
++          g += (0.86f - g) * malhaDegrau(0.52f, 0.82f, t);
++          g += (0.95f - g) * malhaDegrau(0.82f, 1.0f, t);
++        } else {
++          float x = pary + q->u * foco + (1.0f - q->v) * 0.05f - parx;
++          luz = 0.05f * expf(-x * x * 70.0f);
++        }
++        q->r = cr + luz; q->g = cg + luz; q->b = cb + luz; q->k = alfa * g;
++      }
++    }
++  }
++  malhaSoltar(5, malhaN, 0, 0, 0, 0, 0, !veu && alfa >= 0.999f ? MALHA_OPACA : MALHA_NORMAL);
++  return n;
++}
++
++// O veu da base do cartaz: a curva do FS_CORPO vira uma reta em v,
++// quanto escurece = s[0] + s[1] * v, presa entre 0 e 0,95 no fragmento.
++static void malhaVeuReta(float *s) {
++  const float *ve = gfx_veu_card_atual;
++  if (gfx_veu_na_arte)         { s[0] = 0.0f; s[1] = 0.0f; }
++  else if (ve[0] <= -1.5f)     { s[0] = -0.96f; s[1] = 1.6f; }
++  else if (ve[0] <= -0.001f)   { s[0] = 0.06f; s[1] = 1.05f; }
++  else { s[1] = ve[1] / fmaxf(ve[0], 0.001f); s[0] = ve[1] - s[1]; }
++}
++
++// Miolo de GFX_CARD e GFX_COR. Devolve 0 = nada feito, 1 = desenhou tudo,
++// mais que isso = os pontos da borda que falta, em `anel`.
++static int malhaMiolo(GfxRect r, GLuint tex, GfxModo modo, float foco, float raio,
++                      float cr, float cg, float cb, float alfa, GLfloat *anel) {
++  float m[MALHA_MIOLO][4] = { { 0, 0, 1, 1 } }, ex = (float)telaW / uTelaW, ey = (float)telaH / uTelaH;
++  int nm = 1, n = 1;
++  if (r.w * ex < 16.0f || r.h * ey < 16.0f || r.w * r.h < 4000.0f || !malhaInteira()) return 0;
++  if (raio > 0.0f && !(n = malhaForma(r, fminf(raio * r.h, 0.5f * fminf(r.w, r.h)), 1.0f, 1.0f, anel, m, &nm))) return 0;
++  if (!malhaMontar(modo == GFX_CARD ? 0 : 1)) return 0;
++  malhaN = 0;
++  if (modo == GFX_COR) {
++    for (int k = 0; k < nm; k++) malhaCelula(r, m[k], 1, 1, 1);
++    malhaSoltar(1, malhaN, 0, cr, cg, cb, alfa, alfa < 0.999f ? MALHA_NORMAL : MALHA_OPACA);
++  } else {
++    float vs[2], sa, sb, ys[4], cx = 1.0f, cy = 1.0f, f = 0.8f + 0.2f * foco;
++    int ny;
++    malhaVeuReta(vs); sa = vs[0]; sb = vs[1];
++    if (gfx_tex_aspect_atual >= 0.01f) {
++      float ra = r.w / r.h / gfx_tex_aspect_atual;
++      cx = fminf(ra, 1.0f); cy = fminf(1.0f / ra, 1.0f);
++    }
++    for (int k = 0; k < nm; k++) {
++      if (fabsf(sb) > 1e-5f) ny = malhaQuebras(ys, m[k][1], m[k][3], -sa / sb, (0.95f - sa) / sb);
++      else { ys[0] = m[k][1]; ys[1] = m[k][3]; ny = 2; }
++      for (int j = 0; j + 1 < ny; j++) {
++        const float c[4] = { m[k][0], ys[j], m[k][2], ys[j + 1] };
++        int a = malhaN;
++        malhaCelula(r, c, cx, cy, 1.0f);
++        for (; a < malhaN; a++)   // o v do retangulo, desfeito o recorte da arte
++          malhaV[a].k = f * (1.0f - anim_clamp(sa + sb * ((malhaV[a].v - 0.5f) / cy + 0.5f), 0.0f, 0.95f));
++      }
++    }
++    if (malhaAlfa1() && malhaMontar(4)) {
++      for (int k = 0; k < malhaN; k++) malhaV[k].r = malhaV[k].g = malhaV[k].b = malhaV[k].k;
++      malhaSoltar(4, malhaN, tex, 0, 0, 0, alfa, MALHA_CONST);
++    } else malhaSoltar(0, malhaN, tex, 0, 0, 0, alfa, alfa < 0.999f ? MALHA_NORMAL : MALHA_OPACA);
++  }
++  return n;
++}
++#endif
++
++#ifdef NV_BTV9
++#define MALHA_ESPECIAL(x) (malhaEspecial = (x), malhaFuro = 1)
++#else
++#define MALHA_ESPECIAL(x) ((void)0)
++#endif
++
+ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
+               float parx, float pary, float raio,
+               float cr, float cg, float cb, float ca) {
+@@ -2636,6 +3351,11 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
    (void)gfxFreqMs;
  #ifdef NV_PERF_FINO
    Uint64 t0 = SDL_GetPerformanceCounter();
@@ -314,7 +932,108 @@ index 407c8c6..487f67e 100644
  #endif
    gfx_n_rect++;
    vidroDesenho(r, tex, modo, foco, parx, pary, raio, cr, cg, cb, ca);
-@@ -4526,6 +4706,14 @@ void gfx_furo(GfxRect r) {
+@@ -2663,6 +3383,9 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
+       if (!comAmb && !opaco && !clearCor && glIsEnabled(GL_BLEND)) gfx_n_cheio_mistura++;
+ #endif
+     } }
++#ifdef NV_BTV9
++  if (clearCor) malhaVazia = 0;
++#endif
+   if (clearCor) {
+     GFX_OUTRO_INI();
+     glClearColor(cr, cg, cb, 1.0f);
+@@ -2676,6 +3399,32 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
+     gfx_fill_gpu += ag;
+     if (blendLigado && !comAmb && !opaco) gfx_fill_gpu_mist += ag;
+   }
++#ifdef NV_BTV9
++  int comAnel = 0;
++  GLfloat anel[MALHA_ANEL * 2];
++  if ((modo == GFX_HERO || modo == GFX_HERO_CHEIO || modo == GFX_DETALHE) && tex && parx <= 0.5f && !giroOn && !malhaEspecial &&
++      malhaDestaque(r, tex, modo, foco, ca * gfx_opacidade_grupo, opaco)) { ambIntacta = 0; return; }
++  int limpa = malhaVazia && malhaVaziaModo < 0;
++  malhaVazia = 0;
++  if (tex && (blendLigado || (modo == GFX_SNAP && ca * gfx_opacidade_grupo >= 0.999f)) && !giroOn && !malhaEspecial && ((modo == GFX_SNAP && parx <= 1.5f) || (modo == GFX_TEXTO && parx >= 0.0f)) &&
++      malhaImagem(r, tex, modo, foco, parx, pary, cr, cg, cb, ca * gfx_opacidade_grupo, opaco, limpa)) { ambIntacta = 0; return; }
++  if (!blendLigado) malhaFuro = 1;   // gfx_furo_raio e parentes
++  if ((modo == GFX_CARD ? tex != 0 : modo == GFX_COR) && blendLigado && !giroOn && !miniAtiva && !malhaEspecial) {
++    comAnel = malhaMiolo(r, tex, modo, foco, raio, cr, cg, cb, ca * gfx_opacidade_grupo, anel);
++    if (comAnel == 1) { ambIntacta = 0; return; }
++  }
++  if (blendLigado && !giroOn && !miniAtiva && !malhaEspecial) {
++    if (modo == GFX_SOCIAL && malhaSocial(r, ca * gfx_opacidade_grupo)) { ambIntacta = 0; return; }
++    if (modo == GFX_VEU_CSS && malhaVeu(r, parx < 0.5f ? 0 : parx < 1.5f ? 1 : parx < 2.5f ? 2 : 3, foco, pary, raio, cr, cg, cb,
++                                        ca * gfx_opacidade_grupo)) { ambIntacta = 0; return; }
++    if (modo == GFX_ESQUELETO || modo == GFX_VEU_CARD)
++      comAnel = malhaCartao(r, modo, foco, parx, pary, raio, cr, cg, cb, ca * gfx_opacidade_grupo, anel);
++    if (modo == GFX_BRILHO_TOPO) comAnel = malhaBrilho(r, pary, parx, raio, cr, cg, cb, ca * gfx_opacidade_grupo, anel);
++    if (modo == GFX_ANEL || modo == GFX_AVATAR) comAnel = malhaRedondo(r, tex, modo, parx, pary, raio, ca * gfx_opacidade_grupo, anel);
++    if (modo == GFX_VIDRO && !tex) comAnel = malhaVidro(r, raio, vidPend.scrT, vidPend.scrB, ca * gfx_opacidade_grupo, anel);
++    if (comAnel == 1) { ambIntacta = 0; return; }
++  }
++#endif
+   Programa *P = &progs[modo];
+   if (progAtual != (int)modo) { glUseProgram(P->prog); progAtual = (int)modo; gfx_n_prog++; }
+   // Uniform que o shader do modo nao declara volta como -1 do link; passar -1
+@@ -2706,7 +3455,13 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
+   // os mesmos veus: nenhum outro GFX_CARD do card (miniatura) ganha veu.
+   if (P->veu >= 0) {
+     static const float zero[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
++#ifdef NV_BTV9
++    float reta[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
++    malhaVeuReta(reta);
++    glUniform4fv(P->veu, 1, modo == GFX_CARD || modo == GFX_CARD_HERO ? reta : gfx_veu_na_arte ? zero : gfx_veu_card_atual);
++#else
+     glUniform4fv(P->veu, 1, gfx_veu_na_arte ? zero : gfx_veu_card_atual);
++#endif
+   }
+   if (P->desl >= 0)   glUniform1f(P->desl, gfx_desliza_atual);
+   // So os tres modos de rampa declaram uFundo: e uma chamada por destaque ou
+@@ -2806,7 +3561,19 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
+       perftv_blur += modo == GFX_BLUR;
+       perftv_glass += modo == GFX_VIDRO;
+     }
++#ifdef NV_BTV9
++    if (comAnel) {
++      glBindBuffer(GL_ARRAY_BUFFER, 0);
++      glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, anel);
++      glDrawArrays(GL_TRIANGLES, 0, comAnel);
++      glBindBuffer(GL_ARRAY_BUFFER, quadVbo);
++      glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, (const void *)0);
++    } else {
++#endif
+     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
++#ifdef NV_BTV9
++    }
++#endif
+     if (semMistura) glEnable(GL_BLEND); }
+   if (comAmb || veuAmb) {
+     // Solta a luz da unidade 1: ela volta a ser ALVO em gfx_ambiente_preparar,
+@@ -3929,13 +4696,6 @@ static GLuint vidroFonte(GfxRect r) {
+   return *tex;
+ }
+ 
+-// Os parametros do proximo GFX_VIDRO, postos por gfx_vidro e enviados por
+-// gfx_rect (vidroAplicar) com o retangulo ja em layout de tela.
+-static struct {
+-  int tipo;
+-  GLuint fonte;   // the blurred backdrop, 0 = chapado
+-  float raio, scrT[4], scrB[4], aro, aroLuz, dens[4];
+-} vidPend;
+ static void vidroAplicar(Programa *P, GfxRect r) {
+   const GLint *u = P->vid;
+   float sx = miniAtiva ? miniEsc : (float)telaW / NV_TELA_W;
+@@ -4514,6 +5274,9 @@ void gfx_furo(GfxRect r) {
+   if (dinPendente) { if (cheia) dinPendente = 0; else dinDescarregar(); }
+   if (ambPendente) { if (cheia) ambPendente = 0; else gfx_ambiente_descarregar(); }
+   ambIntacta = 0;
++#ifdef NV_BTV9
++  malhaVazia = 0; malhaFuro = 1;
++#endif
+   gfx_n_rect++;
+   vidroDesenho(r, 0, GFX_COR, 0, 0, 0, -1.0f, 0, 0, 0, 0);
+   vidroFuro(r);
+@@ -4526,6 +5289,14 @@ void gfx_furo(GfxRect r) {
    y0 = (int)floorf((NV_TELA_H - (r.y + r.h)) * ey + 0.5f);
    y1 = (int)floorf((NV_TELA_H - r.y) * ey + 0.5f);
    if (x1 <= x0 || y1 <= y0) return;
@@ -329,6 +1048,52 @@ index 407c8c6..487f67e 100644
    GFX_OUTRO_INI();
    glEnable(GL_SCISSOR_TEST);
    glScissor(x0, y0, x1 - x0, y1 - y0);
+@@ -4562,8 +5333,10 @@ void gfx_furo_raio_veu(GfxRect r, float raio, float veu, float rolada, float exp
+   if (escAtiva != 1.0f) { t.x *= escAtiva; t.y *= escAtiva; t.w *= escAtiva; t.h *= escAtiva; }
+   vidroFuro(t);
+   glBlendFuncSeparate(GL_SRC_ALPHA, GL_ZERO, GL_ONE, GL_ZERO);
++  MALHA_ESPECIAL(1);
+   gfx_rect(r, 0, GFX_JANELA, veu, rolada, exp, raio, 0, 0, 0, ca);
+   glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
++  MALHA_ESPECIAL(0);
+ }
+ 
+ // FURO PARCIAL: multiplica cor e alfa do retangulo por 1 - a (a = 1 e o
+@@ -4582,8 +5355,10 @@ void gfx_furo_alfa(GfxRect r, float a) {
+   if (escAtiva != 1.0f) { t.x *= escAtiva; t.y *= escAtiva; t.w *= escAtiva; t.h *= escAtiva; }
+   vidroFuro(t);
+   glBlendFuncSeparate(GL_ZERO, GL_SRC_ALPHA, GL_ZERO, GL_SRC_ALPHA);
++  MALHA_ESPECIAL(1);
+   gfx_rect(r, 0, GFX_COR, 0, 0, 0, 0.0f, 0, 0, 0, 1.0f - a);
+   glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
++  MALHA_ESPECIAL(0);
+ }
+ 
+ // Multiplica TUDO o que ja foi desenhado neste quadro (cor e alfa, que e
+@@ -4594,10 +5369,12 @@ void gfx_dissolver_tela(float a) {
+   if (a >= 0.999f) return;
+   if (a < 0.0f) a = 0.0f;
+   glBlendFuncSeparate(GL_ZERO, GL_SRC_ALPHA, GL_ZERO, GL_SRC_ALPHA);
++  MALHA_ESPECIAL(1);
+   { ESC_REAL_INI();
+     gfx_rect(t, 0, GFX_COR, 0, 0, 0, 0.0f, 0, 0, 0, a);
+     ESC_REAL_FIM(); }
+   glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
++  MALHA_ESPECIAL(0);
+ }
+ 
+ void gfx_esqueleto(GfxRect r, float raio, float cr, float cg, float cb, float ca) {
+@@ -5191,8 +5968,10 @@ void gfx_mini_desenhar(const GfxMini *m, GfxRect r, float raioPx, float a) {
+ void gfx_mini_esvanecer(GfxRect r, float alfa) {
+   if (!miniAtiva) return;
+   glBlendFuncSeparate(GL_ZERO, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
++  MALHA_ESPECIAL(1);
+   gfx_veu_css(r, 0, 1.0f, 1.0f, alfa);
+   glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
++  MALHA_ESPECIAL(0);
+ }
+ void gfx_mini_liberar(GfxMini *m) {
+   if (m->fbo) glDeleteFramebuffers(1, &m->fbo);
 diff --git a/src/gfx.h b/src/gfx.h
 index 00bc2e6..40e001b 100644
 --- a/src/gfx.h
@@ -529,10 +1294,24 @@ index e986d9a..403d0f4 100644
      GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
      float asp = gfx_tex_aspect_atual, op = gfx_opacidade_grupo;
 diff --git a/src/home.c b/src/home.c
-index 61d12e3..edc12b2 100644
+index 61d12e3..2583163 100644
 --- a/src/home.c
 +++ b/src/home.c
-@@ -2675,7 +2675,7 @@ static void home_evento_(const SDL_Event *e) {
+@@ -1227,7 +1227,13 @@ static int desenhaArteHero(GfxRect r, GfxModo modo, const CatItem *item,
+   if (!ehPoster && modo == GFX_VITRINE) {
+     gfx_rect(r, tex, modo, vitVeu, vitAncora, vitDissolve, vitRaio, vitVeuIni, 0, 0, alpha);
+   } else if (!ehPoster) {
++#ifdef NV_BTV9
++    gfx_arte_opaca_atual = tex_opaca(arte);   // sem transparencia: a malha usa o alfa dela (gfx.c)
++#endif
+     gfx_rect(r, tex, modo, 0, 0, 0, 0, 0, 0, 0, alpha);
++#ifdef NV_BTV9
++    gfx_arte_opaca_atual = 0;
++#endif
+   } else {
+     r.x += desl * r.w;
+     float ap = gfx_tex_aspect_atual > 0.05f ? gfx_tex_aspect_atual : (2.0f / 3.0f);
+@@ -2675,7 +2681,7 @@ static void home_evento_(const SDL_Event *e) {
  
    if (e->type != SDL_KEYDOWN) return;
    SDL_Keycode k = e->key.keysym.sym;
@@ -1011,7 +1790,7 @@ index 0000000..b7b6ff3
 +void kmsvideo_estatisticas(KmsVideoStats *s);
 +#endif
 diff --git a/src/main.c b/src/main.c
-index 5787da7..c118efb 100644
+index 5787da7..b76f502 100644
 --- a/src/main.c
 +++ b/src/main.c
 @@ -104,6 +104,7 @@
@@ -1080,7 +1859,17 @@ index 5787da7..c118efb 100644
  #endif
  #endif
        // CH+ segurado x tocado (central.h). Com canal na tela (zap) ele segue
-@@ -2300,7 +2336,7 @@ int main(int argc, char **argv) {
+@@ -2256,6 +2292,9 @@ int main(int argc, char **argv) {
+     if (!nvPrimeiroQuadroFeito) arranque_etapa("primeiro glClear");
+     fGlClr = NV_DT(t0);
+     glClear(GL_COLOR_BUFFER_BIT);
++#ifdef NV_BTV9
++    { extern void gfx_btv9_tela_limpa(void); gfx_btv9_tela_limpa(); }
++#endif
+     fGlClr = NV_DT(t0) - fGlClr;
+     // "Dinâmica imersiva": a luz da arte POR BAIXO de toda tela, logo depois do
+     // clear — e o que as rampas do destaque e do detalhe deixam aparecer quando
+@@ -2300,7 +2339,7 @@ int main(int argc, char **argv) {
      t0 = NV_T0();
      int playerUi = player_ui_frame(player_aberto(), gfx_n_rect, gfx_n_outros);
      if (playerUi != playerUiPrevious) {

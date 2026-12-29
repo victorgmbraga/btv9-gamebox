@@ -1,6 +1,6 @@
 #!/bin/bash
 # Compila o Nuvio Legacy (filmes e séries com complementos do Stremio, C/SDL2, licença GPL-3) para o BTV9 e, com --deploy,
-# instala em /opt/btv9/nuvio: interface em 720p a 60 quadros/s e vídeo em 1080p pelo decodificador do aparelho.
+# instala em /opt/btv9/nuvio: interface e vídeo em 1080p, a interface a 60 quadros/s e o vídeo pelo decodificador do aparelho.
 #   ./build-nuvio.sh             só compila (resultado em work/build/nuvio-btv9/)
 #   ./build-nuvio.sh --deploy    compila e instala no aparelho (BTV9_HOST)
 #   ./build-nuvio.sh --rollback  volta a versão anterior no aparelho (ou apaga se era a primeira)

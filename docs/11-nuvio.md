@@ -20,7 +20,8 @@ Depois, rode o `install.sh` de novo no aparelho, com as mesmas opções da prime
 escreva o atalho: `Nuvio | /opt/btv9/midia/Nuvio.sh`.
 
 - **Precisa** do Mesa e do SDL2 do BTV9 (`build/build-mesa.sh` e `build/build-sdl2.sh`). O módulo de vídeo corrigido
-  (`build/build-meson-vdec.sh`) evita vídeos que abrem com a tela preta. Só foi testado com os três.
+  (`build/build-meson-vdec.sh`) evita vídeos que abrem com a tela preta e o HEVC que trava depois de um salto. Só foi testado
+  com os três.
 - **Desfazer:** `build/build-nuvio.sh --rollback` volta a versão anterior ou, se era a primeira, tira o app.
 - **No lugar do Kodi:** para não instalar o Kodi, use `install.sh --sem-kodi` ([detalhes](02-instalador.md#sem-o-kodi)). Para só
   tirá-lo do menu, sem desinstalar, rode os comandos abaixo no aparelho; no launcher, basta um `#` na linha dele. O
@@ -142,6 +143,8 @@ Os dois últimos entram por cima dos patches que o `build-mpv.sh` já usa.
 
 - **Tela preta sem causa conhecida (27/12/2026):** depois de umas 4 horas ligado, o aparelho passou a mostrar o vídeo preto, com
   o registro normal. Voltou depois de religar na tomada. Se acontecer, religue e anote o que tocou antes.
+- **HEVC lento depois de um salto:** falta o módulo de vídeo corrigido. O driver original para de responder em alguns vídeos e o
+  app cai para a CPU, a 2 quadros/s ou menos ([causa](08-kodi.md)). O registro mostra `no answer from the driver`.
 - **Falta de memória de vídeo:** se a memória contínua (CMA) está ocupada, o HEVC não abre no decodificador e cai para a CPU.
   Acontece em 720p e em 1080p, em que a interface ocupa uns 14 MB a mais dessa memória.
 - Só foi testado com o controle remoto; o controle de jogo usa o `padteclas.py`, o mesmo do YouTube, mas

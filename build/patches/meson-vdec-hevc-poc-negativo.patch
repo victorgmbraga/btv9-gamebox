@@ -1,0 +1,37 @@
+--- a/drivers/staging/media/meson/vdec/codec_hevc.c
++++ b/drivers/staging/media/meson/vdec/codec_hevc.c
+@@ -473,10 +473,15 @@
+ codec_hevc_get_next_ready_frame(struct codec_hevc *hevc)
+ {
+ 	struct hevc_frame *tmp, *ret = NULL;
+-	u32 poc = INT_MAX;
++	int poc = INT_MAX;
+ 
++	/*
++	 * BTV9: o POC é negativo depois de um salto e nos quadros que vêm
++	 * antes de um IDR. Comparado sem sinal, o quadro nunca saía, prendia
++	 * o buffer e o decodificador parava.
++	 */
+ 	list_for_each_entry(tmp, &hevc->ref_frames_list, list) {
+-		if ((tmp->poc < poc) && tmp->show) {
++		if (((int)tmp->poc < poc) && tmp->show) {
+ 			ret = tmp;
+ 			poc = tmp->poc;
+ 		}
+@@ -490,9 +495,15 @@
+ {
+ 	struct hevc_frame *tmp, *n;
+ 	struct codec_hevc *hevc = sess->priv;
++	u32 nal_unit_type = hevc->rpm_param.p.m_nalUnitType;
+ 
++	/*
++	 * BTV9: só IDR e BLA começam uma sequência. O POC 0 também aparece no
++	 * meio dela, depois de um salto, e soltava os quadros fora de ordem.
++	 */
+ 	while ((tmp = codec_hevc_get_next_ready_frame(hevc))) {
+-		if (hevc->curr_poc &&
++		if ((nal_unit_type < NAL_UNIT_CODED_SLICE_BLA ||
++		     nal_unit_type > NAL_UNIT_CODED_SLICE_IDR_N_LP) &&
+ 		    (hevc->frames_num <= tmp->num_reorder_pic))
+ 			break;
+ 

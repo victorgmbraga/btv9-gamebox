@@ -190,6 +190,12 @@ compilar. Sem eles, o app compila com o nome e a marca do CatTube.
   Medido em uma transmissão ao vivo: 16 de 24 aberturas sem imagem. `build/build-meson-vdec.sh --deploy` compila o
   módulo corrigido (`build/patches/meson-vdec-corrida-src-change.patch`) e o instala em `updates/`, sem apagar o
   original. Depois disso, 24 de 24 aberturas deram imagem. O H.264 que trava no FFmpeg acima pode ser a mesma falha.
+- **HEVC que trava depois de um salto (29/12/2026):** o número de ordem do quadro (POC) pode ser negativo depois de um salto, ou desde
+  o início em alguns vídeos. O driver o comparava sem sinal: esses quadros nunca saíam, prendiam os buffers, e o decodificador
+  parava. Além disso, a passagem pelo zero soltava quadros fora de ordem. Corrigido em
+  `build/patches/meson-vdec-hevc-poc-negativo.patch`, que o mesmo script aplica. No caso que travava, 0 de 200 quadros viraram
+  200, idênticos aos da CPU, também com vídeo que já começa com POC negativo. O HEVC ainda perde os últimos quadros do vídeo
+  (até 7 de 1440).
 - **Controles:** setas, OK e Voltar do remoto ou de um teclado. O app não lê controle de jogo: enquanto ele está
   aberto, o `padteclas.py` (uinput) faz o controle mandar as mesmas teclas do remoto, no app e no player:
 

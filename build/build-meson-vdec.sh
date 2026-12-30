@@ -1,6 +1,6 @@
 #!/bin/bash
-# Compila o módulo do decodificador de vídeo (meson-vdec) do kernel em uso, com a correção da corrida que deixava vídeos
-# sem imagem, e com --deploy instala em updates/, sem tocar no módulo original.
+# Compila o módulo do decodificador de vídeo (meson-vdec) do kernel em uso, com duas correções: a corrida que deixava vídeos
+# sem imagem e o HEVC que travava depois de um salto. Com --deploy instala em updates/, sem tocar no módulo original.
 #   BTV9_HOST=root@IP ./build-meson-vdec.sh [--deploy]
 # Desfazer no aparelho: rm /lib/modules/6.12.118-ophub/updates/meson-vdec.ko && depmod 6.12.118-ophub
 # Trocar de kernel exige recompilar: ajuste KVER e COMMIT (commit do unifreq/linux-6.12.y usado no kernel).
@@ -14,8 +14,10 @@ mkdir -p "$WORK/cache"
 if [ ! -f "$SRC/Makefile" ]; then
   mkdir -p "$SRC"
   curl -fsSL "https://codeload.github.com/unifreq/linux-6.12.y/tar.gz/$COMMIT" | tar xz --strip-components=1 -C "$SRC"
-  patch -d "$SRC" -p1 < "$HERE/patches/meson-vdec-corrida-src-change.patch"
 fi
+for p in "$HERE"/patches/meson-vdec-*.patch; do
+  patch -R -s -f --dry-run -d "$SRC" -p1 < "$p" >/dev/null 2>&1 || patch -d "$SRC" -p1 < "$p"
+done
 scp_box "$BTV9_HOST:/boot/config-$KVER" "$SRC/.config"
 [ -d "$WORK/cache/$TC" ] || curl -fsSL "https://github.com/ophub/kernel/releases/download/toolchain/$TC.tar.xz" | tar xJ -C "$WORK/cache"
 docker run --platform linux/arm64 --rm -v "$WORK:/work" -e KVER="$KVER" -e TC="$TC" -e SRC="/work/src/$(basename "$SRC")" docker.io/library/debian:trixie bash -c '

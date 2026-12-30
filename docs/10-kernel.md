@@ -75,4 +75,4 @@ Se o aparelho **não iniciou** ou não aparece na rede:
 - O `clean` nunca apaga o kernel em uso, o do pacote, o apontado pelo boot nem o de volta.
 - O decodificador de vídeo corrigido (docs/08) é um módulo compilado para o kernel em uso. Depois de trocar de kernel,
   ajuste `KVER` e `COMMIT` em `build/build-meson-vdec.sh` e rode-o com `--deploy`. Sem isso, o kernel novo volta a
-  abrir alguns vídeos sem imagem.
+  abrir alguns vídeos sem imagem e a travar em alguns saltos no HEVC.

@@ -13,6 +13,12 @@ da linha do jogo ou escreva uma. O instalador só deixa os que estão instalados
 | OpenTTD | OpenTTD (SDL software, 1280x720) | OpenGFX/OpenSFX/OpenMSX (Debian) | ok; controle vira mouse |
 | **Super Mario 64** | sm64ex (OpenGL 2.1) | **seu cartucho** | 30 fps |
 | **Banjo-Kazooie** | Lighthouse (renderizador adaptado para OpenGL 2.1) | **seu cartucho** | 30 fps em 640x360 |
+| **Super Mario World** | smw (reescrito em C, SDL2) | **seu cartucho** | 60 fps |
+| **Super Metroid** | sm (reescrito em C, SDL2) | **seu cartucho** | 60 fps |
+| **Zelda: A Link to the Past** | zelda3 (reescrito em C, SDL2) | **seu cartucho** | 60 fps, em 16:9 |
+| **Perfect Dark** | perfect_dark (OpenGL 2.1) | **seu cartucho** | 60 fps em 720x480; 40–55 em 720p |
+| **Diablo e Hellfire** | DevilutionX (SDL2) | **sua cópia do jogo** (PC) | 60 fps no menu |
+| **WipEout** | wipeout-rewrite (OpenGL ES 2) | **sua cópia do jogo** (PS1) | 60 fps em 720p |
 | **GTA 2** | gta2_re nativo (SDL2 + OpenGL ES 2) | freeware (Rockstar Classics, 2004), baixado | 30 ticks/s, ~58 fps |
 | **Crash: The Wrath of Cortex** (protótipo) | NuWorld (renderizador OpenGL 2.1 próprio) | **sua cópia do jogo** (ISO de PS2) | 34–60 fps em 640x360, 16:9 |
 | **Tomb Raider 1, 2 e 3** | OpenLara (OpenGL ES 2) | **sua cópia do jogo** (PC ou PS1) | 60 fps em 720p (medido numa fase do primeiro) |
@@ -107,6 +113,72 @@ O jogo grava esse arquivo ao sair: edite só com ele fechado. O instalador não 
 tem o jogo configurado; para pegar estes valores, mude as opções no menu do jogo ou no arquivo.
 
 Depois de instalar qualquer um dos dois: `sudo ./install.sh` para o lançador aparecer.
+
+## Super Mario World, Super Metroid e Zelda: A Link to the Past
+
+Os três são reescritas em C feitas por [snesrev](https://github.com/snesrev) (MIT). Rodam sem emulador, a 60 quadros/s. O código é livre, mas
+os dados saem do **seu** cartucho, sempre na versão americana:
+
+```bash
+export BTV9_HOST=root@IP-DO-APARELHO
+build/build-snesrev.sh smw ~/caminho/smw.sfc --deploy          # SHA-1 6b47bb75d16514b6a476aa0c73a683a2a4c18765
+build/build-snesrev.sh zelda3 ~/caminho/zelda3.sfc --deploy    # SHA-1 6d4f10a8b10e10dbe624cb23cf03b88bb8252973
+build/build-snesrev.sh sm --deploy                             # Super Metroid: a ROM vai para o cartão, sem passar pelo script
+scp ~/caminho/sm.smc root@IP-DO-APARELHO:/media/JOGOS/nativos/sm/sm.smc    # SHA-1 da957f0d63d14cb441d215462904c4fa8519c613
+```
+
+A compilação é cruzada e leva cerca de 1 minuto. O `smw_assets.dat` e o `zelda3_assets.dat` levam conteúdo do cartucho: são só para uso próprio.
+Para trocar só o programa e manter os dados instalados, rode sem a ROM. A extração dos dados por este script ainda não foi testada com uma ROM
+de verdade; os programas compilados foram, com os dados que já estavam no aparelho.
+
+- **Salvamentos e opções:** `~/.local/share/smw`, `~/.local/share/sm` e `~/.local/share/zelda3`.
+- **Opções do Zelda:** 16:9, troca de item no L e no R, abertura que pode ser pulada e correções de defeitos do original. Tudo está no
+  `zelda3.ini`, com a explicação de cada uma.
+- **Botões:** nas posições do controle do Super Nintendo (o A do Xbox é o B).
+
+## Perfect Dark
+
+O [port do Perfect Dark](https://github.com/perfect-dark-pc-port/perfect_dark) (MIT) roda a missão e o multijogador em tela dividida do cartucho.
+
+```bash
+build/build-perfectdark.sh --deploy                    # compilação cruzada (~30 s) e instala em /opt/btv9/perfectdark
+```
+
+A ROM **americana 1.1** (MD5 `e03b088b6ac9e0080440efed07c1e40f`) vai para o cartão, em `nativos/perfectdark/pd.ntsc-final.z64`.
+
+- **Resolução:** o padrão é 720x480, que segura 60 quadros/s no começo da primeira missão. Em 1280x720 ficou entre 40 e 55. Para mudar, use
+  `DefaultWidth` e `DefaultHeight` em `~/.local/share/perfectdark/pd.ini`, onde também ficam os botões e os salvamentos.
+- **Patch** (`build/patches/jogos/perfectdark/perfectdark-gl21.patch`): o port pede GLSL 1.30 e a Mali-450 só tem o 1.20. O tamanho das
+  texturas passa a ir para o shader por uniforme, e mipmaps e anisotropia só são pedidos quando ligados.
+
+## Diablo e Hellfire
+
+O [DevilutionX](https://github.com/diasurgical/DevilutionX) tem pacote ARM64 oficial, que roda no BTV9 sem compilar nada:
+
+```bash
+build/build-diablo.sh --deploy                         # baixa, confere e instala em /opt/btv9/devilutionx
+```
+
+Do **seu** CD ou da sua cópia digital, ponha em `nativos/diablo` o `DIABDAT.MPQ` e, para o Hellfire, o `hellfire.mpq`, o `hfmonk.mpq`, o
+`hfmusic.mpq` e o `hfvoice.mpq`. Salvamentos e opções ficam em `~/.local/share/devilutionx`.
+
+## WipEout
+
+O [wipeout-rewrite](https://github.com/phoboslab/wipeout-rewrite) é uma reescrita do jogo de PlayStation. **O projeto não tem licença**, e o autor
+diz que ele pode ter partido do código da versão de PC, que vazou em 2022. Por isso, aqui só há o endereço dele e os nossos ajustes, e o
+programa compilado não deve ser distribuído.
+
+```bash
+build/build-wipeout.sh --deploy                        # compilação cruzada (segundos) e instala em /opt/btv9/wipeout
+```
+
+Os dados vão para `nativos/wipeout/wipeout` no cartão, com as pastas `common`, `textures`, `sound`, `music` e `track01` a `track15` do **seu** disco
+americano. As músicas precisam estar em [QOA](https://github.com/phoboslab/qoa) (`music/track01.qoa`, `track02.qoa`...); sem elas, só falta a música.
+
+- **Ajustes** (`build/patches/jogos/wipeout`): o projeto também pede modelos de menu da versão de PC e 11 músicas. Só com o disco de PlayStation,
+  outros modelos entram no lugar e a lista para na última música que existir.
+- **Direcional analógico:** nos menus funciona; na corrida, só o direcional digital vem ligado. Mude em `Options`, dentro do jogo.
+- **Salvamentos e opções:** `~/.local/share/phoboslab/wipeout`.
 
 ## Tomb Raider (OpenLara)
 

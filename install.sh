@@ -92,6 +92,8 @@ PACOTES=(
   mpv cage seatd wlr-randr quickjs python3-pycryptodome
   # biblioteca do Nuvio, se você compilar ele (as outras vêm com o mpv)
   libsdl2-image-2.0-0
+  # biblioteca do Diablo (DevilutionX), se você instalar ele
+  libsodium23
   # para compilar btv9-opaque.so, btv9-hold-exit e nec-remote (arquivos C, alguns segundos)
   gcc libc6-dev
 )
@@ -364,6 +366,12 @@ nativo_ok() {
     "Mario Party Trinity.sh") [ -x /opt/btv9/mptrinity/mptrinity ] && [ -d "$CARD/nativos/marioparty" ];;
     "Need for Speed Underground 2.sh") [ -x /opt/btv9/nfsu2/nfsu2-vita ] && [ -d "$CARD/nativos/nfsu2/data/nfsu2" ];;
     "OpenLara.sh") [ -x /opt/btv9/openlara/OpenLara ] && [ -d "$CARD/nativos/openlara" ];;
+    "Diablo.sh") [ -x /opt/btv9/devilutionx/devilutionx ] && [ -n "$(find "$CARD/nativos/diablo" -maxdepth 1 -iname '*.mpq' 2>/dev/null)" ];;
+    "Perfect Dark.sh") [ -x /opt/btv9/perfectdark/pd.arm64 ] && [ -f "$CARD/nativos/perfectdark/pd.ntsc-final.z64" ];;
+    "Super Mario World.sh") [ -x /opt/btv9/smw/smw ] && [ -f /opt/btv9/smw/smw_assets.dat ];;
+    "Super Metroid.sh") [ -x /opt/btv9/sm/sm ] && [ -f "$CARD/nativos/sm/sm.smc" ];;
+    "WipEout.sh") [ -x /opt/btv9/wipeout/wipegame ] && [ -d "$CARD/nativos/wipeout/wipeout/common" ];;
+    "Zelda - A Link to the Past.sh") [ -x /opt/btv9/zelda3/zelda3 ] && [ -f /opt/btv9/zelda3/zelda3_assets.dat ];;
     "re3.sh") [ -x /opt/btv9/re3/re3 ] && [ -d "$CARD/nativos/re3/models" ];;
     "reVC.sh") [ -x /opt/btv9/revc/reVC ] && [ -d "$CARD/nativos/revc/models" ];;
     *) true;;
@@ -373,7 +381,7 @@ for f in "$FILES/rootfs/opt/btv9/nativos/"*.sh; do
   n=$(basename "$f")
   if nativo_ok "$n"; then echo "  sim  ${n%.sh}"; else rm -f "/opt/btv9/nativos/$n"; echo "  não  ${n%.sh}"; fi
 done
-echo "(Super Mario 64 e Banjo-Kazooie precisam do SEU cartucho: docs/05-jogos-nativos.md)"
+echo "(Super Mario 64, Banjo-Kazooie e outros precisam da SUA cópia do jogo: docs/05-jogos-nativos.md)"
 
 # ---------------------------------------------------------------- serviços e ajustes de desempenho
 etapa "Serviços, memória e Wi-Fi"

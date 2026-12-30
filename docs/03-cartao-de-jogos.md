@@ -32,7 +32,7 @@ Freedoom e os jogos livres.
 | `mame/` | Fliperama (MAME 2003, romsets 0.78) | `.zip` | MAME 2003 / 2003-Plus |
 | `doom/` | Doom, Heretic, Hexen e [fases extras](05-jogos-nativos.md) | `.wad` | dsda-doom |
 | `bios/` | BIOS (não aparece no menu) | | |
-| `nativos/` | dados de jogos nativos (Quake, Cave Story) | | |
+| `nativos/` | dados dos [jogos nativos](05-jogos-nativos.md), uma pasta para cada | | |
 
 Sistemas sem jogos não aparecem no menu. Depois de copiar jogos: **Start → Sair → Reiniciar o
 EmulationStation**. O [launcher](12-launcher.md#atalhos) não lista as pastas: escreva um atalho para cada jogo.

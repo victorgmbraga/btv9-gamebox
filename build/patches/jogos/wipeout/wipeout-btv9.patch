@@ -1,0 +1,25 @@
+Ajustes do BTV9 no WipEout, sem linhas de contexto: só valem no commit fixado em build-wipeout.sh.
+--- a/src/wipeout/main_menu.c
++++ b/src/wipeout/main_menu.c
+@@ -673,0 +674,3 @@
++	// leeg e msdos são da versão de PC: só com os dados do PlayStation, outros modelos entram no lugar deles
++	bool pc_models = platform_asset_exists("wipeout/common/leeg.prm") && platform_asset_exists("wipeout/common/msdos.prm");
++	if (pc_models)
+@@ -679,0 +683 @@
++	if (pc_models)
+@@ -681,0 +686,8 @@
++	if (!pc_models) {
++		models.race_classes[0] = g.ships[0].model;
++		models.race_classes[1] = g.ships[1].model;
++		models.misc.championship = models.options.cd;
++		models.misc.msdos = models.options.save;
++		models.misc.single_race = models.options.stopwatch;
++		models.misc.options = models.options.headphones;
++	}
+--- a/src/wipeout/sfx.c
++++ b/src/wipeout/sfx.c
+@@ -290,0 +291,4 @@
++	// o disco do PlayStation tem menos músicas que a lista
++	uint32_t tracks = len(def.music);
++	while (tracks > 1 && !platform_asset_exists(def.music[tracks - 1].path)) tracks--;
++	index %= tracks;

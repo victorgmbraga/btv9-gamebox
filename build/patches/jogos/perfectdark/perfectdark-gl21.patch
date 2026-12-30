@@ -1,0 +1,219 @@
+diff --git a/port/fast3d/gfx_opengl.cpp b/port/fast3d/gfx_opengl.cpp
+index db5cfbf..701f7b8 100644
+--- a/port/fast3d/gfx_opengl.cpp
++++ b/port/fast3d/gfx_opengl.cpp
+@@ -33,6 +33,7 @@ struct ShaderProgram {
+     GLint frame_count_location;
+     GLint noise_scale_location;
+     GLint three_point_filter_locations[2];
++    GLint tex_size_locations[2];
+ };
+ 
+ struct Framebuffer {
+@@ -57,6 +58,11 @@ static float current_noise_scale;
+ static int current_anisotropy_level;
+ static FilteringMode current_filter_mode = FILTER_LINEAR;
+ static MipmapFilteringMode current_mipmap_filter_mode = MIPMAP_LINEAR;
++// GLSL 1.20 has no textureSize(): the size of each texture goes to the shader as a uniform
++static struct ShaderProgram* current_program;
++static std::unordered_map<GLuint, std::pair<float, float>> texture_sizes;
++static GLuint current_texture_ids[2];
++static int current_tile;
+ static bool current_textures_linear_filter[2] = {false, false};
+ 
+ static int gl_glsl_version = 130;
+@@ -93,6 +99,20 @@ static void gfx_opengl_vertex_array_set_attribs(struct ShaderProgram* prg) {
+     }
+ }
+ 
++static void gfx_opengl_update_tex_size(struct ShaderProgram* prg, int tile) {
++    if (!prg || tile > 1 || prg->tex_size_locations[tile] < 0) {
++        return;
++    }
++    const auto it = texture_sizes.find(current_texture_ids[tile]);
++    if (it != texture_sizes.end()) {
++        glUniform2f(prg->tex_size_locations[tile], it->second.first, it->second.second);
++    }
++}
++
++static void gfx_opengl_set_texture_size(GLuint texture_id, uint32_t width, uint32_t height) {
++    texture_sizes[texture_id] = { (float)width, (float)height };
++}
++
+ static void gfx_opengl_set_uniforms(struct ShaderProgram* prg) {
+     if (prg->frame_count_location >= 0) {
+         glUniform1i(prg->frame_count_location, frame_count);
+@@ -106,6 +126,8 @@ static void gfx_opengl_set_uniforms(struct ShaderProgram* prg) {
+     if (prg->three_point_filter_locations[1] >= 0) {
+         glUniform1i(prg->three_point_filter_locations[1], current_textures_linear_filter[1]);
+     }
++    gfx_opengl_update_tex_size(prg, 0);
++    gfx_opengl_update_tex_size(prg, 1);
+ }
+ 
+ static void gfx_opengl_unload_shader(struct ShaderProgram* old_prg) {
+@@ -120,6 +142,7 @@ static void gfx_opengl_unload_shader(struct ShaderProgram* old_prg) {
+ 
+ static void gfx_opengl_load_shader(struct ShaderProgram* new_prg) {
+     // if (!new_prg) return;
++    current_program = new_prg;
+     glUseProgram(new_prg->opengl_program_id);
+     gfx_opengl_vertex_array_set_attribs(new_prg);
+     gfx_opengl_set_uniforms(new_prg);
+@@ -320,7 +343,7 @@ static struct ShaderProgram* gfx_opengl_create_and_load_new_shader(uint64_t shad
+     append_line(vs_buf, &vs_len, "    gl_Position = aVtxPos;");
+     if (!GLAD_GL_ARB_depth_clamp) {
+         // HACK: workaround for no GL_DEPTH_CLAMP
+-        append_line(vs_buf, &vs_len, "    gl_Position.z *= 0.3f;");
++        append_line(vs_buf, &vs_len, "    gl_Position.z *= 0.3;");
+     }
+     append_line(vs_buf, &vs_len, "}");
+ 
+@@ -371,11 +394,13 @@ static struct ShaderProgram* gfx_opengl_create_and_load_new_shader(uint64_t shad
+ 
+     if (cc_features.used_textures[0]) {
+         append_line(fs_buf, &fs_len, "uniform sampler2D uTex0;");
++        append_line(fs_buf, &fs_len, "uniform vec2 uTexSize0;");
+         if (current_filter_mode == FILTER_THREE_POINT)
+             append_line(fs_buf, &fs_len, "uniform int three_point_filter0;");
+     }
+     if (cc_features.used_textures[1]) {
+         append_line(fs_buf, &fs_len, "uniform sampler2D uTex1;");
++        append_line(fs_buf, &fs_len, "uniform vec2 uTexSize1;");
+         if (current_filter_mode == FILTER_THREE_POINT)
+             append_line(fs_buf, &fs_len, "uniform int three_point_filter1;");
+     }
+@@ -405,20 +430,20 @@ static struct ShaderProgram* gfx_opengl_create_and_load_new_shader(uint64_t shad
+         // used to have a const weight array, but apparently drivers for the GT620 don't like const array initializers
+ 
+         if (current_filter_mode == FILTER_THREE_POINT)
+-            append_line(fs_buf, &fs_len, "lowp vec4 hookTexture2D(in sampler2D t, in vec2 uv, in vec2 texSize, in int three_point_filter) {");
++            append_line(fs_buf, &fs_len, "vec4 hookTexture2D(in sampler2D t, in vec2 uv, in vec2 texSize, in int three_point_filter) {");
+         else
+-            append_line(fs_buf, &fs_len, "lowp vec4 hookTexture2D(in sampler2D t, in vec2 uv, in vec2 texSize) {");
++            append_line(fs_buf, &fs_len, "vec4 hookTexture2D(in sampler2D t, in vec2 uv, in vec2 texSize) {");
+ 
+-        append_line(fs_buf, &fs_len, "    lowp vec4 cw = vec4(0.0);");
++        append_line(fs_buf, &fs_len, "    vec4 cw = vec4(0.0);");
+         append_line(fs_buf, &fs_len, "    for (int i = 0; i < 16; ++i) {");
+-        append_line(fs_buf, &fs_len, "        vec2 xy = vec2(float(i & 3), float(i >> 2));");
+-        append_line(fs_buf, &fs_len, "        lowp float w = 0.009947 - length(xy) * 0.001;");
++        append_line(fs_buf, &fs_len, "        vec2 xy = vec2(mod(float(i), 4.0), floor(float(i) * 0.25));");
++        append_line(fs_buf, &fs_len, "        float w = 0.009947 - length(xy) * 0.001;");
+         append_line(fs_buf, &fs_len, "        vec2 scaled_uv = uv + (vec2(-1.5) + xy) / texSize;");
+ 
+         if (current_filter_mode == FILTER_THREE_POINT)
+-            append_line(fs_buf, &fs_len, "        lowp vec4 tex = mix(SAMPLE_TEX(t, scaled_uv), filter3point(t, scaled_uv, texSize), three_point_filter);");
++            append_line(fs_buf, &fs_len, "        vec4 tex = mix(SAMPLE_TEX(t, scaled_uv), filter3point(t, scaled_uv, texSize), float(three_point_filter));");
+         else
+-            append_line(fs_buf, &fs_len, "        lowp vec4 tex = SAMPLE_TEX(t, scaled_uv);");
++            append_line(fs_buf, &fs_len, "        vec4 tex = SAMPLE_TEX(t, scaled_uv);");
+ 
+         append_line(fs_buf, &fs_len, "        cw += vec4(tex.rgb * w, w);");
+         append_line(fs_buf, &fs_len, "    }");
+@@ -427,7 +452,7 @@ static struct ShaderProgram* gfx_opengl_create_and_load_new_shader(uint64_t shad
+     } else {
+         if (current_filter_mode == FILTER_THREE_POINT) {
+             append_line(fs_buf, &fs_len, "vec4 hookTexture2D(in sampler2D tex, in vec2 uv, in vec2 texSize, in int three_point_filter) {");
+-            append_line(fs_buf, &fs_len, "    return mix(SAMPLE_TEX(tex, uv), filter3point(tex, uv, texSize), three_point_filter);");
++            append_line(fs_buf, &fs_len, "    return mix(SAMPLE_TEX(tex, uv), filter3point(tex, uv, texSize), float(three_point_filter));");
+             append_line(fs_buf, &fs_len, "}");
+         } else {
+             append_line(fs_buf, &fs_len, "vec4 hookTexture2D(in sampler2D tex, in vec2 uv, in vec2 texSize) {");
+@@ -446,7 +471,7 @@ static struct ShaderProgram* gfx_opengl_create_and_load_new_shader(uint64_t shad
+         if (cc_features.used_textures[i]) {
+             bool s = cc_features.clamp[i][0], t = cc_features.clamp[i][1];
+ 
+-            fs_len += sprintf(fs_buf + fs_len, "    vec2 texSize%d = vec2(textureSize(uTex%d, 0));\n", i, i);
++            fs_len += sprintf(fs_buf + fs_len, "    vec2 texSize%d = uTexSize%d;\n", i, i);
+ 
+             if (!s && !t) {
+                 fs_len += sprintf(fs_buf + fs_len, "    vec2 vTexCoordAdj%d = vTexCoord%d;\n", i, i);
+@@ -653,6 +678,9 @@ static struct ShaderProgram* gfx_opengl_create_and_load_new_shader(uint64_t shad
+     prg->three_point_filter_locations[0] = glGetUniformLocation(shader_program, "three_point_filter0");
+     prg->three_point_filter_locations[1] = glGetUniformLocation(shader_program, "three_point_filter1");
+ 
++    prg->tex_size_locations[0] = glGetUniformLocation(shader_program, "uTexSize0");
++    prg->tex_size_locations[1] = glGetUniformLocation(shader_program, "uTexSize1");
++
+     gfx_opengl_load_shader(prg);
+ 
+     return prg;
+@@ -671,6 +699,7 @@ static void gfx_opengl_shader_get_info(struct ShaderProgram* prg, uint8_t* num_i
+ 
+ static void gfx_opengl_clear_shaders(void) {
+     glUseProgram(0);
++    current_program = NULL;
+     for (auto& pair : shader_program_pool) {
+         glDeleteProgram(pair.second.opengl_program_id);
+     }
+@@ -684,6 +713,7 @@ static GLuint gfx_opengl_new_texture(void) {
+ }
+ 
+ static void gfx_opengl_delete_texture(uint32_t texID) {
++    texture_sizes.erase(texID);
+     glDeleteTextures(1, &texID);
+ }
+ 
+@@ -692,11 +722,16 @@ static void gfx_opengl_select_texture(int tile, GLuint texture_id, bool linear_f
+     glBindTexture(GL_TEXTURE_2D, texture_id);
+ 
+     current_textures_linear_filter[tile] = linear_filter;
++    current_tile = tile;
++    current_texture_ids[tile] = texture_id;
++    gfx_opengl_update_tex_size(current_program, tile);
+ }
+ 
+ static void gfx_opengl_upload_texture(const uint8_t* rgba32_buf, uint32_t width, uint32_t height, bool gen_mipmaps) {
++    gfx_opengl_set_texture_size(current_texture_ids[current_tile], width, height);
++    gfx_opengl_update_tex_size(current_program, current_tile);
+     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba32_buf);
+-	if (gen_mipmaps || current_filter_mode == FILTER_THREE_POINT) {
++	if (current_mipmap_filter_mode != MIPMAP_DISABLED && (gen_mipmaps || current_filter_mode == FILTER_THREE_POINT)) {
+ 		glGenerateMipmap(GL_TEXTURE_2D);
+ 	}
+ }
+@@ -732,7 +767,7 @@ static void gfx_opengl_set_sampler_parameters(int tile, bool linear_filter, uint
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, min_filter);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, max_filter);
+ 
+-    if (mipmaps) {
++    if (mipmaps && current_anisotropy_level > 1) {
+         glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY, current_anisotropy_level);
+     }
+ 
+@@ -1002,7 +1037,7 @@ static void gfx_opengl_init(void) {
+         snprintf(gl_glsl_version_str, sizeof(gl_glsl_version_str), "%d es", gl_glsl_version);
+     } else if (!gl_core_profile) {
+         // in compat profile we can just request the lowest possible
+-        gl_glsl_version = 130;
++        gl_glsl_version = gfx_opengl_supports_shaders() ? 130 : 120;
+         snprintf(gl_glsl_version_str, sizeof(gl_glsl_version_str), "%d", gl_glsl_version);
+     } else {
+         // otherwise we have to pick a specific version
+@@ -1063,6 +1098,7 @@ static int gfx_opengl_create_framebuffer() {
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+     glBindTexture(GL_TEXTURE_2D, 0);
+     framebuffers[i].clrbuf = clrbuf;
++    gfx_opengl_set_texture_size(clrbuf, 1, 1);
+ 
+     if (!gfx_framebuffers_enabled) {
+         return i;
+@@ -1133,6 +1169,7 @@ static void gfx_opengl_update_framebuffer_parameters(int fb_id, uint32_t width,
+         has_depth_buffer = false;
+     }
+ 
++    gfx_opengl_set_texture_size(fb.clrbuf, width, height);
+     fb.width = width;
+     fb.height = height;
+     fb.has_depth_buffer = has_depth_buffer;
+@@ -1200,6 +1237,9 @@ void gfx_opengl_select_texture_fb(int fb_id) {
+     glBindTexture(GL_TEXTURE_2D, framebuffers[fb_id].clrbuf);
+ 
+     current_textures_linear_filter[0] = true;
++    current_tile = 0;
++    current_texture_ids[0] = framebuffers[fb_id].clrbuf;
++    gfx_opengl_update_tex_size(current_program, 0);
+ }
+ 
+ void gfx_opengl_copy_framebuffer(int fb_dst, int fb_src, int left, int top, bool flip_y, bool use_back) {

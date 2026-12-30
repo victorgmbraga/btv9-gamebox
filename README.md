@@ -63,10 +63,14 @@ necessários, o desempenho medido e o que ainda falta testar.
 | Jogo | O que você precisa fornecer |
 |---|---|
 | [Super Mario 64](docs/05-jogos-nativos.md#super-mario-64) e [Banjo-Kazooie](docs/05-jogos-nativos.md#banjo-kazooie) | A ROM do respectivo cartucho de Nintendo 64 |
+| [Super Mario World, Super Metroid e Zelda: A Link to the Past](docs/05-jogos-nativos.md#super-mario-world-super-metroid-e-zelda-a-link-to-the-past) | A ROM americana do respectivo cartucho de Super Nintendo |
+| [Perfect Dark](docs/05-jogos-nativos.md#perfect-dark) | A ROM americana do cartucho de Nintendo 64 |
 | [Mario Party 1, 2 e 3 (Trinity)](docs/05-jogos-nativos.md#mario-party-1-2-e-3-trinity) | As três ROMs americanas para reunir os tabuleiros e minijogos em um só programa |
 | [Tomb Raider 1, 2 e 3 (OpenLara)](docs/05-jogos-nativos.md#tomb-raider-openlara) | Os dados de cada jogo de PC ou PlayStation que quiser jogar |
 | [Need for Speed Underground 2 (VitaU2)](docs/05-jogos-nativos.md#need-for-speed-underground-2-vitau2) · experimental | A versão 1.2 instalada no PC |
 | [Crash Bandicoot: The Wrath of Cortex](docs/05-jogos-nativos.md#crash-bandicoot-the-wrath-of-cortex-protótipo) (NuWorld) · protótipo | A imagem do disco de PlayStation 2 |
+| [Diablo e Hellfire](docs/05-jogos-nativos.md#diablo-e-hellfire) (DevilutionX) | Os arquivos `.mpq` do jogo de PC |
+| [WipEout](docs/05-jogos-nativos.md#wipeout) | Os dados do disco de PlayStation |
 | [GTA 2](docs/05-jogos-nativos.md#gta-2) | O instalador gratuito da edição Rockstar Classics |
 | [re3](docs/05-jogos-nativos.md#re3) e [reVC](docs/05-jogos-nativos.md#revc) | A pasta do respectivo projeto e os dados do jogo de PC |
 
@@ -121,8 +125,8 @@ docs/                 guias de instalação, uso e manutenção
 - O launcher usa imagens e ícones do EmulationStation (MIT), a fonte Figtree (SIL OFL 1.1),
   a `stb_image` (domínio público) e a `nanosvg` (zlib).
 - [`build/mptrinity/`](build/mptrinity/) segue a GPL-3.0 e [`build/vitau2/`](build/vitau2/) segue a GPL-3.0 ou posterior.
-  Os patches em `build/patches/` seguem as licenças dos projetos a que se aplicam.
+  Os patches em `build/patches/` seguem as licenças dos projetos a que se aplicam. O WipEout é um projeto sem licença: aqui só há ajustes nossos.
 - Os programas baixados pelo instalador têm licenças próprias. Alguns núcleos, como FBNeo e MAME 2003,
   proíbem o uso comercial.
-- Super Mario 64 e Banjo-Kazooie são marcas e obras da Nintendo/Rare. Compile esses jogos e o Mario Party Trinity
-  a partir dos seus cartuchos, para uso pessoal. Não distribua os binários gerados.
+- Super Mario 64 e Banjo-Kazooie são marcas e obras da Nintendo/Rare. Compile esses jogos, o Mario Party Trinity
+  e os demais jogos de cartucho a partir das suas cópias, para uso pessoal. Não distribua os binários gerados.

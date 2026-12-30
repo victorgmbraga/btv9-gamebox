@@ -31,6 +31,10 @@ export BTV9_WORK=~/btv9-work             # opcional: onde ficam fontes e compila
 | `build/build-lighthouse.sh [--deploy]` | Banjo-Kazooie (Lighthouse `9ad3b27` + patch GL 2.1, `-mcpu=cortex-a53`) |
 | `build/build-re3.sh PASTA [--deploy]` | re3, a partir da sua pasta dele (o script não baixa), em `/opt/btv9/re3`; `--rollback` volta |
 | `build/build-revc.sh PASTA [--deploy]` | reVC, do mesmo jeito, em `/opt/btv9/revc`; `--rollback` volta |
+| `build/build-snesrev.sh smw\|sm\|zelda3 [ROM] [--deploy]` | Super Mario World, Super Metroid ou Zelda: A Link to the Past, em `/opt/btv9/<jogo>` (ver [05-jogos-nativos.md](05-jogos-nativos.md#super-mario-world-super-metroid-e-zelda-a-link-to-the-past)) |
+| `build/build-perfectdark.sh [--deploy]` | Perfect Dark em `/opt/btv9/perfectdark` (ver [05-jogos-nativos.md](05-jogos-nativos.md#perfect-dark)) |
+| `build/build-diablo.sh [--deploy]` | Diablo e Hellfire (DevilutionX): só baixa o pacote oficial e instala em `/opt/btv9/devilutionx` (ver [05-jogos-nativos.md](05-jogos-nativos.md#diablo-e-hellfire)) |
+| `build/build-wipeout.sh [--deploy]` | WipEout em `/opt/btv9/wipeout` (ver [05-jogos-nativos.md](05-jogos-nativos.md#wipeout)) |
 | `build/build-gta2.sh [--deploy]` | GTA 2 (gta2_re) em `/opt/btv9/gta2` (ver [05-jogos-nativos.md](05-jogos-nativos.md#gta-2)) |
 | `build/build-openlara.sh [--deploy]` | OpenLara (Tomb Raider 1, 2 e 3) em `/opt/btv9/openlara` (ver [05-jogos-nativos.md](05-jogos-nativos.md#tomb-raider-openlara)) |
 | `build/build-nuworld.sh [--deploy]` | protótipo do Crash: The Wrath of Cortex (NuWorld) em `/opt/btv9/nuworld`, do [fork](https://github.com/victorgmbraga/crashwoc-nuworld-wasm) com o renderizador da Mali-450 |

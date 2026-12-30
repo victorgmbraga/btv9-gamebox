@@ -19,3 +19,24 @@ need_docker() {
   docker image inspect btv9-build >/dev/null 2>&1 || docker build --platform linux/arm64 -t btv9-build "$HERE/docker"
 }
 run_build() { docker run --platform linux/arm64 --rm -v "$WORK:/work" "$@"; }
+
+# Compilação cruzada (docker/cruzado.Dockerfile), sem emulação
+cruzado() {
+  if command -v colima >/dev/null && ! colima status >/dev/null 2>&1; then colima start; fi
+  docker image inspect btv9-cruzado >/dev/null 2>&1 ||
+    docker build --platform linux/amd64 -t btv9-cruzado -f "$HERE/docker/cruzado.Dockerfile" "$HERE/docker"
+  docker run --platform linux/amd64 --rm -v "$WORK:/work" "$@"
+}
+baixar() {  # pasta endereço commit
+  [ -d "$1/.git" ] || git init -q "$1"
+  [ "$(git -C "$1" rev-parse -q --verify HEAD || true)" = "$3" ] && return
+  git -C "$1" fetch -q --depth 1 "$2" "$3"
+  git -C "$1" checkout -q -f --detach FETCH_HEAD
+}
+instalar() {  # programa pasta-no-aparelho: guarda o anterior em .prev e só troca se nenhuma biblioteca faltar
+  local n; n="$(basename "$1")"
+  need_box
+  scp_box "$1" "$BTV9_HOST:/tmp/$n"
+  ssh_box "chmod 755 /tmp/$n; if ldd /tmp/$n | grep 'not found'; then echo 'instale as bibliotecas acima e repita'; exit 1; fi
+    mkdir -p $2 && { [ ! -f $2/$n ] || cp -a $2/$n $2/$n.prev; } && install -m 755 /tmp/$n $2/$n && rm /tmp/$n && echo instalado"
+}

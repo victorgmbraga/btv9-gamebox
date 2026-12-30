@@ -626,3 +626,14 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - **`apt-file`:** fazia cada `apt update` baixar o índice de arquivos do Debian inteiro. Sem ele, as listas caíram de 124 para 65 MB.
 - **`doom.sh`:** o do aparelho já abria fases extras sobre o jogo de base certo, e o do repositório não: rodar o instalador
   desfaria isso. Agora são o mesmo arquivo.
+- **Seis jogos que só existiam no aparelho** (instalados em 26/11) entraram no repositório: Super Mario World, Super Metroid, Zelda: A Link
+  to the Past, Perfect Dark, Diablo e WipEout. As fontes daquela compilação não foram guardadas; a versão e os ajustes de cada um saíram
+  dos próprios binários, que tinham os símbolos.
+  - **Super Nintendo:** o último commit de cada projeto com `-O2 -mcpu=cortex-a53` dá as mesmas funções e os mesmos dados (no
+    Super Metroid, uma função só muda de endereços). Os lançadores daqui trocam a `btv9-opaque-sdl.so`, que gastava um desenho por
+    quadro, pela `btv9-opaque.so`.
+  - **Diablo:** é o pacote ARM64 oficial da versão 1.5.5, byte a byte.
+  - **Perfect Dark:** a adaptação para GLSL 1.20 foi reescrita e mede igual à antiga na primeira missão: 60 quadros/s em 720x480 e 40–55 em
+    720p. Sem `ExclusiveFullscreen=1`, o jogo ignora o 720x480 e desenha em 720p.
+  - **WipEout:** o GLEW não existe no OpenGL ES; um cabeçalho com o mesmo nome carrega os VAOs pela extensão, sem mexer no projeto. Na
+    tela "Select race type", o modelo que substituía o da versão de PC não cabia na tela; agora é outro.

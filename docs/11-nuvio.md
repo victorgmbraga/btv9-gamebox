@@ -119,6 +119,10 @@ Durante o vídeo, com o menu aberto por trás: CPU entre 35% e 60%, 160 a 210 MB
   as bordas escureciam duas vezes e pareciam um "fantasma". Com vídeo na tela, uma passada final divide a cor pelo alfa e
   deixa a cor vazar 2 pixels para fora das bordas. Ela só roda onde há algo desenhado: na tela inteira, os controles do
   player caíam de 60 para 45–52 quadros/s; assim, ficam em 60.
+- **Sem cópia das letras ao lado (no mesmo patch):** o S905X tem um defeito em que a transparência da interface sai desalinhada da
+  cor depois de uma troca de modo, e letras e botões ganham um "fantasma" só com o vídeo atrás. O kernel sabe corrigir, mas só ao
+  religar o plano da interface, o que o SDL nunca faz. O app o religa no primeiro quadro de cada vídeo; o registro mostra
+  `[kms] interface religada para o video: ok`. Fotos por `kmsgrab` não mostram o defeito: só olhando a TV.
 - **`mpv-0.40.0-libmpv-btv9.patch`:** a saída `vo=btv9`, que entrega cada quadro ao app na hora certa, sem passar pela GPU.
 - **`ffmpeg-7.1-filmes-btv9.patch`:** o driver do HEVC pede 16 quadros de saída (com menos, para no cabeçalho) e às vezes trava
   no fim do vídeo. O player desiste em 1 s e segue. Também corrige tempos negativos, comuns em MP4.

@@ -1322,10 +1322,10 @@ index 61d12e3..2583163 100644
    if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE) return;
 diff --git a/src/kmsvideo.c b/src/kmsvideo.c
 new file mode 100644
-index 0000000..067d3c2
+index 0000000..5ac0251
 --- /dev/null
 +++ b/src/kmsvideo.c
-@@ -0,0 +1,435 @@
+@@ -0,0 +1,462 @@
 +// PLANO DE VIDEO DO BTV9 (Amlogic S905X, DRM/KMS). Ver kmsvideo.h.
 +//
 +// O plano YUV do Meson fica ATRAS do plano da interface e o hardware mistura os
@@ -1375,11 +1375,12 @@ index 0000000..067d3c2
 +  pthread_cond_t c;
 +  int fd, modoW, modoH, pronto;
 +  uint32_t crtc, primario, plano;
-+  uint32_t pFb, vFb, vCrtc, vSx, vSy, vSw, vSh, vCx, vCy, vCw, vCh;
++  uint32_t pFb, pCrtc, vFb, vCrtc, vSx, vSy, vSw, vSh, vCx, vCy, vCw, vCh;
 +  Quadro prox, tela, velho;
 +  int dx, dy, dw, dh;            // destino, na tela de 1920x1080
 +  int sx, sy, sw, sh;            // recorte pedido, em pixels do quadro (sw 0 = nenhum)
 +  int mudou, ligado, visivel;
++  uint32_t uiFora;               // interface desligada por religarUi: o FB a devolver a tela
 +  double flip, flipAntes;        // ultimos page flips da interface (ms)
 +  KmsVideoStats st;
 +} K = { .m = PTHREAD_MUTEX_INITIALIZER, .c = PTHREAD_COND_INITIALIZER, .fd = -1, .dw = 1920, .dh = 1080 };
@@ -1445,7 +1446,7 @@ index 0000000..067d3c2
 +  drmModeFreePlaneResources(pl);
 +  if (!K.primario || !K.plano) { printf("[kms] sem plano de video (crtc %d)\n", indice); return 0; }
 +#define P(obj, nome) prop(obj, DRM_MODE_OBJECT_PLANE, nome, NULL)
-+  K.pFb = P(K.primario, "FB_ID");
++  K.pFb = P(K.primario, "FB_ID"); K.pCrtc = P(K.primario, "CRTC_ID");
 +  K.vFb = P(K.plano, "FB_ID");   K.vCrtc = P(K.plano, "CRTC_ID");
 +  K.vSx = P(K.plano, "SRC_X");   K.vSy = P(K.plano, "SRC_Y");  K.vSw = P(K.plano, "SRC_W");  K.vSh = P(K.plano, "SRC_H");
 +  K.vCx = P(K.plano, "CRTC_X");  K.vCy = P(K.plano, "CRTC_Y"); K.vCw = P(K.plano, "CRTC_W"); K.vCh = P(K.plano, "CRTC_H");
@@ -1491,6 +1492,29 @@ index 0000000..067d3c2
 +  drmModeAtomicAddProperty(r, K.plano, K.vCh, (uint64_t)(dh * ey + 0.5));
 +}
 +
++// DEFEITO DO ALFA NO GXL. Depois de uma troca de modo, o chip pode ler o alfa da
++// interface fora de alinhamento com a cor: letras e botoes ganham uma copia ao
++// lado, o "fantasma", que so aparece com o video por baixo. O kernel conhece o
++// defeito e reinicia o bloco (meson_viu_osd1_reset), mas so quando o plano da
++// interface e religado, e o SDL nunca o desliga. Por isso o primeiro quadro de
++// cada video entra sem a interface, que volta na troca seguinte (`uiFora`).
++// Conferido na TV em 29/12/2026. Com K.m fechado.
++static void religarUi(uint32_t fbUi, const Quadro *q) {
++  drmModePlane *p = fbUi ? NULL : drmModeGetPlane(K.fd, K.primario);
++  uint32_t fb = p ? p->fb_id : fbUi;
++  drmModeAtomicReq *r = fb && K.pCrtc ? drmModeAtomicAlloc() : NULL;
++  int e;
++  drmModeFreePlane(p);
++  if (!r) return;
++  porQuadro(r, q);
++  drmModeAtomicAddProperty(r, K.primario, K.pFb, 0);
++  drmModeAtomicAddProperty(r, K.primario, K.pCrtc, 0);
++  e = drmModeAtomicCommit(K.fd, r, 0, NULL);   // espera o vblank
++  drmModeAtomicFree(r);
++  if (!e) { K.uiFora = fb; K.visivel = 1; }
++  printf("[kms] interface religada para o video: %s\n", e ? strerror(-e) : "ok"); fflush(stdout);
++}
++
 +// Com K.m fechado. `fbUi` 0 = so o plano de video, esperando o vblank.
 +static int trocar(uint32_t fbUi, uint32_t flags, void *user) {
 +  drmModeAtomicReq *r = drmModeAtomicAlloc();
@@ -1498,7 +1522,9 @@ index 0000000..067d3c2
 +  const Quadro *q = novo ? &K.prox : &K.tela;
 +  int mostra = K.ligado && q->fb && K.dw > 0 && K.dh > 0;
 +  if (!r) return -ENOMEM;
-+  if (fbUi) drmModeAtomicAddProperty(r, K.primario, K.pFb, fbUi);
++  if (mostra && !K.visivel && !K.uiFora) religarUi(fbUi, q);
++  if (fbUi || K.uiFora) drmModeAtomicAddProperty(r, K.primario, K.pFb, fbUi ? fbUi : K.uiFora);
++  if (K.uiFora) drmModeAtomicAddProperty(r, K.primario, K.pCrtc, K.crtc);
 +  if (mostra) porQuadro(r, q);
 +  else if (K.visivel) {
 +    drmModeAtomicAddProperty(r, K.plano, K.vFb, 0);
@@ -1514,6 +1540,7 @@ index 0000000..067d3c2
 +    return e;
 +  }
 +  K.mudou = 0;
++  K.uiFora = 0;
 +  K.visivel = mostra;
 +  if (novo) {
 +    // O que estava na tela so sai dela neste vblank: fica em `velho` ate a
@@ -1540,7 +1567,7 @@ index 0000000..067d3c2
 +  if (K.visivel && agoraMs() - K.flip > 40) glFinish();
 +  pthread_mutex_lock(&K.m);
 +  K.flipAntes = K.flip; K.flip = agoraMs();
-+  if (K.pronto && fd == K.fd && crtc == K.crtc && (K.prox.fb || K.mudou))
++  if (K.pronto && fd == K.fd && crtc == K.crtc && (K.prox.fb || K.mudou || K.uiFora))
 +    e = trocar(fb, DRM_MODE_PAGE_FLIP_EVENT | DRM_MODE_ATOMIC_NONBLOCK, user);
 +  if (e) e = real(fd, crtc, fb, flags & ~(uint32_t)DRM_MODE_PAGE_FLIP_ASYNC, user);
 +  pthread_mutex_unlock(&K.m);

@@ -30,7 +30,7 @@ Freedoom e os jogos livres.
 | `atari2600/` | Atari 2600 | `.a26 .bin .zip` | Stella |
 | `arcade/` | Fliperama (FBNeo) | `.zip .7z` | FBNeo |
 | `mame/` | Fliperama (MAME 2003, romsets 0.78) | `.zip` | MAME 2003 / 2003-Plus |
-| `doom/` | Doom | `.wad` | dsda-doom |
+| `doom/` | Doom, Heretic, Hexen e [fases extras](05-jogos-nativos.md) | `.wad` | dsda-doom |
 | `bios/` | BIOS (não aparece no menu) | | |
 | `nativos/` | dados de jogos nativos (Quake, Cave Story) | | |
 

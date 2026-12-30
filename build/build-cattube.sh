@@ -13,7 +13,7 @@
 # que isso. O app só oferece essa e as menores (sem "Melhor"), e uma configuração salva acima dela vira 1080p.
 # H.264 a 60 quadros/s até CATTUBE_AVC60_HEIGHT (padrão 1080), com o player do build-mpv.sh; o YouTube.sh baixa no Wi-Fi.
 . "$(dirname "$0")/common.sh"
-COMMIT=3f2ba41db162b0249bd183c75656ccd04e4f9e92
+COMMIT=c3cb6af4eeb3a63e5f9b039983f4bcb5a725c321
 SRC="$WORK/src/Loveseat-app"
 DEST=/opt/btv9/cattube
 MARCA="$(cd "$HERE/.." && pwd)/local/cattube"

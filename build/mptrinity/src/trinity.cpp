@@ -1,4 +1,4 @@
-// O que o Trinity (src/launcher.cpp, updater.cpp e update_page.cpp de lá) faz na tela inicial original: achar as ROMs dos
+// O que o Trinity (src/launcher.cpp, updater.cpp e as páginas de lá) faz na tela inicial original: achar as ROMs dos
 // três jogos. Aqui não há tela inicial nem atualização pela internet; o resto é só para o programa ligar.
 #include <cstdio>
 #include <cstdlib>
@@ -73,6 +73,12 @@ namespace updater {
     void end() {}
 }
 
-void combined_launcher_options(recompui::GameOptionsMenu*, const recomp::GameEntry&) { combined_online_init(); }
+void combined_launcher_options(recompui::LauncherMenu*, recompui::GameOptionsMenu*, const recomp::GameEntry&) { combined_online_init(); }
 void combined_launcher_version(recompui::LauncherMenu*) {}
 void combined_launcher_update() {}
+
+// As páginas de opções da tela inicial; os valores continuam nos .json (ui.cpp)
+void combined_create_controls_tab() {}
+void combined_create_options_tab() {}
+void combined_hide_option_tabs() {}
+void combined_create_install_tab() {}

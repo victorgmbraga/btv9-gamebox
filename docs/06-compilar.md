@@ -31,9 +31,15 @@ export BTV9_WORK=~/btv9-work             # opcional: onde ficam fontes e compila
 | `build/build-lighthouse.sh [--deploy]` | Banjo-Kazooie (Lighthouse `9ad3b27` + patch GL 2.1, `-mcpu=cortex-a53`) |
 | `build/build-re3.sh PASTA [--deploy]` | re3, a partir da sua pasta dele (o script não baixa), em `/opt/btv9/re3`; `--rollback` volta |
 | `build/build-revc.sh PASTA [--deploy]` | reVC, do mesmo jeito, em `/opt/btv9/revc`; `--rollback` volta |
-| `build/build-nuworld.sh [--deploy]` | protótipo do Crash: The Wrath of Cortex (NuWorld) em `/opt/btv9/nuworld`; baixa o ramo [`btv9-gl21`](https://github.com/victorgmbraga/crashwoc-nuworld-wasm/tree/btv9-gl21) para `work/src/nuworld` se ele não estiver lá |
+| `build/build-gta2.sh [--deploy]` | GTA 2 (gta2_re) em `/opt/btv9/gta2` (ver [05-jogos-nativos.md](05-jogos-nativos.md#gta-2)) |
+| `build/build-openlara.sh [--deploy]` | OpenLara (Tomb Raider 1, 2 e 3) em `/opt/btv9/openlara` (ver [05-jogos-nativos.md](05-jogos-nativos.md#tomb-raider-openlara)) |
+| `build/build-nuworld.sh [--deploy]` | protótipo do Crash: The Wrath of Cortex (NuWorld) em `/opt/btv9/nuworld`, do [fork](https://github.com/victorgmbraga/crashwoc-nuworld-wasm) com o renderizador da Mali-450 |
 | `build/build-vitau2.sh [--deploy\|--mapas PASTA]` | VitaU2 (Need for Speed Underground 2) em `/opt/btv9/nfsu2`; `--mapas` prepara os mapas da sua cópia do jogo (ver [05-jogos-nativos.md](05-jogos-nativos.md#need-for-speed-underground-2-vitau2)) |
 | `build/build-mptrinity.sh PASTA [--deploy]` | Mario Party 1, 2 e 3 num programa só (mario-party-trinity-recomp), a partir da pasta das suas ROMs, em `/opt/btv9/mptrinity` (ver [05-jogos-nativos.md](05-jogos-nativos.md#mario-party-1-2-e-3-trinity)) |
+| `build/build-cattube.sh [--deploy]` | app de YouTube (Loveseat) em `/opt/btv9/cattube` (ver [08-kodi.md](08-kodi.md#youtube-sem-o-kodi-loveseat)) |
+| `build/build-mpv.sh [--deploy\|--rollback]` | player do app de YouTube, com o decodificador do S905X sem cópia de quadros, em `/opt/btv9/mpv` |
+| `build/build-kodi.sh [--deploy\|--rollback]` | Kodi 21.2 com ajustes para este aparelho, em `/opt/btv9/kodi` (ver [08-kodi.md](08-kodi.md)) |
+| `build/build-meson-vdec.sh [--deploy]` | módulo do decodificador de vídeo corrigido, só para o kernel fixado no script (ver [10-kernel.md](10-kernel.md)) |
 | `build/build-nuvio.sh [--deploy\|--rollback]` | Nuvio (filmes e séries com complementos do Stremio) em `/opt/btv9/nuvio`, com libmpv e libavcodec próprias (ver [11-nuvio.md](11-nuvio.md)) |
 | `build/build-mupen64plus.sh [--deploy]` | Nintendo 64: mupen64plus 2.6.0 em `/opt/btv9/mupen64plus` (recompilador ARM64, vídeo Rice GLES2 + patch 4:3, RSP HLE, sem Vulkan) |
 

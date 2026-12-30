@@ -22,8 +22,9 @@ function(btv9_finish)
     get_target_property(srcs ${jogo} SOURCES)
     list(FILTER srcs EXCLUDE REGEX "/mario-party-engine/src/launcher_background\\.cpp$|/netplay/room_overlay\\.cpp$|/netplay/menu\\.cpp$")
     if (COMBINED_SOURCE_DIR)
-        # Tela inicial e atualizações do Trinity: em src/trinity.cpp
-        list(FILTER srcs EXCLUDE REGEX "/\\.\\./src/(launcher|update_page|updater)\\.cpp$")
+        # Tela inicial (com as páginas e as imagens dela) e atualizações do Trinity: em src/trinity.cpp
+        list(FILTER srcs EXCLUDE REGEX "/\\.\\./src/(launcher|update_page|updater|village|controls_page|game_options|install_page)\\.cpp$")
+        list(FILTER srcs EXCLUDE REGEX "/(village|village_sky|village_signs|controller_settings|game_options|install_mods)_bytes\\.[ch]$")
         list(APPEND srcs "${BTV9_DIR}/src/trinity.cpp")
         set_source_files_properties("${BTV9_DIR}/src/trinity.cpp" PROPERTIES
             INCLUDE_DIRECTORIES "${COMBINED_SOURCE_DIR}/src;${CMAKE_SOURCE_DIR}/lib/rt64/src/contrib")

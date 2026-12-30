@@ -2,11 +2,18 @@
 # PROTÓTIPO: compila o NuWorld (Crash Bandicoot: The Wrath of Cortex) com o renderizador OpenGL 2.1 da Mali-450.
 #   ./build-nuworld.sh             só compila
 #   ./build-nuworld.sh --deploy    compila e copia para /opt/btv9/nuworld/NuWorld (BTV9_HOST); guarda o anterior em NuWorld.prev
-# Fonte: work/src/nuworld, do ramo btv9-gl21 do fork (baixado se faltar). Os dados do jogo saem da ISO do dono, com
+# Fonte: work/src/nuworld, do fork, no commit abaixo (versão 0.12.0 com o renderizador). Os dados do jogo saem da ISO do dono, com
 #   NuWorld --import, e nunca vão para o repositório.
 . "$(dirname "$0")/common.sh"
+COMMIT=25121ef1a8aa14778702ff1c0249d73a4f82b2df
 SRC="$WORK/src/nuworld"
-[ -d "$SRC" ] || git clone --recurse-submodules -b btv9-gl21 https://github.com/victorgmbraga/crashwoc-nuworld-wasm.git "$SRC"
+[ -d "$SRC" ] || git clone https://github.com/victorgmbraga/crashwoc-nuworld-wasm.git "$SRC"
+if [ "$(git -C "$SRC" rev-parse HEAD)" != "$COMMIT" ]; then
+  git -C "$SRC" cat-file -e "$COMMIT^{commit}" 2>/dev/null ||
+    git -C "$SRC" fetch -q https://github.com/victorgmbraga/crashwoc-nuworld-wasm.git "$COMMIT"
+  git -C "$SRC" checkout -q --detach "$COMMIT"
+fi
+git -C "$SRC" submodule update -q --init --recursive
 need_docker
 docker image inspect btv9-nuworld >/dev/null 2>&1 ||
   docker build --platform linux/arm64 -t btv9-nuworld -f "$HERE/docker/nuworld.Dockerfile" "$HERE/docker"

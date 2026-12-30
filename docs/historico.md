@@ -606,3 +606,23 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   sozinho e tira fotos. Os minijogos do próprio Mario Party 3 só começam se a cena for pedida com o parâmetro `0x14`.
 - **ROM do Mario Party 3:** o jogo regravava uma cópia de 32 MB a cada abertura. O lançador põe um atalho no lugar.
 - **Controle virtual em teste:** se o teste acaba antes do roteiro, o controle continua apertando botões no menu. Encerre os dois juntos.
+
+## 2026-12-30 — Atualização geral e pacotes sem uso
+
+- **Atualizados:** Loveseat 1.2.1, Mario Party Trinity 0.2.30 e NuWorld 0.12.0. O Debian já estava quase em dia. Nuvio, OpenLara, VitaU2,
+  GTA 2, Super Mario 64 e NXEngine não tinham novidade; o player do YouTube, a Mesa e a SDL2 próprias seguem as versões do Debian 13.
+- **Trinity:** a versão nova trocou a tela inicial por cinco telas próprias em RmlUi, que a camada do BTV9 deixa de fora. Mesmo ritmo de
+  quadros da anterior em dois minijogos e num tabuleiro. O `build-mptrinity.sh` não atualizava os subprojetos ao trocar de
+  versão, porque os patches da montagem ficam dentro deles; agora eles voltam ao original antes.
+- **NuWorld:** o renderizador da Mali-450 já está no `main` do fork, junto com a 0.12.0 do projeto original. O script passou a usar um
+  commit fixo de lá, e não mais o ramo `btv9-gl21`. Mesma velocidade da anterior em The Gauntlet e Jungle Rumble.
+- **Parados de propósito:** o Lighthouse, porque o commit em uso é mais novo que a última versão estável (1.2.2) e a versão em
+  desenvolvimento muda os arquivos extraídos do cartucho e o formato dos salvamentos; e o kernel, que só se troca com a TV e uma
+  mídia de resgate por perto ([10-kernel.md](10-kernel.md)).
+- **Pacotes:** saíram 96 (~300 MB), quase todos bibliotecas de um jogo já desinstalado. No Armbian do ophub todo pacote consta como
+  instalado à mão, então o `apt autoremove` não acha nada. O caminho foi marcar as bibliotecas como automáticas numa **cópia** do
+  `extended_states` e simular com `apt-get -s -o Dir::State::extended_states=CÓPIA autoremove`, mantendo as que os programas de
+  `/opt` pedem (`objdump -p`). A Noto Extra (334 MB) fica: é dependência do `retroarch-assets`.
+- **`apt-file`:** fazia cada `apt update` baixar o índice de arquivos do Debian inteiro. Sem ele, as listas caíram de 124 para 65 MB.
+- **`doom.sh`:** o do aparelho já abria fases extras sobre o jogo de base certo, e o do repositório não: rodar o instalador
+  desfaria isso. Agora são o mesmo arquivo.

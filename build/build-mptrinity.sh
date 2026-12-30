@@ -9,7 +9,7 @@
 # ES 2, que usa o plugin glide64mk2 do mupen64plus. Guia: docs/05-jogos-nativos.md
 # Licença: o Mario Party Trinity é GPL-3.0, e build/mptrinity/ também (o resto do repositório é MIT).
 . "$(dirname "$0")/common.sh"
-TRINITY=9044b271976fc5104dbe93ce210a0b92ebe73dc3        # v0.2.23
+TRINITY=ecd7720b9987e9c97d9a7115b7cd9c449773099a        # v0.2.30
 GLIDE64=8eef889c106c24322c4fa4b681b0a91858549846
 M64P=b0d68c20f49b8f833afa21450e0e8874c87c13c4            # mupen64plus-core: só os cabeçalhos dos plugins
 SRC="$WORK/src/mptrinity"
@@ -25,10 +25,12 @@ baixa() {  # pasta endereço commit
   git -C "$1" checkout -q --detach FETCH_HEAD
 }
 baixa "$SRC" https://github.com/n64hub/mario-party-trinity-recomp.git "$TRINITY"
-if [ ! -f "$SRC/.btv9-pronto" ]; then
-  # ~3 GB; de novo se a rede cair no meio
+if [ "$(cat "$SRC/.btv9-pronto" 2>/dev/null)" != "$TRINITY" ]; then
+  # A montagem aplica patches dentro dos subprojetos: ao trocar de versão eles voltam ao original (as ROMs ficam)
+  git -C "$SRC" submodule foreach -q --recursive 'git reset -q --hard && git clean -qfd'
+  # ~3 GB na primeira vez; de novo se a rede cair no meio
   for i in 1 2 3 4; do git -C "$SRC" submodule update -q --init --recursive --depth 1 --jobs 4 && break; [ $i -lt 4 ] || exit 1; done
-  touch "$SRC/.btv9-pronto"
+  echo "$TRINITY" > "$SRC/.btv9-pronto"
 fi
 baixa "$WORK/src/mupen64plus-core-api" https://github.com/mupen64plus/mupen64plus-core.git "$M64P"
 baixa "$GLI" https://github.com/mupen64plus/mupen64plus-video-glide64mk2.git "$GLIDE64"

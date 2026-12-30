@@ -214,4 +214,5 @@ compilar. Sem eles, o app compila com o nome e a marca do CatTube.
 - **Avançar 10 s às vezes não anda:** o player faz seeks por keyframe, e dentro do trecho já baixado o mpv pode voltar
   ao keyframe anterior ao destino (medido: um +10 s ficou no lugar e o seguinte andou 12 s). Vale para a seta → do
   remoto e do controle; os saltos de 30 e 90 s e os recuos funcionam.
-- **Falha ocasional:** o YouTube às vezes recusa o endereço do vídeo (HTTP 403). Abrir o vídeo de novo costuma resolver.
+- **Falha ocasional:** o YouTube às vezes recusa o endereço do vídeo (HTTP 403). Abrir o vídeo de novo costuma resolver. O app mostra
+  o motivo na tela e, se a falha foi ao trocar a qualidade, recarrega o vídeo uma vez, do mesmo ponto.

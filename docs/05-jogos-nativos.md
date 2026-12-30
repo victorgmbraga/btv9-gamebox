@@ -21,6 +21,10 @@ da linha do jogo ou escreva uma. O instalador só deixa os que estão instalados
 | **re3** | re3 (OpenGL ES 2) | **sua cópia do jogo** (PC) | 30 fps em 640x360 |
 | **reVC** | reVC (OpenGL ES 2) | **sua cópia do jogo** (PC) | 30 fps em 640x360 |
 
+**Fases extras do Doom:** um pacote de fases (`.wad`) copiado para `doom/` abre sobre o jogo de base certo, que precisa estar na mesma
+pasta. O `doom.sh` tem a lista dos que não são para o Doom II (SIGIL, REKKR, Chex Quest, Blasphemer e outros); sem os WADs
+comerciais, a base é o Freedoom. No launcher, escreva um atalho para cada um.
+
 Quake no QuakeSpasm (OpenGL) dava 8–20 fps na Mali-450; por isso o TyrQuake em software.
 
 ## Super Mario 64 e Banjo-Kazooie (a partir do seu cartucho)
@@ -223,8 +227,8 @@ interpolados, 74% de um núcleo, 123 MB de RAM e 68 °C.
 ## Crash Bandicoot: The Wrath of Cortex (protótipo)
 
 O [NuWorld](https://github.com/denzi-gh/crashwoc-nuworld) é um port nativo da versão de PS2. Ele pede OpenGL mais novo que
-o da Mali-450; aqui roda com um renderizador OpenGL 2.1 feito para ela, no ramo
-[`btv9-gl21`](https://github.com/victorgmbraga/crashwoc-nuworld-wasm/tree/btv9-gl21) do fork.
+o da Mali-450; aqui roda com um renderizador OpenGL 2.1 feito para ela, que está no
+[fork](https://github.com/victorgmbraga/crashwoc-nuworld-wasm).
 
 ```bash
 build/build-nuworld.sh --deploy                        # compila e instala em /opt/btv9/nuworld

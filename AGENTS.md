@@ -21,7 +21,7 @@ Leia [README.md](README.md) e [docs/historico.md](docs/historico.md) antes de al
   EmulationStation continua como padrão do instalador e como reserva no aparelho.
 - **Visual pixel art nítido nos jogos:** use ampliação inteira com filtro `nearest`/point; não propor suavização (`Scale2x`, `xBR`, bilinear) como padrão.
 - **CatTube em 1080p no aparelho:** 1080p60 com o player próprio (`build/build-mpv.sh`) e a rede pelo cabo. Pelo Wi-Fi, que a decodificação de 1080p60 derruba, vídeos de 60 fps ficam em 720p60 (`YouTube.sh`). A decimação para 30 fps vale só no `mpv` do Debian, usado quando falta o player próprio.
-- **Nuvio: interface e vídeo em 1080p, a interface a 60 quadros/s.** O vídeo vai num plano da tela atrás da interface (`build/build-nuvio.sh`, `docs/11-nuvio.md`). O custo é por pixel: um efeito novo em tela cheia precisa ir para a malha (`gfx.c`), senão a interface cai a 30.
+- **Nuvio: interface e vídeo em 1080p, a interface a 60 quadros/s.** O vídeo vai num plano da tela atrás da interface (`build/build-nuvio.sh`, `docs/11-nuvio.md`). O custo é por pixel: um efeito novo em tela cheia precisa ir para a malha (`gfx.c`), senão a interface cai a 30. Durante o filme ela sai da tela quando está vazia e fica em 720p quando há legenda ou controles, de propósito: em 1080p tira Wi-Fi do vídeo.
 - **Kodi:** evitar comentários XML nos arquivos de configuração/skin (podem derrubar o Kodi ao abrir).
 
 ## Fluxo de trabalho

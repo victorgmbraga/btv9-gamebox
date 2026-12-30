@@ -59,6 +59,9 @@ O app fala direto com o serviço. A chave fica em `~/.local/share/nuvio/debrid.t
 - Exemplo com o Torrentio: `https://torrentio.strem.fun/language=portuguese%7Cqualityfilter=4k,threed,scr,cam/manifest.json`. O
   filtro tira o 4K e o 3D, que este aparelho não toca.
 - Segurar OK em **Reproduzir** abre a lista de fontes, com filtro por idioma do áudio.
+- Com um **Tamanho máximo** escolhido nos Ajustes, a escolha automática também evita fontes acima de 7 Mbit/s (~3 GB por hora),
+  que travam no Wi-Fi. Se todas passam disso, toca a mais leve. Com o cabo de rede ligado, ou quando o app não sabe a duração,
+  vale só o tamanho.
 
 O que está disponível em cada complemento e o direito de assistir são responsabilidade de quem configura.
 
@@ -108,6 +111,15 @@ Na rolagem, na série e ao saltar no vídeo (55–58), quem segura é a CPU, nã
 
 Durante o vídeo, com o menu aberto por trás: CPU entre 35% e 60%, 160 a 210 MB para o app, mais de 260 MB livres e ~70 °C.
 
+Velocidade do Wi-Fi com um vídeo local 1080p24 tocando, mediana de trechos de 3 s alternados. A rede varia bastante (de 5 a 23
+Mbit/s no mesmo teste), então vale a diferença, não o número:
+
+| Interface durante o vídeo | Mbit/s |
+|---|---|
+| Em 1080p, a 60 quadros/s (como era) | 10,2 |
+| Em 720p (legenda ou controles) | 11–12 |
+| Fora da tela (nada por cima) | 13,1 |
+
 ## O que muda no código
 
 - **Interface em 1080p (no mesmo patch, `malha*` em `gfx.c`):** em tela cheia, cada instrução por pixel custa ~0,85 ms dos 16,7 ms
@@ -124,6 +136,10 @@ Durante o vídeo, com o menu aberto por trás: CPU entre 35% e 60%, 160 a 210 MB
   cor depois de uma troca de modo, e letras e botões ganham um "fantasma" só com o vídeo atrás. O kernel sabe corrigir, mas só ao
   religar o plano da interface, o que o SDL nunca faz. O app o religa no primeiro quadro de cada vídeo; o registro mostra
   `[kms] interface religada para o video: ok`. Fotos por `kmsgrab` não mostram o defeito: só olhando a TV.
+- **Interface fora da tela durante o filme (no mesmo patch):** o plano da interface lê 500 MB/s da memória mesmo vazio, e o Wi-Fi
+  do aparelho perde velocidade com a memória ocupada. Sem nada por cima do vídeo, o plano é desligado e o app para de desenhar.
+  Com uma legenda ou os controles, a interface volta em 720p, ampliada pelo chip, e com a tela parada é redesenhada 20 vezes por
+  segundo. Os menus seguem em 1080p. Para manter 1080p também no filme, exporte `NUVIO_FILME_1080=1` no `Nuvio.sh`.
 - **`mpv-0.40.0-libmpv-btv9.patch`:** a saída `vo=btv9`, que entrega cada quadro ao app na hora certa, sem passar pela GPU.
 - **`ffmpeg-7.1-filmes-btv9.patch`:** o driver do HEVC pede 16 quadros de saída (com menos, para no cabeçalho) e às vezes trava
   no fim do vídeo. O player desiste em 1 s e segue. Também corrige tempos negativos, comuns em MP4.

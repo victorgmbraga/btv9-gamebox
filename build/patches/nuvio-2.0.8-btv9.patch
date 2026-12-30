@@ -27,7 +27,7 @@ index 0f91c9e..6c3e58f 100644
    addons_lista_travar();
    nAddon = 0;
 diff --git a/src/app.c b/src/app.c
-index 5ce7e1b..7fc7996 100644
+index 5ce7e1b..7bdf9a0 100644
 --- a/src/app.c
 +++ b/src/app.c
 @@ -3728,6 +3728,11 @@ int app_iniciar(const char *dirArte) {
@@ -61,7 +61,17 @@ index 5ce7e1b..7fc7996 100644
      if (!registro_aberto() && !sintro_aberto() && !novidades_aberto() &&
          !novidades11_aberto() && !novidades12_aberto() && !novidades13_aberto() && !novidades131_aberto() && !novidades132_aberto() && !novidades133_aberto() && !novidades142_aberto() && !novidades148_aberto() && !novidades170_aberto() && !novidades180_aberto() && !novidades20_aberto() && !pipintro_aberto())
        atualizacao_mostrar_se_houver();
-@@ -7150,7 +7157,11 @@ static void desenharTelas(Uint32 agora) {
+@@ -6454,6 +6461,9 @@ void app_atualizar(float dt, Uint32 agora) {
+   guardarPosicaoFonteFalha();
+   registrarFonteVODTocando();
+   fitDuracaoMidia();
++#ifdef NV_BTV9
++  { extern void stream_fit_meta_quadro(void); stream_fit_meta_quadro(); }
++#endif
+   fitPassivaPermitir();
+   // Mesmo resolver/ranking da troca VOD. A trava de UMA vez mora no player;
+   // sem candidata, conserva o video e o aviso (o OK abre a folha existente).
+@@ -7150,7 +7160,11 @@ static void desenharTelas(Uint32 agora) {
  #ifdef NV_TOUCH_UI
      if (telefoneui_ativo()) { CAMADA_SE(central_aberta()); }
  #endif
@@ -129,7 +139,7 @@ index 5c0c6c8..2ee02be 100644
      nv_ambiente_forca = salva;
    }
 diff --git a/src/gfx.c b/src/gfx.c
-index 407c8c6..25139ce 100644
+index 407c8c6..10aa8c2 100644
 --- a/src/gfx.c
 +++ b/src/gfx.c
 @@ -9,6 +9,9 @@
@@ -142,12 +152,17 @@ index 407c8c6..25139ce 100644
  #include "corviva.h"
  #include "gpunivel.h"
  #include "ajustes.h"
-@@ -139,6 +142,31 @@ static double fillGpuArea(GfxRect r, const float sub[4]) {
+@@ -139,6 +142,36 @@ static double fillGpuArea(GfxRect r, const float sub[4]) {
    if (x1 <= x0 || y1 <= y0 || telaRealW <= 0 || telaRealH <= 0) return 0.0;
    return (double)(x1 - x0) * (double)(y1 - y0) / ((double)telaRealW * (double)telaRealH);
  }
 +#ifdef NV_BTV9
 +unsigned char gfx_malha[GFX_MALHA_L][GFX_MALHA_C];   // ver gfx.h
++unsigned gfx_assinatura;
++static void assinar(const void *p, size_t n) {
++  const unsigned *u = p;
++  for (n /= sizeof *u; n--; u++) gfx_assinatura = (gfx_assinatura ^ *u) * 16777619u;
++}
 +static int giroOn;
 +static void malhaMarcar(GfxRect r, const float sub[4], int valor) {
 +  float x0 = r.x + r.w * sub[0], x1 = r.x + r.w * sub[2], y0 = r.y + r.h * sub[1], y1 = r.y + r.h * sub[3];
@@ -174,7 +189,7 @@ index 407c8c6..25139ce 100644
  /* Pixels do alvo da tela por unidade de layout (1920 de largura): 1 em 1080p, 2 em 4K. */
  float gfx_px_por_unidade(void) { return (float)telaRealW / NV_TELA_W; }
  void gfx_tamanho_alvo(int w, int h) {
-@@ -404,6 +432,10 @@ static const char *FS_CABECA =
+@@ -404,6 +437,10 @@ static const char *FS_CABECA =
    // inteiro, entao todo fragmento toma o mesmo lado.
    "uniform float uLeve;\n"
    "uniform float uDither;\n"
@@ -185,7 +200,7 @@ index 407c8c6..25139ce 100644
    "vec4 nv_dither(vec3 c, float a){\n"
    "  if (uDither == 0.0) return vec4(c, a);\n"
    "  float n = ((uLeve > 0.5 ? nv_ruido_leve() : nv_ruido()) - 0.5) * (uDither / 255.0);\n"
-@@ -413,6 +445,7 @@ static const char *FS_CABECA =
+@@ -413,6 +450,7 @@ static const char *FS_CABECA =
    "  float ad = (a > 0.0 && a < 1.0) ? clamp(a + 2.0*n, 0.0, 1.0) : a;\n"
    "  return vec4(clamp(c + n / max(a, 0.004), 0.0, 1.0), ad);\n"
    "}\n"
@@ -193,7 +208,7 @@ index 407c8c6..25139ce 100644
    // uAlt = altura do rect em PIXELS DO ALVO. O SDF mede em fracao da altura,
    // entao 1 px la e 1/uAlt; e o que deixa a rampa da borda com 1 px em
    // qualquer tamanho (ver borda() em FS_SDF).
-@@ -1761,6 +1794,131 @@ static GLuint compila(GLenum tipo, const char *src) {
+@@ -1761,6 +1799,131 @@ static GLuint compila(GLenum tipo, const char *src) {
  // (o fragment shader mais pesado) so no primeiro desenho dele, porque numa
  // Mali-G52 sem cache o link de todos juntos segurava a tela preta por 12 s e
  // quem desligou o vidro (o padrao) nunca o desenha.
@@ -325,7 +340,7 @@ index 407c8c6..25139ce 100644
  static GLuint vsProg;
  static int progMontar(int m) {
    GLuint vs = vsProg;
-@@ -1769,6 +1927,16 @@ static int progMontar(int m) {
+@@ -1769,6 +1932,16 @@ static int progMontar(int m) {
             FS_CABECA, m == GFX_CARD_HERO ? "#define HERO_CARD\n" : "",
             PRECISA[m].sdf ? FS_SDF : "", PRECISA[m].cover ? FS_COVER : "",
             FS_CORPO[m == GFX_CARD_HERO ? GFX_CARD : m]);
@@ -342,7 +357,7 @@ index 407c8c6..25139ce 100644
    GLuint p = glCreateProgram();
    glAttachShader(p, vs);
    glAttachShader(p, compila(GL_FRAGMENT_SHADER, fonte));
-@@ -1874,6 +2042,9 @@ int gfx_iniciar(void) {
+@@ -1874,6 +2047,9 @@ int gfx_iniciar(void) {
      glGenBuffers(1, &vbo);
      glBindBuffer(GL_ARRAY_BUFFER, vbo);
      glBufferData(GL_ARRAY_BUFFER, sizeof quad, quad, GL_STATIC_DRAW);
@@ -352,7 +367,7 @@ index 407c8c6..25139ce 100644
      glEnableVertexAttribArray(0);
      glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, (const void *)0);
    }
-@@ -1927,6 +2098,11 @@ void gfx_tex_esquecer(GLuint tex) {
+@@ -1927,6 +2103,11 @@ void gfx_tex_esquecer(GLuint tex) {
    if (tex) vidroEsquecerFonte(tex);
  }
  
@@ -364,7 +379,7 @@ index 407c8c6..25139ce 100644
  int    gfx_n_rect = 0, gfx_n_prog = 0, gfx_n_bind = 0, gfx_n_outros = 0;
  double gfx_ms_rect = 0.0, gfx_ms_outros = 0.0;
  // PREENCHIMENTO SUBMETIDO no quadro, em telas cheias (1920x1080 = 1,0).
-@@ -2290,9 +2466,19 @@ static void vidroFuro(GfxRect r) {
+@@ -2290,9 +2471,20 @@ static void vidroFuro(GfxRect r) {
    f = vidroFuros[vidroNFuros++];
    f[0] = r.x; f[1] = r.y; f[2] = r.x + r.w; f[3] = r.y + r.h;
  }
@@ -379,12 +394,13 @@ index 407c8c6..25139ce 100644
  void gfx_novo_quadro(void) {
    gfx_quadro_n++;
 +#ifdef NV_BTV9
++  gfx_assinatura = 2166136261u;
 +  memset(gfx_malha, GFX_MALHA_COPIA, sizeof gfx_malha);   // o clear do quadro e opaco
 +#endif
    gfx_n_rect = gfx_n_prog = gfx_n_bind = gfx_n_outros = 0;
    gfx_ms_rect = gfx_ms_outros = 0.0;
    gfx_fill = 0.0; gfx_fill_vis = 0.0; gfx_n_cheio = 0; gfx_n_cheio_mistura = 0;
-@@ -2452,6 +2638,535 @@ void gfx_rect_furos(GfxRect r, GLuint tex, GfxModo modo, float foco,
+@@ -2452,6 +2644,535 @@ void gfx_rect_furos(GfxRect r, GLuint tex, GfxModo modo, float foco,
    memcpy(subAtual, saved, sizeof saved);
  }
  
@@ -920,7 +936,7 @@ index 407c8c6..25139ce 100644
  void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
                float parx, float pary, float raio,
                float cr, float cg, float cb, float ca) {
-@@ -2636,6 +3351,11 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
+@@ -2636,6 +3357,14 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
    (void)gfxFreqMs;
  #ifdef NV_PERF_FINO
    Uint64 t0 = SDL_GetPerformanceCounter();
@@ -929,10 +945,13 @@ index 407c8c6..25139ce 100644
 +  // Preto multiplicado pelo alfa continua preto: veus e barras so se copiam.
 +  malhaMarcar(r, subAtual, (modo == GFX_COR || modo == GFX_VEU_CSS) && cr == 0.0f && cg == 0.0f && cb == 0.0f
 +                           ? GFX_MALHA_COPIA : GFX_MALHA_RETO);
++  { float v[] = { r.x, r.y, r.w, r.h, subAtual[0], subAtual[1], subAtual[2], subAtual[3], (float)tex, (float)modo,
++                  foco, parx, pary, raio, cr, cg, cb, ca * gfx_opacidade_grupo };
++    assinar(v, sizeof v); }
  #endif
    gfx_n_rect++;
    vidroDesenho(r, tex, modo, foco, parx, pary, raio, cr, cg, cb, ca);
-@@ -2663,6 +3383,9 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
+@@ -2663,6 +3392,9 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
        if (!comAmb && !opaco && !clearCor && glIsEnabled(GL_BLEND)) gfx_n_cheio_mistura++;
  #endif
      } }
@@ -942,7 +961,7 @@ index 407c8c6..25139ce 100644
    if (clearCor) {
      GFX_OUTRO_INI();
      glClearColor(cr, cg, cb, 1.0f);
-@@ -2676,6 +3399,32 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
+@@ -2676,6 +3408,32 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
      gfx_fill_gpu += ag;
      if (blendLigado && !comAmb && !opaco) gfx_fill_gpu_mist += ag;
    }
@@ -975,7 +994,7 @@ index 407c8c6..25139ce 100644
    Programa *P = &progs[modo];
    if (progAtual != (int)modo) { glUseProgram(P->prog); progAtual = (int)modo; gfx_n_prog++; }
    // Uniform que o shader do modo nao declara volta como -1 do link; passar -1
-@@ -2706,7 +3455,13 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
+@@ -2706,7 +3464,13 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
    // os mesmos veus: nenhum outro GFX_CARD do card (miniatura) ganha veu.
    if (P->veu >= 0) {
      static const float zero[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
@@ -989,7 +1008,7 @@ index 407c8c6..25139ce 100644
    }
    if (P->desl >= 0)   glUniform1f(P->desl, gfx_desliza_atual);
    // So os tres modos de rampa declaram uFundo: e uma chamada por destaque ou
-@@ -2806,7 +3561,19 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
+@@ -2806,7 +3570,19 @@ void gfx_rect(GfxRect r, GLuint tex, GfxModo modo, float foco,
        perftv_blur += modo == GFX_BLUR;
        perftv_glass += modo == GFX_VIDRO;
      }
@@ -1009,7 +1028,7 @@ index 407c8c6..25139ce 100644
      if (semMistura) glEnable(GL_BLEND); }
    if (comAmb || veuAmb) {
      // Solta a luz da unidade 1: ela volta a ser ALVO em gfx_ambiente_preparar,
-@@ -3929,13 +4696,6 @@ static GLuint vidroFonte(GfxRect r) {
+@@ -3929,13 +4705,6 @@ static GLuint vidroFonte(GfxRect r) {
    return *tex;
  }
  
@@ -1023,7 +1042,7 @@ index 407c8c6..25139ce 100644
  static void vidroAplicar(Programa *P, GfxRect r) {
    const GLint *u = P->vid;
    float sx = miniAtiva ? miniEsc : (float)telaW / NV_TELA_W;
-@@ -4514,6 +5274,9 @@ void gfx_furo(GfxRect r) {
+@@ -4514,6 +5283,9 @@ void gfx_furo(GfxRect r) {
    if (dinPendente) { if (cheia) dinPendente = 0; else dinDescarregar(); }
    if (ambPendente) { if (cheia) ambPendente = 0; else gfx_ambiente_descarregar(); }
    ambIntacta = 0;
@@ -1033,7 +1052,7 @@ index 407c8c6..25139ce 100644
    gfx_n_rect++;
    vidroDesenho(r, 0, GFX_COR, 0, 0, 0, -1.0f, 0, 0, 0, 0);
    vidroFuro(r);
-@@ -4526,6 +5289,14 @@ void gfx_furo(GfxRect r) {
+@@ -4526,6 +5298,14 @@ void gfx_furo(GfxRect r) {
    y0 = (int)floorf((NV_TELA_H - (r.y + r.h)) * ey + 0.5f);
    y1 = (int)floorf((NV_TELA_H - r.y) * ey + 0.5f);
    if (x1 <= x0 || y1 <= y0) return;
@@ -1048,7 +1067,7 @@ index 407c8c6..25139ce 100644
    GFX_OUTRO_INI();
    glEnable(GL_SCISSOR_TEST);
    glScissor(x0, y0, x1 - x0, y1 - y0);
-@@ -4562,8 +5333,10 @@ void gfx_furo_raio_veu(GfxRect r, float raio, float veu, float rolada, float exp
+@@ -4562,8 +5342,10 @@ void gfx_furo_raio_veu(GfxRect r, float raio, float veu, float rolada, float exp
    if (escAtiva != 1.0f) { t.x *= escAtiva; t.y *= escAtiva; t.w *= escAtiva; t.h *= escAtiva; }
    vidroFuro(t);
    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ZERO, GL_ONE, GL_ZERO);
@@ -1059,7 +1078,7 @@ index 407c8c6..25139ce 100644
  }
  
  // FURO PARCIAL: multiplica cor e alfa do retangulo por 1 - a (a = 1 e o
-@@ -4582,8 +5355,10 @@ void gfx_furo_alfa(GfxRect r, float a) {
+@@ -4582,8 +5364,10 @@ void gfx_furo_alfa(GfxRect r, float a) {
    if (escAtiva != 1.0f) { t.x *= escAtiva; t.y *= escAtiva; t.w *= escAtiva; t.h *= escAtiva; }
    vidroFuro(t);
    glBlendFuncSeparate(GL_ZERO, GL_SRC_ALPHA, GL_ZERO, GL_SRC_ALPHA);
@@ -1070,7 +1089,7 @@ index 407c8c6..25139ce 100644
  }
  
  // Multiplica TUDO o que ja foi desenhado neste quadro (cor e alfa, que e
-@@ -4594,10 +5369,12 @@ void gfx_dissolver_tela(float a) {
+@@ -4594,10 +5378,12 @@ void gfx_dissolver_tela(float a) {
    if (a >= 0.999f) return;
    if (a < 0.0f) a = 0.0f;
    glBlendFuncSeparate(GL_ZERO, GL_SRC_ALPHA, GL_ZERO, GL_SRC_ALPHA);
@@ -1083,7 +1102,7 @@ index 407c8c6..25139ce 100644
  }
  
  void gfx_esqueleto(GfxRect r, float raio, float cr, float cg, float cb, float ca) {
-@@ -5191,8 +5968,10 @@ void gfx_mini_desenhar(const GfxMini *m, GfxRect r, float raioPx, float a) {
+@@ -5191,8 +5977,10 @@ void gfx_mini_desenhar(const GfxMini *m, GfxRect r, float raioPx, float a) {
  void gfx_mini_esvanecer(GfxRect r, float alfa) {
    if (!miniAtiva) return;
    glBlendFuncSeparate(GL_ZERO, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
@@ -1095,10 +1114,10 @@ index 407c8c6..25139ce 100644
  void gfx_mini_liberar(GfxMini *m) {
    if (m->fbo) glDeleteFramebuffers(1, &m->fbo);
 diff --git a/src/gfx.h b/src/gfx.h
-index 00bc2e6..40e001b 100644
+index 00bc2e6..6e38b4e 100644
 --- a/src/gfx.h
 +++ b/src/gfx.h
-@@ -520,6 +520,17 @@ void gfx_encerrar(void);
+@@ -520,6 +520,18 @@ void gfx_encerrar(void);
  // repetidos. Quem binda ou destroi textura POR FORA dele precisa avisar:
  // passe o nome destruido, ou 0 para "esqueca tudo" (apos um upload).
  void gfx_tex_esquecer(GLuint tex);
@@ -1113,11 +1132,12 @@ index 00bc2e6..40e001b 100644
 +  GFX_MALHA_RETO     // borda ou veu claro sobre o video
 +};
 +extern unsigned char gfx_malha[GFX_MALHA_L][GFX_MALHA_C];
++extern unsigned gfx_assinatura;   // resumo do que o quadro desenhou: igual a do anterior = tela parada
  
  // Desenha um retangulo. `foco` 0..1 controla especular/sombra; `parx/pary`
  // so deslocam a luz; a arte nunca e cortada nem deslocada (#176); `raio` em fracao do menor lado.
 diff --git a/src/gpunivel.c b/src/gpunivel.c
-index e986d9a..403d0f4 100644
+index e986d9a..04db300 100644
 --- a/src/gpunivel.c
 +++ b/src/gpunivel.c
 @@ -11,6 +11,9 @@
@@ -1139,7 +1159,7 @@ index e986d9a..403d0f4 100644
    ptv_definir_gpu_utgard(ptv_gpu_utgard(renderer));   // #286: mip na CPU e heroi de 960
  #endif
    chave = djb2(tizen, djb2(modelo, djb2(versaoGl, djb2(renderer, 5381))));
-@@ -551,8 +554,143 @@ static int intPreparar(void) {
+@@ -551,8 +554,171 @@ static int intPreparar(void) {
    return 1;
  }
  
@@ -1154,6 +1174,8 @@ index e986d9a..403d0f4 100644
 +// separado e traria o preto do vazio de volta. Conferido na TV em 27/12/2026.
 +static GLuint retoFbo, retoTex, retoProg, copiaProg;
 +static int retoLigado, retoFalhou, quadroNu;
++static int retoW, retoH;   // tamanho do desenho com video por baixo
++static int noPlayer, reduzida, quadroVazio, quadroCru;
 +static const char *RETO_VS =
 +  "attribute vec2 aPos;\n"
 +  "uniform vec2 uPx;\n"
@@ -1204,17 +1226,18 @@ index e986d9a..403d0f4 100644
 +  if (!ok) { glDeleteProgram(p); return 0; }
 +  glUseProgram(p);
 +  glUniform1i(glGetUniformLocation(p, "uTex"), 0);
-+  glUniform2f(glGetUniformLocation(p, "uPx"), 1.0f / telaW, 1.0f / telaH);
++  glUniform2f(glGetUniformLocation(p, "uPx"), 1.0f / retoW, 1.0f / retoH);
 +  gfx_prog_esquecer();
 +  return p;
 +}
 +
 +static int retoPreparar(void) {
 +  if (retoFbo) return 1;
++  retoW = reduzida ? 1280 : telaW; retoH = reduzida ? 720 : telaH;
 +  if (retoFalhou) return 0;
 +  if (!retoProg) retoProg = retoMontar(RETO_FS);
 +  if (!copiaProg) copiaProg = retoMontar(COPIA_FS);
-+  if (!retoProg || !copiaProg || alvoCriar(&retoFbo, &retoTex, telaW, telaH) != GL_FRAMEBUFFER_COMPLETE) {
++  if (!retoProg || !copiaProg || alvoCriar(&retoFbo, &retoTex, retoW, retoH) != GL_FRAMEBUFFER_COMPLETE) {
 +    printf("[gpu-nivel] alfa reto indisponivel: bordas escuras sobre o video\n"); fflush(stdout);
 +    retoFalhou = 1;
 +    return 0;
@@ -1222,15 +1245,38 @@ index e986d9a..403d0f4 100644
 +  return 1;
 +}
 +
++// INTERFACE EM 720p DURANTE O FILME. Desenhar e mostrar 1080p por cima do video
++// ocupa a memoria a ponto de derrubar o Wi-Fi a metade, e o filme para. O
++// quadro vai para um canto da janela e o controlador de video o amplia.
++static void reduzir(int sim) {
++  if (sim == reduzida) return;
++  if (sim && !kmsvideo_tamanho_ui(1280, 720)) return;
++  if (!sim) kmsvideo_tamanho_ui(0, 0);
++  reduzida = sim;
++  alvoApagar(&retoFbo, &retoTex);
++  if (retoProg) { glDeleteProgram(retoProg); retoProg = 0; gfx_prog_esquecer(); }   // uPx
++  glViewport(0, 0, sim ? 1280 : telaW, sim ? 720 : telaH);
++  gfx_tamanho_alvo(sim ? 1280 : telaW, sim ? 720 : telaH);
++}
++
++void gpun_btv9_player(int aberto) { noPlayer = aberto; }
++
++// 0 = quadro a mostrar; 1 = vazio, so o video; 2 = saiu com o alfa por corrigir
++// (o primeiro depois de um vazio): melhor mostrar o proximo.
++int gpun_btv9_quadro(void) { return quadroVazio ? 1 : quadroCru ? 2 : 0; }
++
 +static int retoInicio(void) {
++  static int cheia = -1;
 +  retoLigado = 0;
++  if (cheia < 0) cheia = getenv("NUVIO_FILME_1080") != NULL;
++  reduzir(noPlayer && kmsvideo_ativo() && telaH > 720 && !cheia);
 +  if (!kmsvideo_ativo()) { alvoApagar(&retoFbo, &retoTex); quadroNu = 0; return 0; }
 +  // Nada claro por cima do video no quadro anterior: segue direto na janela,
 +  // sem custo. A primeira legenda sai um quadro sem a correcao.
 +  if (quadroNu || !retoPreparar()) return 0;
 +  glBindFramebuffer(GL_FRAMEBUFFER, retoFbo);
-+  glViewport(0, 0, telaW, telaH);
-+  gfx_tamanho_alvo(telaW, telaH);
++  glViewport(0, 0, retoW, retoH);
++  gfx_tamanho_alvo(retoW, retoH);
 +  retoLigado = 1;
 +  return 1;
 +}
@@ -1238,10 +1284,12 @@ index e986d9a..403d0f4 100644
 +static void retoFim(void) {
 +  int l, c, l1, c1, v;
 +  quadroNu = !memchr(gfx_malha, GFX_MALHA_RETO, sizeof gfx_malha);
++  quadroVazio = quadroNu && kmsvideo_ativo() && !memchr(gfx_malha, GFX_MALHA_COPIA, sizeof gfx_malha);
++  quadroCru = !quadroNu && !retoLigado && !retoFalhou && kmsvideo_ativo();
 +  if (!retoLigado) return;
 +  retoLigado = 0;
 +  glBindFramebuffer(GL_FRAMEBUFFER, 0);
-+  glViewport(0, 0, telaW, telaH);
++  glViewport(0, 0, retoW, retoH);
 +  glDisable(GL_SCISSOR_TEST);
 +  glClearColor(0, 0, 0, 0); glClear(GL_COLOR_BUFFER_BIT);   // o vazio ja sai pronto daqui
 +  glDisable(GL_BLEND);
@@ -1261,9 +1309,9 @@ index e986d9a..403d0f4 100644
 +          if (k < c1) break;
 +        }
 +        for (int m = l; m < l1; m++) memset(&gfx_malha[m][c], GFX_MALHA_NADA, (size_t)(c1 - c));
-+        glScissor(telaW * c / GFX_MALHA_C, telaH - telaH * l1 / GFX_MALHA_L,
-+                  telaW * c1 / GFX_MALHA_C - telaW * c / GFX_MALHA_C,
-+                  telaH * l1 / GFX_MALHA_L - telaH * l / GFX_MALHA_L);
++        glScissor(retoW * c / GFX_MALHA_C, retoH - retoH * l1 / GFX_MALHA_L,
++                  retoW * c1 / GFX_MALHA_C - retoW * c / GFX_MALHA_C,
++                  retoH * l1 / GFX_MALHA_L - retoH * l / GFX_MALHA_L);
 +        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 +      }
 +  }
@@ -1283,7 +1331,7 @@ index e986d9a..403d0f4 100644
    // A granted 720p drawable is already scaled by the platform compositor.
    if (!gfx_hdr_output && forca720 && telaW <= 1280 && telaH <= 720) return;
    if ((!gfx_hdr_output && !forca720 && !alvo1080) || !intPreparar()) return;
-@@ -565,6 +703,9 @@ void gpun_quadro_inicio(void) {
+@@ -565,6 +731,9 @@ void gpun_quadro_inicio(void) {
  }
  
  void gpun_quadro_fim(void) {
@@ -1293,6 +1341,21 @@ index e986d9a..403d0f4 100644
    if (intLigado) {
      GfxRect tela = { 0, 0, NV_TELA_W, NV_TELA_H };
      float asp = gfx_tex_aspect_atual, op = gfx_opacidade_grupo;
+diff --git a/src/gpunivel.h b/src/gpunivel.h
+index 432013b..78674dd 100644
+--- a/src/gpunivel.h
++++ b/src/gpunivel.h
+@@ -104,6 +104,10 @@ int  gpun_alvo_1080_ativo(void);
+ // explicit 720p or 4K fallback), _fim after drawing and before swap.
+ void gpun_quadro_inicio(void);
+ void gpun_quadro_fim(void);
++#ifdef NV_BTV9
++void gpun_btv9_player(int aberto);
++int  gpun_btv9_quadro(void);   // ver gpunivel.c
++#endif
+ 
+ // Accumulate clean frame timing; any ineligible frame invalidates the report.
+ void gpun_medir(double dtms, double espera, double cpu, int cena, int cheia);
 diff --git a/src/home.c b/src/home.c
 index 61d12e3..2583163 100644
 --- a/src/home.c
@@ -1322,10 +1385,10 @@ index 61d12e3..2583163 100644
    if (k == SDLK_ESCAPE || k == SDLK_AC_BACK || k == SDLK_BACKSPACE) return;
 diff --git a/src/kmsvideo.c b/src/kmsvideo.c
 new file mode 100644
-index 0000000..5ac0251
+index 0000000..64498c2
 --- /dev/null
 +++ b/src/kmsvideo.c
-@@ -0,0 +1,462 @@
+@@ -0,0 +1,507 @@
 +// PLANO DE VIDEO DO BTV9 (Amlogic S905X, DRM/KMS). Ver kmsvideo.h.
 +//
 +// O plano YUV do Meson fica ATRAS do plano da interface e o hardware mistura os
@@ -1375,12 +1438,14 @@ index 0000000..5ac0251
 +  pthread_cond_t c;
 +  int fd, modoW, modoH, pronto;
 +  uint32_t crtc, primario, plano;
-+  uint32_t pFb, pCrtc, vFb, vCrtc, vSx, vSy, vSw, vSh, vCx, vCy, vCw, vCh;
++  uint32_t pFb, pCrtc, pSy, pSw, pSh, vFb, vCrtc, vSx, vSy, vSw, vSh, vCx, vCy, vCw, vCh;
 +  Quadro prox, tela, velho;
 +  int dx, dy, dw, dh;            // destino, na tela de 1920x1080
 +  int sx, sy, sw, sh;            // recorte pedido, em pixels do quadro (sw 0 = nenhum)
 +  int mudou, ligado, visivel;
 +  uint32_t uiFora;               // interface desligada por religarUi: o FB a devolver a tela
++  int oculta;                    // interface vazia sobre o video: o plano dela fica desligado
++  int uiW, uiH, uiWAtual, uiHAtual;   // parte do FB da interface que vai a tela (canto de baixo, 0 = todo)
 +  double flip, flipAntes;        // ultimos page flips da interface (ms)
 +  KmsVideoStats st;
 +} K = { .m = PTHREAD_MUTEX_INITIALIZER, .c = PTHREAD_COND_INITIALIZER, .fd = -1, .dw = 1920, .dh = 1080 };
@@ -1447,6 +1512,7 @@ index 0000000..5ac0251
 +  if (!K.primario || !K.plano) { printf("[kms] sem plano de video (crtc %d)\n", indice); return 0; }
 +#define P(obj, nome) prop(obj, DRM_MODE_OBJECT_PLANE, nome, NULL)
 +  K.pFb = P(K.primario, "FB_ID"); K.pCrtc = P(K.primario, "CRTC_ID");
++  K.pSy = P(K.primario, "SRC_Y"); K.pSw = P(K.primario, "SRC_W"); K.pSh = P(K.primario, "SRC_H");
 +  K.vFb = P(K.plano, "FB_ID");   K.vCrtc = P(K.plano, "CRTC_ID");
 +  K.vSx = P(K.plano, "SRC_X");   K.vSy = P(K.plano, "SRC_Y");  K.vSw = P(K.plano, "SRC_W");  K.vSh = P(K.plano, "SRC_H");
 +  K.vCx = P(K.plano, "CRTC_X");  K.vCy = P(K.plano, "CRTC_Y"); K.vCw = P(K.plano, "CRTC_W"); K.vCh = P(K.plano, "CRTC_H");
@@ -1521,10 +1587,17 @@ index 0000000..5ac0251
 +  int novo = K.prox.fb != 0, e;
 +  const Quadro *q = novo ? &K.prox : &K.tela;
 +  int mostra = K.ligado && q->fb && K.dw > 0 && K.dh > 0;
++  int recorte = K.uiW != K.uiWAtual || K.uiH != K.uiHAtual;
 +  if (!r) return -ENOMEM;
-+  if (mostra && !K.visivel && !K.uiFora) religarUi(fbUi, q);
++  if (mostra && !K.visivel && !K.uiFora && !K.oculta) religarUi(fbUi, q);
 +  if (fbUi || K.uiFora) drmModeAtomicAddProperty(r, K.primario, K.pFb, fbUi ? fbUi : K.uiFora);
-+  if (K.uiFora) drmModeAtomicAddProperty(r, K.primario, K.pCrtc, K.crtc);
++  if (K.uiFora || (fbUi && K.oculta)) drmModeAtomicAddProperty(r, K.primario, K.pCrtc, K.crtc);
++  if (fbUi && recorte) {
++    int w = K.uiW ? K.uiW : K.modoW, h = K.uiH ? K.uiH : K.modoH;
++    drmModeAtomicAddProperty(r, K.primario, K.pSy, (uint64_t)(K.modoH - h) << 16);
++    drmModeAtomicAddProperty(r, K.primario, K.pSw, (uint64_t)w << 16);
++    drmModeAtomicAddProperty(r, K.primario, K.pSh, (uint64_t)h << 16);
++  }
 +  if (mostra) porQuadro(r, q);
 +  else if (K.visivel) {
 +    drmModeAtomicAddProperty(r, K.plano, K.vFb, 0);
@@ -1541,6 +1614,7 @@ index 0000000..5ac0251
 +  }
 +  K.mudou = 0;
 +  K.uiFora = 0;
++  if (fbUi) { K.oculta = 0; K.uiWAtual = K.uiW; K.uiHAtual = K.uiH; }
 +  K.visivel = mostra;
 +  if (novo) {
 +    // O que estava na tela so sai dela neste vblank: fica em `velho` ate a
@@ -1567,7 +1641,8 @@ index 0000000..5ac0251
 +  if (K.visivel && agoraMs() - K.flip > 40) glFinish();
 +  pthread_mutex_lock(&K.m);
 +  K.flipAntes = K.flip; K.flip = agoraMs();
-+  if (K.pronto && fd == K.fd && crtc == K.crtc && (K.prox.fb || K.mudou || K.uiFora))
++  if (K.pronto && fd == K.fd && crtc == K.crtc &&
++      (K.prox.fb || K.mudou || K.uiFora || K.oculta || K.uiW != K.uiWAtual || K.uiH != K.uiHAtual))
 +    e = trocar(fb, DRM_MODE_PAGE_FLIP_EVENT | DRM_MODE_ATOMIC_NONBLOCK, user);
 +  if (e) e = real(fd, crtc, fb, flags & ~(uint32_t)DRM_MODE_PAGE_FLIP_ASYNC, user);
 +  pthread_mutex_unlock(&K.m);
@@ -1781,6 +1856,39 @@ index 0000000..5ac0251
 +  pthread_mutex_unlock(&K.m);
 +}
 +
++// INTERFACE FORA DA TELA. O plano dela le 500 MB/s da memoria mesmo vazio, e o
++// Wi-Fi do BTV9 cai a metade com a memoria ocupada. Sem nada por cima do video
++// ele e desligado, e volta no proximo SwapWindow (drmModePageFlip acima).
++int kmsvideo_ocultar_ui(void) {
++  drmModeAtomicReq *r;
++  int e;
++  pthread_mutex_lock(&K.m);
++  if (K.oculta) {
++    if (K.mudou) trocar(0, 0, NULL);
++    e = 0;
++  } else if (!K.visivel || K.uiFora || !K.pCrtc || !(r = drmModeAtomicAlloc())) e = 1;
++  else {
++    drmModeAtomicAddProperty(r, K.primario, K.pFb, 0);
++    drmModeAtomicAddProperty(r, K.primario, K.pCrtc, 0);
++    e = drmModeAtomicCommit(K.fd, r, 0, NULL);   // espera a troca anterior e o vblank
++    drmModeAtomicFree(r);
++    if (!e) { K.oculta = 1; K.flip = K.flipAntes = 0; }
++  }
++  pthread_mutex_unlock(&K.m);
++  return !e;
++}
++
++// Desenho da interface em w x h no canto de baixo da janela, ampliado pelo chip.
++// Vale a partir do proximo SwapWindow. 0 = a janela inteira.
++int kmsvideo_tamanho_ui(int w, int h) {
++  int pode = K.pronto && K.pSy && K.pSw && K.pSh && w < K.modoW && h < K.modoH;
++  if (!pode) w = h = 0;
++  pthread_mutex_lock(&K.m);
++  K.uiW = w; K.uiH = h;
++  pthread_mutex_unlock(&K.m);
++  return w > 0;
++}
++
 +void kmsvideo_estatisticas(KmsVideoStats *s) {
 +  pthread_mutex_lock(&K.m);
 +  *s = K.st;
@@ -1790,10 +1898,10 @@ index 0000000..5ac0251
 +#endif
 diff --git a/src/kmsvideo.h b/src/kmsvideo.h
 new file mode 100644
-index 0000000..b7b6ff3
+index 0000000..e1d9b79
 --- /dev/null
 +++ b/src/kmsvideo.h
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,24 @@
 +// Plano de video do BTV9: recebe os quadros da libmpv (vo=btv9) e os mostra por
 +// hardware atras da interface. Ver kmsvideo.c.
 +#ifndef NV_KMSVIDEO_H
@@ -1814,13 +1922,25 @@ index 0000000..b7b6ff3
 +void kmsvideo_ligar(int sim);   // 0 = tira o video da tela e larga os quadros
 +// Destino na tela de 1920x1080; recorte em pixels do video (sw 0 = inteiro, com barras).
 +void kmsvideo_janela(int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh);
++int  kmsvideo_ocultar_ui(void);           // desliga o plano da interface ate o proximo SwapWindow; 1 = desligado
++int  kmsvideo_tamanho_ui(int w, int h);   // interface desenhada em w x h e ampliada pelo chip; 1 = aceito
 +void kmsvideo_estatisticas(KmsVideoStats *s);
 +#endif
 diff --git a/src/main.c b/src/main.c
-index 5787da7..b76f502 100644
+index 5787da7..b0ce3fa 100644
 --- a/src/main.c
 +++ b/src/main.c
-@@ -104,6 +104,7 @@
+@@ -46,6 +46,9 @@
+ #include "gfx.h"
+ #include "fundo.h"
+ #include "gpunivel.h"
++#ifdef NV_BTV9
++#include "kmsvideo.h"
++#endif
+ #include "fpscena.h"
+ #include "player_pacing.h"
+ #include "perftv.h"
+@@ -104,6 +107,7 @@
  #include "player.h"
  #include "retomamorna.h"
  #include "ilha.h"
@@ -1828,7 +1948,7 @@ index 5787da7..b76f502 100644
  #include "resolucao.h"
  #include "trailer.h"
  #include "ponteiro.h"
-@@ -251,6 +252,38 @@ static double rssMB(void) {
+@@ -251,6 +255,38 @@ static double rssMB(void) {
  // Protocolo: alguem cria /tmp/nuvio-shot-req; no proximo quadro o app grava
  // /tmp/nuvio-shot.png e apaga o pedido.
  
@@ -1867,7 +1987,7 @@ index 5787da7..b76f502 100644
  // CH+/CH- (F7/F8) e o que eles viram fora do zap. Funcao, e nao trecho do laco,
  // porque a tecla injetada da Samsung no simulador (/tmp/nuvio-key "XF86...")
  // passa por aqui tambem SEM a fila do SDL: o SDL do Mac (sdl2-compat 2.32,
-@@ -1079,7 +1112,7 @@ int main(int argc, char **argv) {
+@@ -1079,7 +1115,7 @@ int main(int argc, char **argv) {
    SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
    SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
    SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
@@ -1876,7 +1996,7 @@ index 5787da7..b76f502 100644
    // Desktop preview is windowed; browser fullscreen requires a user gesture.
    // O navegador da TV ja entrega a pagina em tela cheia; pedir FULLSCREEN
    // aqui exigiria um gesto do usuario e falharia em silencio.
-@@ -1994,6 +2027,9 @@ int main(int argc, char **argv) {
+@@ -1994,6 +2030,9 @@ int main(int argc, char **argv) {
  #ifdef NV_LINUX_DESKTOP
        if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_BACKSPACE)
          e.key.keysym.sym = SDLK_AC_BACK;
@@ -1886,7 +2006,15 @@ index 5787da7..b76f502 100644
  #endif
  #endif
        // CH+ segurado x tocado (central.h). Com canal na tela (zap) ele segue
-@@ -2256,6 +2292,9 @@ int main(int argc, char **argv) {
+@@ -2251,11 +2290,17 @@ int main(int argc, char **argv) {
+     texto_sistema_mic_modo(ajustes_mic_busca());              // Ajustes > Tela inicial > Barra lateral
+     gpun_ampliar_app(resolucaoDaTv() && ajustes_ampliar_app() &&
+                      (ajustes_720p() || ajustes_1080p()));
++#ifdef NV_BTV9
++    gpun_btv9_player(player_aberto());
++#endif
+     gpun_quadro_inicio();
+     glClearColor(NV_COR_FUNDO_R, NV_COR_FUNDO_G, NV_COR_FUNDO_B, 1.0f);
      if (!nvPrimeiroQuadroFeito) arranque_etapa("primeiro glClear");
      fGlClr = NV_DT(t0);
      glClear(GL_COLOR_BUFFER_BIT);
@@ -1896,7 +2024,7 @@ index 5787da7..b76f502 100644
      fGlClr = NV_DT(t0) - fGlClr;
      // "Dinâmica imersiva": a luz da arte POR BAIXO de toda tela, logo depois do
      // clear — e o que as rampas do destaque e do detalhe deixam aparecer quando
-@@ -2300,7 +2339,7 @@ int main(int argc, char **argv) {
+@@ -2300,13 +2345,29 @@ int main(int argc, char **argv) {
      t0 = NV_T0();
      int playerUi = player_ui_frame(player_aberto(), gfx_n_rect, gfx_n_outros);
      if (playerUi != playerUiPrevious) {
@@ -1905,6 +2033,28 @@ index 5787da7..b76f502 100644
        SDL_GL_SetSwapInterval(playerUi ? 0 : 1);
  #endif
        playerUiPrevious = playerUi;
+     }
+     if (!nvPrimeiroQuadroFeito) arranque_etapa("primeiro SwapWindow");
++#ifdef NV_BTV9
++    { // So o filme na tela: o plano da interface sai e nada e trocado. Tela
++      // parada (uma legenda): 20 voltas por segundo bastam. A memoria que sobra
++      // e o que segura o Wi-Fi durante o filme.
++      static unsigned assAntes;
++      static int parados, vazios;
++      int q = gpun_btv9_quadro(), fora = 0;
++      parados = player_aberto() && kmsvideo_ativo() && gfx_assinatura == assAntes ? parados + 1 : 0;
++      assAntes = gfx_assinatura;
++      vazios = q == 1 ? vazios + 1 : 0;
++      if (vazios >= 3) fora = kmsvideo_ocultar_ui();
++      if (!fora && q != 2) SDL_GL_SwapWindow(win);
++      if (parados > 10) { unsigned t = SDL_GetTicks() - frameStarted; if (t < 50) SDL_Delay(50 - t); }
++      else if (fora || q == 2) { unsigned t = SDL_GetTicks() - frameStarted; if (t < 16) SDL_Delay(16 - t); } }
++#else
+     SDL_GL_SwapWindow(win);
++#endif
+ #ifndef __EMSCRIPTEN__
+     { unsigned wait = player_frame_wait(playerUi, SDL_GetTicks() - frameStarted);
+       if (wait) SDL_Delay(wait); }
 diff --git a/src/perfiltv.c b/src/perfiltv.c
 index 64bb551..516e85d 100644
 --- a/src/perfiltv.c
@@ -1932,6 +2082,85 @@ index 64bb551..516e85d 100644
    // Midgard (Mali-T6xx/T7xx/T8xx) e o "Mali-TDVX" que a Samsung rebatiza.
    if (m[0] == 'T') return 1;
    return 0;
+diff --git a/src/streams.c b/src/streams.c
+index 8610614..7142bf0 100644
+--- a/src/streams.c
++++ b/src/streams.c
+@@ -225,6 +225,20 @@ void stream_fit_duracao(const char *alvo, double seg, StreamfitDuracao origem) {
+   pthread_mutex_unlock(&fitMetaTrava);
+ }
+ void stream_fit_fonte_metadados(double (*fonte)(const char *alvo)) { fitMetaFonte = fonte; }
++#ifdef NV_BTV9
++// A duracao do titulo pedido, guardada antes de as fontes chegarem: sem ela a
++// escolha automatica nao sabe a taxa de cada uma. So no fio da interface.
++void stream_fit_meta_quadro(void) {
++  static char feito[64];
++  static unsigned prox;
++  unsigned t = SDL_GetTicks();
++  double v;
++  if (!alvoPedido[0] || !fitMetaFonte || !strcmp(feito, alvoPedido) || (int)(t - prox) < 0) return;
++  v = fitMetaFonte(alvoPedido);
++  if (v >= 60) { stream_fit_duracao(alvoPedido, v, SF_DUR_METADATA); snprintf(feito, sizeof feito, "%s", alvoPedido); }
++  else prox = t + 100;
++}
++#endif
+ 
+ static void fitAbrir(void) {
+   double meta = 0, midia = 0;
+@@ -923,11 +937,42 @@ static unsigned long long tamanhoMBFonte(const Stream *s) {
+   if (s->tamanhoBytes) return s->tamanhoBytes >> 20;
+   return s->tamanhoMB > 0 ? (unsigned long long)s->tamanhoMB : 0;
+ }
++#ifdef NV_BTV9
++// TAXA QUE O WI-FI DO BTV9 AGUENTA. O tamanho sozinho engana: 4 GB sao leves
++// num filme de duas horas e param a toda hora num episodio de 50 minutos. Com o
++// video tocando chegam de 8 a 13 Mbit/s, e a media de um arquivo esconde picos
++// do dobro. Pelo cabo nao ha limite, e sem duracao vale so o tamanho.
++#define BTV9_WIFI_KBPS 7000
++static double duracaoDaLista(void);
++static int peloCabo(void) {
++  static _Atomic int cabo;
++  static _Atomic unsigned ate;
++  unsigned t = SDL_GetTicks();
++  if ((int)(t - ate) >= 0) {
++    FILE *f = fopen("/sys/class/net/eth0/carrier", "r");   // sem cabo a leitura falha ou da 0
++    cabo = f && fgetc(f) == '1';
++    if (f) fclose(f);
++    ate = t + 5000;
++  }
++  return cabo;
++}
++// Quanto a fonte passa do limite, em kbit/s; 0 = cabe ou nao se sabe.
++static long excessoWifi(const Stream *s) {
++  unsigned long long mb = tamanhoMBFonte(s);
++  double seg = mb ? duracaoDaLista() : 0, k;
++  if (seg < 60 || peloCabo()) return 0;
++  k = (double)mb * 8388.608 / seg - BTV9_WIFI_KBPS;
++  return k > 0 ? (long)k : 0;
++}
++#endif
+ static int foraDaFaixaTamanho(const Stream *s) {
+   int max = ajustes_tamanho_max_gb(), min = ajustes_tamanho_min_gb();
+   unsigned long long mb = tamanhoMBFonte(s);
+   if (!mb) return 0;
+   if (max && min > max) min = 0;
++#ifdef NV_BTV9
++  if (max && excessoWifi(s)) return 1;   // "Sem limite" nos Ajustes desliga
++#endif
+   if (max && mb > (unsigned long long)max * 1024) return 1;
+   if (min && mb < (unsigned long long)min * 1024) return 2;
+   return 0;
+@@ -1302,6 +1347,10 @@ static long multasDeAlvo(const Stream *s, const char *alvo) {
+   // qualidade (< 50000), menor que cache/origem/teto.
+   if (s->altura <= 0) m += 60000;
+   if (!cabeNoTeto(s)) m += 1000000;
++#ifdef NV_BTV9
++  // So ha fontes pesadas: a mais leve delas trava menos.
++  if (ajustes_tamanho_max_gb() && excessoWifi(s)) { long x = excessoWifi(s) * 10; m += x > 400000 ? 400000 : x; }
++#endif
+   // Fora de cache conhecido tambem sai do automatico (foraDoAuto, #402).
+   // O peso continua util para quem inspeciona a pontuacao de uma fonte.
+   if (s->foraCache) m += 500000;
 diff --git a/src/tex_cache.c b/src/tex_cache.c
 index 9958b52..38575d4 100644
 --- a/src/tex_cache.c

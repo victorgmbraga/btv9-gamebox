@@ -41,7 +41,7 @@ export BTV9_WORK=~/btv9-work             # opcional: onde ficam fontes e compila
 do buildbot do libretro; os compilados aqui (em `/usr/local/lib/libretro`) têm prioridade, então o
 `build-cores.sh --deploy tyrquake` basta para trocar só o TyrQuake.
 
-Patches de jogos específicos ficam em `build/patches/jogos/<jogo>/`: `sm64ex` (Super Mario 64), `lighthouse` (Banjo-Kazooie), `mptrinity` (o plugin de vídeo do Mario Party), `openmw` (Morrowind, sem script de compilação),
+Patches de jogos específicos ficam em `build/patches/jogos/<jogo>/`: `sm64ex` (Super Mario 64), `lighthouse` (Banjo-Kazooie), `mptrinity` (o plugin de vídeo do Mario Party),
 [`re3`](../build/patches/jogos/re3/LEIA-ME.md) e [`revc`](../build/patches/jogos/revc/LEIA-ME.md). Os de uso geral ficam em `build/patches/`.
 
 ## Ferramentas

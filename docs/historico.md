@@ -416,7 +416,7 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
 - Os patches do re3, que ficavam num repositório separado (`btv9-re3`), vieram para `build/patches/jogos/re3/`, com
   `build/build-re3.sh` e o lançador `re3.sh`. O lançador passou a usar o Mesa e o SDL2 comuns (`gpu-env.sh`) em vez
   das cópias em `/opt/btv9/re3/mesa` e `/opt/btv9/re3/sdl2`: os patches são os mesmos.
-- Os patches do Super Mario 64, do Banjo-Kazooie e do OpenMW também foram para `build/patches/jogos/`.
+- Os patches do Super Mario 64 e do Banjo-Kazooie também foram para `build/patches/jogos/`.
 - Depois, os patches do re3 foram refeitos para levar o mínimo do código original: a parte do librw (MIT) virou
   `build/patches/librw-mali450.patch`, a lógica foi para arquivos próprios e no re3 ficaram só chamadas, num patch sem
   contexto. O `build-re3.sh` deixou de baixar o re3 e passou a exigir a pasta do usuário, conferida por SHA-256.

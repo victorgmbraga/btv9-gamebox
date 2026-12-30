@@ -62,6 +62,8 @@ O app fala direto com o serviço. A chave fica em `~/.local/share/nuvio/debrid.t
 - Com um **Tamanho máximo** escolhido nos Ajustes, a escolha automática também evita fontes acima de 7 Mbit/s (~3 GB por hora),
   que travam no Wi-Fi. Se todas passam disso, toca a mais leve. Com o cabo de rede ligado, ou quando o app não sabe a duração,
   vale só o tamanho.
+  Isso vale também para a fonte guardada do título: se for pesada demais, o app escolhe outra. A que você abre pela lista toca
+  sempre, mas não volta sozinha pelo Wi-Fi.
 
 O que está disponível em cada complemento e o direito de assistir são responsabilidade de quem configura.
 
@@ -116,8 +118,8 @@ Mbit/s no mesmo teste), então vale a diferença, não o número:
 
 | Interface durante o vídeo | Mbit/s |
 |---|---|
-| Em 1080p, a 60 quadros/s (como era) | 10,2 |
-| Em 720p (legenda ou controles) | 11–12 |
+| Em 1080p (legenda ou controles) | ~10 |
+| Em 720p, com `NUVIO_FILME_720=1` | 11–12 |
 | Fora da tela (nada por cima) | 13,1 |
 
 ## O que muda no código
@@ -138,8 +140,8 @@ Mbit/s no mesmo teste), então vale a diferença, não o número:
   `[kms] interface religada para o video: ok`. Fotos por `kmsgrab` não mostram o defeito: só olhando a TV.
 - **Interface fora da tela durante o filme (no mesmo patch):** o plano da interface lê 500 MB/s da memória mesmo vazio, e o Wi-Fi
   do aparelho perde velocidade com a memória ocupada. Sem nada por cima do vídeo, o plano é desligado e o app para de desenhar.
-  Com uma legenda ou os controles, a interface volta em 720p, ampliada pelo chip, e com a tela parada é redesenhada 20 vezes por
-  segundo. Os menus seguem em 1080p. Para manter 1080p também no filme, exporte `NUVIO_FILME_1080=1` no `Nuvio.sh`.
+  Com uma legenda ou os controles, a interface volta em 1080p e, com a tela parada, é redesenhada 20 vezes por segundo. Para usar
+  720p só durante o filme, o que poupa mais um pouco do Wi-Fi, exporte `NUVIO_FILME_720=1` no `Nuvio.sh`.
 - **`mpv-0.40.0-libmpv-btv9.patch`:** a saída `vo=btv9`, que entrega cada quadro ao app na hora certa, sem passar pela GPU.
 - **`ffmpeg-7.1-filmes-btv9.patch`:** o driver do HEVC pede 16 quadros de saída (com menos, para no cabeçalho) e às vezes trava
   no fim do vídeo. O player desiste em 1 s e segue. Também corrige tempos negativos, comuns em MP4.

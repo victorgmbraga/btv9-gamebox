@@ -1,8 +1,8 @@
 # 12. Launcher (menu próprio, com atalhos escritos à mão)
 
-Um menu pequeno, feito para esta caixa, que pode ficar no lugar do EmulationStation (ES). A tela inicial, a grade de jogos e
-os menus de Wi-Fi, atualização e desligar são iguais aos do estilo TV box do ES. A diferença é que ele **não procura jogos**:
-mostra só os atalhos que você escreve num arquivo de texto.
+Um menu pequeno, feito para esta caixa, que pode ficar no lugar do EmulationStation (ES). O visual e os menus de Wi-Fi,
+atualização e desligar são os do estilo TV box do ES. A diferença é que ele **não procura jogos**: mostra só os atalhos que você
+escreve num arquivo de texto, com todos os jogos numa página só, sem abas.
 
 - **Use o launcher** se os seus jogos e aplicativos são poucos e escolhidos a dedo. Ele gasta metade da memória do ES e sai
   dela enquanto um jogo roda.
@@ -49,8 +49,10 @@ Meu jogo | /home/user/jogos/meu-jogo.sh | /home/user/jogos/capa.png
 Freedoom: Phase 1 | /opt/btv9/doom.sh /media/JOGOS/doom/freedoom1.wad
 ```
 
-- **`[Início]`** são os aplicativos da tela inicial, até 6. Cada outra seção é uma aba de **Jogos**, com o nome que você der.
-  Abas e jogos aparecem na ordem do arquivo. O resto da fileira da tela inicial são os últimos jogos abertos.
+- **`[Início]`** são os aplicativos fixos da tela inicial, até 6. A fileira tem até 12 itens: os aplicativos, os últimos jogos
+  abertos e, no fim, **Mais**. Ela desliza quando não cabe na tela.
+- **As outras seções** são os jogos. **Mais** abre a página com todos eles juntos, em ordem alfabética. O nome da seção só
+  serve para organizar o arquivo: não aparece no menu.
 - **Comando:** um script ou programa, com os parâmetros. Um caminho com espaços só precisa de aspas quando há parâmetros:
   `Meu jogo | /opt/btv9/ra.sh snes9x "/media/JOGOS/snes/Meu jogo.sfc"`. Se o comando precisar de um `|`, ponha-o num script.
 - **Imagem:** PNG ou JPEG, opcional. Sem ela, vale `media/<nome do arquivo>.png` ao lado do jogo (nos exemplos,
@@ -73,7 +75,6 @@ Se um atalho terminar com erro em menos de 3 segundos, o menu avisa que não foi
 | Controle | Controle remoto | Ação |
 |---|---|---|
 | A / B | OK / Voltar | abrir / voltar |
-| LB / RB | subir até as abas | trocar de aba em **Jogos** |
 | Start | Menu | Interface, Wi-Fi, Procurar atualizações, Configurar controle e Sair |
 
 - Fechar o jogo ou aplicativo aberto é igual: botão Xbox por 5 s ou Home do controle remoto por 3 s

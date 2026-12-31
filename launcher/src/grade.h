@@ -1,4 +1,4 @@
-// Grade de jogos: as abas no alto (LB/RB, ou subir até elas) e as telas dos jogos embaixo.
+// Grade com as telas de todos os jogos, em ordem alfabética.
 #pragma once
 #include "camada.h"
 #include "dados.h"
@@ -18,17 +18,14 @@ public:
 private:
 	struct Nome { Texto normal, foco, dentro; }; // dentro: no lugar da imagem que falta
 
-	void abreAba(int i);
-	void trocaAba(int d);
 	bool move(int dx, int dy);
 	void rola();
 	void lembra();
 	const Nome& nome(int i);
 	const std::vector<Atalho>& jogos() const;
 
-	std::vector<Texto> mAbas;
-	int mAba = 0, mCursor = 0;
-	bool mNasAbas = false;
+	Texto mTitulo;
+	int mCursor = 0;
 	std::vector<Nome> mNomes;
 	int mLinha = 0;       // primeira linha à vista
 	float mRolagem = 0;   // anima até mLinha

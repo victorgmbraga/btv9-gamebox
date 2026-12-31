@@ -7,8 +7,9 @@
 
 using namespace Desenho;
 
-static const size_t MAX_ITENS = 8; // 8 x 195 + 7 x 24 = a largura útil
-static const size_t MAX_APPS = 6;  // sobra lugar para "Jogos" e um recente
+static const size_t MAX_ITENS = 12; // com "Mais", que é sempre o último
+static const size_t MAX_APPS = 6;
+static const int A_VISTA = 8;       // 8 x 195 + 7 x 24 = a largura útil
 static const float TW = 195, TH = 124, VAO = 24, MARGEM = 96;
 static const int T_FUNDO = 200, T_ANEL = 120, ESPERA = 540, RITMO = 140;
 static const uint32_t BRANCO = 0xF4F3F0FF;
@@ -19,13 +20,13 @@ Inicio::Inicio() : mTroca(T_FUNDO)
 	for(const Atalho& a : d.apps)
 		if(mItens.size() < MAX_APPS)
 			poe(Item::APP, a);
-	if(!d.abas.empty())
-		poe(Item::JOGOS, { "Jogos", "", "", "" });
 	for(const Atalho& a : d.recentes())
-		if(mItens.size() < MAX_ITENS)
+		if(mItens.size() < MAX_ITENS - 1)
 			poe(Item::JOGO, a);
+	if(!d.jogos.empty())
+		poe(Item::JOGOS, { "Mais", "", "" });
 	if(mItens.empty())
-		poe(Item::JOGOS, { "Nenhum atalho", "", "", "" });
+		poe(Item::JOGOS, { "Nenhum atalho", "", "" });
 
 	// o foco fica no mesmo item, mesmo que ele tenha mudado de lugar (jogo que acabou de fechar)
 	const auto it = Launcher::dados.memoria.find("inicio");
@@ -33,6 +34,8 @@ Inicio::Inicio() : mTroca(T_FUNDO)
 		if(mItens[i].chave == it->second)
 			mCursor = (int)i;
 	mAnel = (float)mCursor;
+	rola();
+	mRolagem = (float)mPrimeiro;
 	mFundo = mItens[mCursor];
 }
 
@@ -50,15 +53,20 @@ void Inicio::poe(Item::Tipo tipo, const Atalho& a)
 	Fonte& r = Fonte::desenho(34, Fonte::SEMI);
 	i.titulo = t.escreve(t.cabe(a.nome, u(1500)));
 	i.rotulo = r.escreve(r.cabe(a.nome, u(TW - 24)));
-	if(tipo == Item::JOGO)
-		i.sub = Fonte::desenho(34, Fonte::MEDIO).escreve(a.aba);
 	mItens.push_back(i);
 }
 
 void Inicio::move(int d)
 {
 	mCursor = std::max(0, std::min((int)mItens.size() - 1, mCursor + d));
+	rola();
 	Launcher::dados.memoria["inicio"] = mItens[mCursor].chave;
+}
+
+// a fileira só desliza o bastante para o item em foco aparecer inteiro
+void Inicio::rola()
+{
+	mPrimeiro = std::max(mCursor - A_VISTA + 1, std::min(mPrimeiro, mCursor));
 }
 
 void Inicio::acao(Acao a, bool apertou)
@@ -98,8 +106,13 @@ int Inicio::passa(int dt)
 
 	const int quadro = std::min(dt, 34);
 	mTroca = std::min(T_FUNDO, mTroca + quadro);
-	const float falta = mCursor - mAnel, passo = (float)quadro / T_ANEL * std::max(1.0f, fabsf(falta));
-	mAnel = fabsf(falta) <= passo ? (float)mCursor : mAnel + (falta > 0 ? passo : -passo);
+	const auto aproxima = [&](float& onde, int destino)
+	{
+		const float falta = destino - onde, passo = (float)quadro / T_ANEL * std::max(1.0f, fabsf(falta));
+		onde = fabsf(falta) <= passo ? (float)destino : onde + (falta > 0 ? passo : -passo);
+	};
+	aproxima(mAnel, mCursor);
+	aproxima(mRolagem, mPrimeiro);
 
 	// só troca quando a imagem nova já foi lida: nunca aparece um fundo vazio
 	const Item& foco = mItens[mCursor];
@@ -109,7 +122,7 @@ int Inicio::passa(int dt)
 		mFundo = foco;
 		mTroca = 0;
 	}
-	return mTroca < T_FUNDO || mAnel != mCursor ? 0 : mRepete.falta();
+	return mTroca < T_FUNDO || mAnel != mCursor || mRolagem != mPrimeiro ? 0 : mRepete.falta();
 }
 
 // O escurecimento vai na cor dos vértices, no mesmo desenho da imagem: uma camada de tela cheia só.
@@ -175,7 +188,6 @@ void Inicio::desenha()
 	// título do item em foco (não espera o fundo)
 	const float yTitulo = u(1080 - 284 - 41 - 84);
 	foco.titulo.desenha(u(MARGEM), yTitulo - u(22), BRANCO);
-	foco.sub.desenha(u(MARGEM), yTitulo + u(84 + 4), 0xD3D1CBFF);
 	const Texto hora = Fonte::desenho(38, Fonte::MEDIO).escreve(Launcher::hora);
 	hora.desenha(W - u(MARGEM) - hora.w, u(52), BRANCO);
 
@@ -184,9 +196,11 @@ void Inicio::desenha()
 	{
 		const Item& it = mItens[i];
 		const bool app = it.tipo == Item::APP;
-		const float x = roundf(u(MARGEM + i * (TW + VAO)));
+		const float x = roundf(u(MARGEM + (i - mRolagem) * (TW + VAO)));
 		const float a = 0.72f + 0.28f * std::max(0.0f, 1 - fabsf(mAnel - i));
 		const auto c = app ? capas.pede(it.atalho.imagem, Capas::CABER, (int)u(125), (int)u(70)) : capas.pede(it.atalho.imagem, Capas::COBRIR, (int)w, (int)h);
+		if(x + w <= 0 || x >= W) // fora da tela: só deixa a imagem lida
+			continue;
 		const bool ok = c->estado == Capas::Capa::PRONTA;
 		if(app || !ok)
 			cartao(0, x, y, w, h, u(16), comAlfa(it.cor, a));
@@ -197,5 +211,5 @@ void Inicio::desenha()
 		else if(c->estado == Capas::Capa::FALHOU) // sem imagem: o nome no lugar dela
 			it.rotulo.desenha(x + (w - it.rotulo.w) / 2, y + (h - it.rotulo.h) / 2, comAlfa(BRANCO, a));
 	}
-	contorno(u(MARGEM + mAnel * (TW + VAO)) - u(4), y - u(4), w + u(8), h + u(8), u(20), u(5), 0xFFFFFFFF);
+	contorno(u(MARGEM + (mAnel - mRolagem) * (TW + VAO)) - u(4), y - u(4), w + u(8), h + u(8), u(20), u(5), 0xFFFFFFFF);
 }

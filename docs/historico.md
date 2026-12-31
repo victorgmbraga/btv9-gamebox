@@ -637,3 +637,10 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
     720p. Sem `ExclusiveFullscreen=1`, o jogo ignora o 720x480 e desenha em 720p.
   - **WipEout:** o GLEW não existe no OpenGL ES; um cabeçalho com o mesmo nome carrega os VAOs pela extensão, sem mexer no projeto. Na
     tela "Select race type", o modelo que substituía o da versão de PC não cabia na tela; agora é outro.
+
+## 2026-12-30 — Launcher: 12 itens na tela inicial e uma página só de jogos
+
+- Pedido: 12 itens na tela inicial (aplicativos, jogos recentes e, no fim, **Mais**) e todos os jogos numa página só, em ordem
+  alfabética, sem abas. O nome da seção também saiu de baixo do título na tela inicial.
+- As miniaturas ficaram do mesmo tamanho: cabem 8 inteiras, e a fileira desliza para mostrar as outras.
+- A ordem não diferencia maiúsculas nem acentos. Um jogo escrito em duas seções aparece uma vez.

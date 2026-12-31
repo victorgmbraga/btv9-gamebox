@@ -81,7 +81,7 @@ void mostraInicio()
 
 void mostraGrade()
 {
-	if(dados.abas.empty()) // nenhum jogo cadastrado
+	if(dados.jogos.empty()) // nenhum jogo cadastrado
 		return mostraInicio();
 	dados.memoria["tela"] = "grade";
 	trocaTela(std::make_unique<Grade>());

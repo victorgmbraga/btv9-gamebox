@@ -11,13 +11,7 @@
 struct Atalho
 {
 	std::string nome, comando, imagem;
-	std::string aba; // vazio: aplicativo da tela inicial
-};
-
-struct Aba
-{
-	std::string nome;
-	std::vector<Atalho> atalhos;
+	bool jogo = false; // false: aplicativo da tela inicial
 };
 
 class Dados
@@ -32,7 +26,7 @@ public:
 	bool mudou(); // lê o descritor acima; true = atalhos.conf mudou e já foi relido
 
 	std::vector<Atalho> apps;
-	std::vector<Aba> abas;
+	std::vector<Atalho> jogos; // de todas as outras seções, em ordem alfabética
 
 	std::vector<Atalho> recentes() const; // do mais novo para o mais antigo, só os que ainda são atalhos
 	void abriu(const Atalho& a);

@@ -43,10 +43,28 @@ static std::string imagemPadrao(const std::string& comando)
 	return arquivo.empty() ? "" : pastaDe(arquivo) + "/media/" + semExtensao(arquivo) + ".png";
 }
 
+// Chave da ordem alfabética: sem diferença entre maiúsculas e minúsculas nem entre letras com e sem acento.
+static std::string ordem(const std::string& nome)
+{
+	static const char SEM_ACENTO[] = "AAAAAAACEEEEIIIIDNOOOOO*OUUUUY"; // U+00C0..U+00DD
+	const std::string m = maiusculas(nome);
+	std::string r;
+	for(size_t i = 0; i < m.size(); )
+	{
+		const size_t comeco = i;
+		const unsigned int c = proximoCaractere(m, i);
+		if(c >= 0xC0 && c <= 0xDD)
+			r += SEM_ACENTO[c - 0xC0];
+		else
+			r += m.substr(comeco, i - comeco);
+	}
+	return r;
+}
+
 void Dados::leAtalhos()
 {
 	apps.clear();
-	abas.clear();
+	jogos.clear();
 	const std::string arquivo = pastaConf() + "/atalhos.conf";
 	std::string texto;
 	if(!le(arquivo, texto))
@@ -64,12 +82,8 @@ void Dados::leAtalhos()
 			continue;
 		if(l[0] == '[' && l.back() == ']')
 		{
-			const std::string nome = apara(l.substr(1, l.size() - 2)), m = maiusculas(nome);
+			const std::string m = maiusculas(apara(l.substr(1, l.size() - 2)));
 			inicio = m == "INÍCIO" || m == "INICIO";
-			if(!inicio && std::none_of(abas.begin(), abas.end(), [&](const Aba& a) { return a.nome == nome; }))
-				abas.push_back({ nome, {} });
-			else if(!inicio) // seção repetida: continua na mesma aba, que vai para o fim
-				std::rotate(std::find_if(abas.begin(), abas.end(), [&](const Aba& a) { return a.nome == nome; }), abas.end() - 1, abas.end());
 			continue;
 		}
 		const std::vector<std::string> campos = separa(l, '|');
@@ -90,13 +104,13 @@ void Dados::leAtalhos()
 			a.imagem = pastaConf() + "/" + a.imagem;
 		if(inicio)
 			apps.push_back(a);
-		else
+		else if(std::none_of(jogos.begin(), jogos.end(), [&](const Atalho& o) { return o.comando == a.comando; }))
 		{
-			a.aba = abas.back().nome;
-			abas.back().atalhos.push_back(a);
+			a.jogo = true;
+			jogos.push_back(a);
 		}
 	}
-	abas.erase(std::remove_if(abas.begin(), abas.end(), [](const Aba& a) { return a.atalhos.empty(); }), abas.end());
+	std::stable_sort(jogos.begin(), jogos.end(), [](const Atalho& a, const Atalho& b) { return ordem(a.nome) < ordem(b.nome); });
 }
 
 void Dados::carrega()
@@ -164,16 +178,15 @@ std::vector<Atalho> Dados::recentes() const
 {
 	std::vector<Atalho> r;
 	for(const std::string& c : mRecentes)
-		for(const Aba& aba : abas)
-			for(const Atalho& a : aba.atalhos)
-				if(a.comando == c && std::none_of(r.begin(), r.end(), [&](const Atalho& o) { return o.comando == c; }))
-					r.push_back(a);
+		for(const Atalho& a : jogos)
+			if(a.comando == c)
+				r.push_back(a);
 	return r;
 }
 
 void Dados::abriu(const Atalho& a)
 {
-	if(a.aba.empty())
+	if(!a.jogo)
 		return;
 	mRecentes.erase(std::remove(mRecentes.begin(), mRecentes.end(), a.comando), mRecentes.end());
 	mRecentes.insert(mRecentes.begin(), a.comando);

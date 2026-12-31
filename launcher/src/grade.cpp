@@ -9,57 +9,23 @@ using namespace Desenho;
 
 static const int COL = 4;
 static const float MARGEM = 96, CW = 408, CH = 306, PASSO_X = 440, PASSO_Y = 400, TOPO = 196, CORTE = 168;
-static const float VAO_ABA = 52;
 static const int ESPERA = 530, RITMO = 130, RITMO_RAPIDO = 70, T_ROLA = 140, T_SURGE = 120;
 static const uint32_t COR_NOME = 0xC9C7C1FF;
 
-Grade::Grade()
+Grade::Grade() : mTitulo(Fonte::desenho(36, Fonte::MEDIO).escreve("Todos os jogos")), mNomes(jogos().size())
 {
-	const Dados& d = Launcher::dados;
-	Fonte& f = Fonte::desenho(36, Fonte::MEDIO);
-	int aba = 0;
-	for(size_t i = 0; i < d.abas.size(); i++)
-	{
-		mAbas.push_back(f.escreve(d.abas[i].nome));
-		if(d.abas[i].nome == Launcher::dados.memoria["aba"])
-			aba = (int)i;
-	}
-	abreAba(aba);
-}
-
-const std::vector<Atalho>& Grade::jogos() const { return Launcher::dados.abas[mAba].atalhos; }
-
-void Grade::abreAba(int i)
-{
-	mAba = i;
-	mCursor = 0;
-	mNomes.assign(jogos().size(), Nome());
-	mRepete.para();
-	auto& memoria = Launcher::dados.memoria;
-	const std::string& onde = memoria["cursor " + Launcher::dados.abas[mAba].nome];
-	for(size_t k = 0; k < jogos().size(); k++)
-		if(jogos()[k].comando == onde)
-			mCursor = (int)k;
-	mLinha = 0;
+	const std::string& onde = Launcher::dados.memoria["cursor"];
+	for(size_t i = 0; i < jogos().size(); i++)
+		if(jogos()[i].comando == onde)
+			mCursor = (int)i;
 	rola();
 	mRolagem = (float)mLinha;
 	lembra();
 }
 
-void Grade::lembra()
-{
-	auto& memoria = Launcher::dados.memoria;
-	const Aba& a = Launcher::dados.abas[mAba];
-	memoria["aba"] = a.nome;
-	memoria["cursor " + a.nome] = a.atalhos[mCursor].comando;
-}
+const std::vector<Atalho>& Grade::jogos() const { return Launcher::dados.jogos; }
 
-void Grade::trocaAba(int d)
-{
-	const int n = (int)mAbas.size();
-	if(n > 1)
-		abreAba((mAba + d + n) % n);
-}
+void Grade::lembra() { Launcher::dados.memoria["cursor"] = jogos()[mCursor].comando; }
 
 // a tela mostra duas linhas inteiras; o cursor fica sempre numa delas
 void Grade::rola()
@@ -78,13 +44,7 @@ bool Grade::move(int dx, int dy)
 	int novo = mCursor;
 	if(dx && mCursor % COL + dx >= 0 && mCursor % COL + dx < COL)
 		novo += dx;
-	else if(dy < 0 && mCursor < COL)
-	{
-		if(mRepete.vezes == 0) // segurar para cima para no alto; só um toque novo entra nas abas
-			mNasAbas = true;
-		return false;
-	}
-	else if(dy < 0)
+	else if(dy < 0 && mCursor >= COL)
 		novo -= COL;
 	else if(dy > 0 && mCursor / COL < (n - 1) / COL)
 		novo = std::min(n - 1, mCursor + COL);
@@ -106,28 +66,18 @@ void Grade::acao(Acao a, bool apertou)
 			if(mRepete.dx == dx && mRepete.dy == dy)
 				mRepete.para();
 		}
-		else if(!mNasAbas)
+		else
 		{
 			mRepete.comeca(dx, dy, ESPERA);
 			move(dx, dy);
-			if(mNasAbas)
-				mRepete.para();
 		}
-		else if(dx)
-			trocaAba(dx);
-		else if(dy > 0)
-			mNasAbas = false;
 		return;
 	}
 	if(!apertou)
 		return;
 	mRepete.para();
-	if(a == BOTAO_LB || a == BOTAO_RB)
-		trocaAba(a == BOTAO_LB ? -1 : 1);
-	else if(a == BOTAO_B)
+	if(a == BOTAO_B)
 		Launcher::mostraInicio();
-	else if(a == BOTAO_A && mNasAbas)
-		mNasAbas = false;
 	else if(a == BOTAO_A)
 		Launcher::lanca(jogos()[mCursor]);
 }
@@ -163,28 +113,7 @@ void Grade::desenha()
 	const float W = largura(), H = altura();
 	retangulo(0, 0, W, H, 0x0B0C0EFF, COPIA);
 
-	// abas: a faixa desliza para manter a atual à vista
-	float total = -u(VAO_ABA), atualX = 0;
-	for(int i = 0; i < (int)mAbas.size(); i++)
-	{
-		if(i == mAba)
-			atualX = total + u(VAO_ABA);
-		total += mAbas[i].w + u(VAO_ABA);
-	}
-	const float util = W - 2 * u(MARGEM), atualW = mAbas[mAba].w;
-	const float desloca = total <= util ? 0 : limita(atualX + atualW / 2 - util / 2, 0, total - util);
-	float x = u(MARGEM) - desloca;
-	for(int i = 0; i < (int)mAbas.size(); i++)
-	{
-		if(x + mAbas[i].w > 0 && x < W)
-			mAbas[i].desenha(x, u(64), i == mAba ? 0xFFFFFFFF : 0x96958FFF);
-		x += mAbas[i].w + u(VAO_ABA);
-	}
-	const float ax = u(MARGEM) - desloca + atualX;
-	if(mNasAbas)
-		contorno(ax - u(18), u(66), atualW + u(36), u(56), u(28), u(4), 0xFFFFFFFF);
-	else
-		cartao(0, ax, u(122), atualW, u(5), u(2.5f), 0xFFFFFFFF);
+	mTitulo.desenha(u(MARGEM), u(64), 0xFFFFFFFF);
 
 	const int n = (int)jogos().size();
 	const float cw = roundf(u(CW)), ch = roundf(u(CH));
@@ -199,7 +128,7 @@ void Grade::desenha()
 			continue;
 		const Nome& nm = nome(i);
 		const auto c = capa(i);
-		const bool foco = i == mCursor && !mNasAbas;
+		const bool foco = i == mCursor;
 		const float a = c->estado == Capas::Capa::PRONTA ? std::min(1.0f, (float)(agoraMs() - c->desde) / T_SURGE) : 0;
 		if(a < 1 && c->estado == Capas::Capa::PRONTA)
 			Launcher::redesenha(); // ainda surgindo

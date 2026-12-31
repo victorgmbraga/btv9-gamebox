@@ -141,6 +141,8 @@ void Dados::carrega()
 			memoria[l.substr(0, t)] = l.substr(t + 1);
 	}
 	unlink((pastaVolatil() + "/estado").c_str()); // vale uma vez: só na volta do que foi aberto
+	if(pediuInicio())
+		memoria.clear();
 }
 
 int Dados::vigia()
@@ -150,6 +152,7 @@ int Dados::vigia()
 		criaPastas(pastaConf());
 		mVigia = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
 		inotify_add_watch(mVigia, pastaConf().c_str(), IN_CLOSE_WRITE | IN_MOVED_TO);
+		inotify_add_watch(mVigia, pastaVolatil().c_str(), IN_CLOSE_WRITE);
 	}
 	return mVigia;
 }
@@ -173,6 +176,8 @@ bool Dados::mudou()
 	}
 	return sim;
 }
+
+bool Dados::pediuInicio() { return unlink((pastaVolatil() + "/inicio").c_str()) == 0; }
 
 std::vector<Atalho> Dados::recentes() const
 {

@@ -38,7 +38,7 @@ namespace Launcher
 	void acao(Acao a, bool apertou);
 	void tocou();             // alguém está usando: adia o escurecimento
 	void redesenha();         // pede um quadro
-	void atalhosMudaram();
+	void arquivosMudaram();   // depois de dados.vigia() avisar
 	int64_t prazo();          // instante do próximo quadro; INT64_MAX = só quando alguém mexer
 	bool quadro();            // desenha, se chegou a hora; true = há o que mostrar
 	void roda(Tela& tela);    // até saida deixar de ser CONTINUA

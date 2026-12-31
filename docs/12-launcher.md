@@ -78,7 +78,8 @@ Se um atalho terminar com erro em menos de 3 segundos, o menu avisa que não foi
 | Start | Menu | Interface, Wi-Fi, Procurar atualizações, Configurar controle e Sair |
 
 - Fechar o jogo ou aplicativo aberto é igual: botão Xbox por 5 s ou Home do controle remoto por 3 s
-  ([04-controles.md](04-controles.md#nos-jogos-retroarch)).
+  ([04-controles.md](04-controles.md#nos-jogos-retroarch)). O botão Xbox volta para onde você estava; o Home, para o começo da
+  tela inicial.
 - Controles no padrão do Linux (Xbox, PlayStation, 8BitDo) já funcionam. **Configurar controle** é para os outros.
 - **Interface** tem o tempo até escurecer a tela (0 = nunca). O primeiro toque só acende.
 - **Procurar atualizações** instala versões novas do launcher e dos pacotes do Debian. Se uma versão nova cair logo depois de

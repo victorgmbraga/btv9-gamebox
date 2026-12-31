@@ -134,13 +134,32 @@ void lanca(const Atalho& a)
 void tocou() { toque = agoraMs(); }
 void redesenha() { suja = true; }
 
-void atalhosMudaram()
+static void vaiParaInicio()
+{
+	tocou();
+	suja = true;
+	escura = false;
+	if(pilha.size() > 1) // uma caixa aberta pode estar no meio de alguma coisa
+		return;
+	dados.memoria.clear();
+	mostraInicio();
+}
+
+static void atalhosMudaram()
 {
 	capas->esquece(); // a imagem pode ter sido trocada por outra com o mesmo nome
 	if(dados.memoria["tela"] == "grade")
 		mostraGrade();
 	else
 		mostraInicio();
+}
+
+void arquivosMudaram()
+{
+	if(dados.mudou())
+		atalhosMudaram();
+	if(dados.pediuInicio())
+		vaiParaInicio();
 }
 
 void acao(Acao a, bool apertou)
@@ -269,8 +288,8 @@ void roda(Tela& tela)
 			le64(capas->aviso());
 			suja = true;
 		}
-		if(fds[3].revents && dados.mudou())
-			atalhosMudaram();
+		if(fds[3].revents)
+			arquivosMudaram();
 		if(fds[4].revents)
 			topo()->chegou();
 		for(size_t i = 5; i < fds.size() && saida == CONTINUA; i++)

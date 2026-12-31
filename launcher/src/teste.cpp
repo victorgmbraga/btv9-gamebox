@@ -64,8 +64,8 @@ struct Teste
 		uint64_t x;
 		if(pronto(Launcher::capas->aviso()) && read(Launcher::capas->aviso(), &x, sizeof(x)) > 0)
 			Launcher::redesenha();
-		if(pronto(Launcher::dados.vigia()) && Launcher::dados.mudou())
-			Launcher::atalhosMudaram();
+		if(pronto(Launcher::dados.vigia()))
+			Launcher::arquivosMudaram();
 		if(pronto(Launcher::topo()->descritor()))
 			Launcher::topo()->chegou();
 		quadros += Launcher::quadro();

@@ -16,7 +16,7 @@ injeta na linha do receptor IR do S905X.
    cristal de 16 MHz, 5 pinos. O pareamento fica no próprio módulo.
 2. O módulo gera quadros NEC (endereço `0x4040`) na linha do receptor IR, lida pelo driver `meson-ir`
    (`/dev/lirc0`).
-3. A linha tem ruído: pulsos espúrios de 60 a 300 µs entre e dentro dos quadros. Os decodificadores do kernel
+3. A linha tem ruído: pulsos espúrios de 60 a 330 µs entre e dentro dos quadros. Os decodificadores do kernel
    perdem a maioria dos apertos e geram códigos falsos (principalmente `imon`).
 4. O `nec-remote` lê os pulsos brutos de `/dev/lirc0`, descarta o ruído, decodifica o NEC e confere o checksum.
 5. Cada código válido vira uma tecla no teclado virtual `nec-2g4-remote` (uinput), que o Kodi, o menu
@@ -65,12 +65,14 @@ O filtro de ruído é o que faz o controle funcionar: sem ele, só cerca de um t
 
 | Parâmetro | Valor | Efeito |
 |---|---|---|
-| `GLITCH_US` | 200 µs | pulso mais curto vira espaço; espaço mais curto entre dois pulsos é absorvido |
+| `GLITCH_PULSE_US` | 400 µs | pulso mais curto vira espaço (os do NEC têm 560 µs) |
+| `GLITCH_SPACE_US` | 200 µs | espaço mais curto entre dois pulsos é absorvido |
 | `GAP_US` | 15000 µs | espaço (ou `timeout` do lirc) que encerra um bloco e dispara a decodificação |
 | Líder NEC | pulso 8000–10000 µs + espaço 3800–5200 µs | início de quadro; espaço 1900–2600 µs = repetição |
 | Bits | espaço 300–800 µs = 0, 1300–2000 µs = 1 | 32 bits, LSB primeiro; exige `cmd ^ ~cmd == 0xFF` |
-| `RELEASE_S` | 0,20 s | solta a tecla se não chegar repetição nesse tempo |
-| `REPEAT_DELAY_S` | 0,40 s | segurando a tecla, só depois disso as repetições NEC (~108 ms) viram eventos `value 2` |
+| `RELEASE_MS` | 200 ms | solta a tecla se não chegar repetição nesse tempo |
+| `RELEASE_HOME_MS` | 700 ms | o mesmo, só para o Home, que precisa ficar segurado por 3 s |
+| `REPEAT_DELAY_MS` | 400 ms | segurando a tecla, só depois disso as repetições NEC (~108 ms) viram eventos `value 2` |
 
 O programa confere se `/dev/lirc0` está no modo MODE2; os decodificadores do kernel ficam desligados, mas o
 lirc bruto continua ativo. Códigos de outro endereço, ou fora do mapa, vão para o journal como
@@ -112,8 +114,14 @@ sem enviar nada (provavelmente "dormindo" ou longe) e voltou ao normal sozinho.
 Segurar o **Home por 3 s** fecha o que estiver aberto (Kodi, YouTube, Nuvio, RetroArch ou jogo nativo) e volta ao
 menu, como o botão Xbox segurado no controle. Quem faz isso é o mesmo `btv9-hold-exit`
 (`btv9-hold-exit.service`, compilado de `build/daemons/btv9-hold-exit.c`), que monitora o teclado virtual `nec-2g4-remote` além dos controles via `inotify`: o `KEY_HOMEPAGE` tem de
-ficar pressionado por `REMOTE_HOLD_SECS` (3 s). O toque curto continua chegando aos programas (no Kodi, vai para a
-tela inicial dele). Como no Power, se as repetições se perderem a tecla é solta e nada fecha.
+ficar pressionado por `REMOTE_HOLD_MS` (3 s). O toque curto continua chegando aos programas (no Kodi, vai para a
+tela inicial dele).
+
+Com o [launcher](12-launcher.md), o Home segurado sempre leva à tela inicial, no primeiro item, mesmo que o jogo tenha sido
+aberto pela página **Mais** ou que ela esteja na tela. O `btv9-hold-exit` avisa o launcher criando `/run/btv9-launcher/inicio`.
+
+O ruído engole repetições seguidas: numa gravação, houve falhas de até 0,3 s a cada 1 ou 2 s de tecla segurada. Por isso o Home
+só é dado como solto depois de 700 ms sem sinal.
 
 ## No menu
 

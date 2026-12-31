@@ -1,6 +1,6 @@
 // BTV9: segurar o botão Xbox (BTN_MODE) por 5 s (8BitDo: 1,5 s), ou o Home do controle remoto
 // (KEY_HOMEPAGE no nec-2g4-remote) por 3 s, fecha o jogo ou app em execução, voltando ao
-// EmulationStation. Usa inotify em /dev/input e poll() sem acordar em idle (zero polling).
+// menu. O Home também pede ao launcher para abrir na tela inicial. Usa inotify em /dev/input e poll() sem acordar em idle (zero polling).
 #define _GNU_SOURCE
 #include <ctype.h>
 #include <dirent.h>
@@ -25,6 +25,7 @@
 #define VENDOR_8BITDO     0x2DC8
 #define REMOTE_NAME       "nec-2g4-remote"
 #define REMOTE_HOLD_MS    3000
+#define LAUNCHER_HOME     "/run/btv9-launcher/inicio" // a pasta só existe com o launcher em uso
 #define MAX_DEVS          32
 
 static const char *const GAMES[] = {
@@ -158,6 +159,11 @@ static void close_game(void) {
     closedir(d);
 }
 
+static void ask_home(void) {
+    int fd = open(LAUNCHER_HOME, O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0644);
+    if (fd >= 0) close(fd);
+}
+
 static void handle_inotify(int ifd) {
     char buf[4096] __attribute__((aligned(__alignof__(struct inotify_event))));
     for (;;) {
@@ -251,6 +257,7 @@ int main(void) {
         now = now_ms();
         for (int i = 0; i < ndevs; i++) {
             if (devs[i].pressed && !devs[i].fired && now - devs[i].pressed_at >= devs[i].hold_ms) {
+                if (devs[i].code == KEY_HOMEPAGE) ask_home(); // antes de fechar: o launcher lê ao voltar
                 close_game();
                 devs[i].fired = true;
             }

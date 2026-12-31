@@ -1,5 +1,5 @@
 // BTV9: controle remoto 2.4 GHz (Beken BK2451 -> IR NEC no meson-ir) -> teclado virtual (uinput).
-// Lê pulsos brutos de /dev/lirc0, filtra ruído de linha (< 200 us), decodifica NEC e injeta teclas
+// Lê pulsos brutos de /dev/lirc0, filtra ruído de linha, decodifica NEC e injeta teclas
 // no uinput "nec-2g4-remote". Substitui a versão Python+evdev (~15 MB RAM -> ~1 MB, zero polling).
 // Variáveis: NEC_LIRC (padrão /dev/lirc0), NEC_KEYMAP (padrão /etc/nec-remote.keymap).
 #define _GNU_SOURCE
@@ -20,10 +20,11 @@
 #include <time.h>
 #include <unistd.h>
 
-#define GLITCH_US        200U
+#define GLITCH_PULSE_US  400U // os pulsos do NEC têm 560 us; o ruído chega a ~330
+#define GLITCH_SPACE_US  200U
 #define GAP_US           15000U
 #define RELEASE_MS       200
-#define REPEAT_WINDOW_MS 250
+#define RELEASE_HOME_MS  700  // o ruído engole repetições seguidas: com 200 ms, o Home nunca chega aos 3 s do hold-exit
 #define REPEAT_DELAY_MS  400
 #define MAX_ITEMS        2048
 
@@ -102,7 +103,7 @@ static size_t nec_clean(const struct pulse_item *in, size_t n, struct pulse_item
     struct pulse_item tmp[MAX_ITEMS];
     size_t tn = 0;
     for (size_t i = 0; i < n; i++) {
-        uint8_t k = (in[i].is_pulse && in[i].dur < GLITCH_US) ? 0 : in[i].is_pulse;
+        uint8_t k = (in[i].is_pulse && in[i].dur < GLITCH_PULSE_US) ? 0 : in[i].is_pulse;
         if (tn > 0 && tmp[tn - 1].is_pulse == k) {
             tmp[tn - 1].dur += in[i].dur;
         } else if (tn < MAX_ITEMS) {
@@ -111,7 +112,7 @@ static size_t nec_clean(const struct pulse_item *in, size_t n, struct pulse_item
     }
     size_t rn = 0;
     for (size_t i = 0; i < tn; i++) {
-        if (!tmp[i].is_pulse && tmp[i].dur < GLITCH_US && rn > 0) {
+        if (!tmp[i].is_pulse && tmp[i].dur < GLITCH_SPACE_US && rn > 0) {
             out[rn - 1].dur += tmp[i].dur;
             continue;
         }
@@ -176,6 +177,8 @@ static int64_t now_ms(void) {
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
+
+static int release_ms(int code) { return code == KEY_HOMEPAGE ? RELEASE_HOME_MS : RELEASE_MS; }
 
 static void emit_key(int ufd, uint16_t code, int32_t value) {
     struct input_event ev[2];
@@ -251,7 +254,7 @@ int main(void) {
     while (running) {
         int timeout = -1;
         if (held >= 0) {
-            int64_t rem = (t_last + RELEASE_MS) - now_ms();
+            int64_t rem = (t_last + release_ms(held)) - now_ms();
             timeout = rem > 0 ? (int)rem : 0;
         }
         struct pollfd pfd = { .fd = lfd, .events = POLLIN };
@@ -295,7 +298,7 @@ int main(void) {
                             if (held >= 0) emit_key(ufd, (uint16_t)held, 0);
                             emit_key(ufd, (uint16_t)code, 1);
                             held = code; t_press = now; t_last = now;
-                        } else if (held >= 0 && now - t_last < REPEAT_WINDOW_MS) {
+                        } else if (held >= 0 && now - t_last < release_ms(held) + 50) {
                             t_last = now;
                             if (now - t_press >= REPEAT_DELAY_MS)
                                 emit_key(ufd, (uint16_t)held, 2);

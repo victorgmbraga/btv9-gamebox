@@ -644,3 +644,12 @@ for mexer no projeto entender o porquê de cada escolha. O passo a passo para in
   alfabética, sem abas. O nome da seção também saiu de baixo do título na tela inicial.
 - As miniaturas ficaram do mesmo tamanho: cabem 8 inteiras, e a fileira desliza para mostrar as outras.
 - A ordem não diferencia maiúsculas nem acentos. Um jogo escrito em duas seções aparece uma vez.
+
+## 2026-12-30 — Home do controle remoto
+
+- **O Home segurado por 3 s não fechava nada.** O `btv9-hold-exit` estava certo; quem falhava era o `nec-remote`, que soltava a tecla
+  com 200 ms sem repetição. As repetições vêm a cada ~110 ms, e o ruído engole duas seguidas a cada 1 ou 2 s. Agora o Home espera
+  700 ms. As outras teclas seguem com 200 ms, para o menu parar assim que se solta a seta.
+- **Filtro de ruído:** numa gravação do sinal bruto de `/dev/lirc0`, 6 blocos não davam nada. Com o limite dos pulsos em 400 µs (era
+  200), são 3, e 3 toques a mais são reconhecidos (34 em vez de 31).
+- O Home segurado leva à tela inicial do launcher, também a partir da página de jogos.

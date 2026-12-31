@@ -3,6 +3,7 @@
 //   ~/.config/btv9-launcher/ajustes.conf    o que se muda em INTERFACE
 //   ~/.local/state/btv9-launcher/recentes   últimos jogos abertos
 //   /run/btv9-launcher/estado               onde o cursor estava ao abrir um atalho, para voltar ao mesmo lugar
+//   /run/btv9-launcher/inicio               criado pelo btv9-hold-exit (Home segurado): voltar à tela inicial
 #pragma once
 #include <map>
 #include <string>
@@ -22,8 +23,9 @@ public:
 	static std::string pastaVolatil();
 
 	void carrega();
-	int vigia(); // descritor que fica legível quando algo muda na pasta de configuração
+	int vigia(); // descritor que fica legível quando algo muda nas pastas de configuração e volátil
 	bool mudou(); // lê o descritor acima; true = atalhos.conf mudou e já foi relido
+	bool pediuInicio(); // o Home foi segurado; vale uma vez
 
 	std::vector<Atalho> apps;
 	std::vector<Atalho> jogos; // de todas as outras seções, em ordem alfabética
